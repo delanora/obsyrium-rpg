@@ -1,3 +1,4 @@
+import { assertNoPendingWeapon } from '../../combat/weapon-inspiration.js';
 import { assertLegendaryTurnOpen } from '../../shared/legendary-actions.js';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma.js';
@@ -235,6 +236,8 @@ export async function commitCastingEconomy(
   cost: EconomyKind,
   reactionAuthorized = false,
 ): Promise<EconomySnapshot> {
+  await db.$queryRaw`SELECT id FROM combats WHERE id = ${context.combatId} FOR UPDATE`;
+  await assertNoPendingWeapon(db,context.combatId);
   const unavailableCode = cost === 'reaction' ? 'REACTION_UNAVAILABLE' : cost === 'action' ? 'SPELL_ACTION_UNAVAILABLE' : 'SPELL_BONUS_ACTION_UNAVAILABLE';
   const combatant = await db.combatant.findUnique({
     where: { id: context.combatantId },

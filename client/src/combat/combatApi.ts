@@ -76,8 +76,8 @@ export function resolveAttack(combat: CombatDto, input: {
   adjacentAlly?: boolean;
   /** IDs dos modificadores OPCIONAIS oferecidos pelo servidor (6.5G). */
   selectedEffectModifiers?: string[];
-}): Promise<{ combat: CombatDto; result: AttackResolvedPayload }> {
-  return api<{ combat: CombatDto; result: AttackResolvedPayload }>('/api/combat/attack', {
+}): Promise<{ combat: CombatDto; result: AttackResolvedPayload | null; inspirationPending?: boolean }> {
+  return api<{ combat: CombatDto; result: AttackResolvedPayload | null; inspirationPending?: boolean }>('/api/combat/attack', {
     method: 'POST',
     body: { ...operationFor(combat), ...input },
   });

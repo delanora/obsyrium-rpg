@@ -3116,6 +3116,8 @@ export interface DamageComponentPayload {
 }
 
 export interface AttackResolvedPayload {
+  /** Dado de Inspiração já rolado pelo servidor, quando utilizado. */
+  inspiration?: { sides: number; value: number };
   attackerName: string;
   attackName: string;
   targetName: string;
@@ -3399,7 +3401,7 @@ export interface EffectsUpdatedPayload {
  * apresentação. O card NÃO contém a regra: ele aponta para a pendência
  * persistida (`PendingEffectSave`) ou para o ciclo de morte real.
  */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration';
 
 export type CombatResolutionStatus =
   | 'pending'
@@ -3417,7 +3419,7 @@ export interface CombatResolutionActionDto {
 }
 
 export interface CombatResolutionCardDto {
-  inspirationDecision?: { saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: 'skill' | 'ability' | 'save'; key: string; dc: number };
   id: string;
   kind: CombatResolutionKind;

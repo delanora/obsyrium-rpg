@@ -1,3 +1,4 @@
+import { weaponInspirationWriteGuard } from '../../modules/combat/weapon-inspiration.js';
 import { archiveRouter } from '../../modules/archive/archive.routes.js';
 import { encountersRouter } from '../../modules/encounters/encounters.routes.js';
 import { mechanicalRouter } from '../../modules/mechanical/mechanical.routes.js';
@@ -29,6 +30,7 @@ import { healthRouter } from './health.js';
  * As rotas de domínio são registradas aqui conforme as etapas avançam.
  */
 export const apiRouter = Router();
+apiRouter.use(weaponInspirationWriteGuard);
 
 apiRouter.use('/health', healthRouter);
 apiRouter.use('/auth', authRouter);

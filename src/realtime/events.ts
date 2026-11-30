@@ -541,6 +541,8 @@ export interface DamageComponentPayload {
 
 /** Resultado de um ataque, do teste de acerto ao dano aplicado. */
 export interface AttackResolvedPayload {
+  /** Dado de Inspiração já rolado pelo servidor, quando utilizado. */
+  inspiration?: { sides: number; value: number };
   attackerName: string;
   attackName: string;
   targetName: string;

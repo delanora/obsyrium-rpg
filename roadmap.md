@@ -183,32 +183,18 @@ privados seguem protegidos. 34 verificações HTTP/PostgreSQL, regressões de cu
 e administração (18), 23 contratos e Chromium aprovados. Build isolado; permanecem
 os limites de toque e conteúdo legado. Extensão versionada em `2a8eb37`, com push e remoto confirmados; publicação pendente. Ver
 `docs/maos-consagradas-neutralizacao.md`.
-Inspiração de Bardo: concessão implementada na ficha e Hotbar, com Ação Bônus,
-reserva e efeito atômicos. Dado por nível de Bardo, sem acúmulo entre fontes;
-duração pelo motor existente. Corrigido o mínimo de usos por Carisma negativo,
-preservando recursos declarados ilimitados. 55 verificações HTTP/PostgreSQL,
-23 contratos da Hotbar, Chromium desktop/celular e build isolado aprovados.
-Suíte ampla: 604 aprovadas e as duas falhas anteriores CB138/SC14. O consumo
-evolui nas entregas abaixo; NPCs e concessão fora do grid seguem assistidos.
-Sem publicação; ver `docs/inspiracao-bardo-concessao.md`.
-Inspiração — consumo em testes solicitados: d20 provisório persistido, decisão
-exclusiva do dono no registro, consumo atômico ou continuação sem gasto. 32
-verificações HTTP/PostgreSQL, regressão da concessão (55), Chromium e build
-isolado aprovados. Sem migration/deploy. Os demais resolvedores evoluem abaixo;
-rollback deve reconhecer as decisões provisórias.
-Ver `docs/inspiracao-bardo-decisao.md`.
-Inspiração — salvaguardas de efeito: decisão inicial/repetida integrada ao motor
-existente, com checkpoint persistido, consumo compartilhado e barreira multi-alvo
-preservada. 35 verificações HTTP/PostgreSQL, regressões (32/55), Chromium e builds
-isolados aprovados. Sem schema/migration/deploy. Salvaguardas de dano evoluem
-na entrega abaixo; os demais resolvedores continuam pendentes. Ver
-`docs/inspiracao-bardo-salvaguardas-efeito.md`.
-Inspiração — salvaguardas de dano: janela pós-d20 integrada a magias e habilidades
-em área executáveis, preservando barreira multi-alvo e dano compartilhado. 37
-verificações HTTP/PostgreSQL, regressões 35/32/55/24/28, Chromium e builds isolados
-aprovados. Replay usa recibo após substituir o checkpoint pelo snapshot de dano.
-Sem schema/migration/deploy. Ataques, concentração e testes livres continuam
-pendentes. Ver `docs/inspiracao-bardo-salvaguardas-dano.md`.
+Inspiração de Bardo: concessão (`07672d9`), testes solicitados (`4f539f0`),
+salvaguardas de efeito (`82a132f`) e dano/áreas (`5a0dc5d`) na main, sem publicação.
+Ataques de arma do turno normal integrados: d20 persistido, decisão exclusiva do
+dono e combate pausado, conforme opção escolhida. Retomada preserva custos,
+munição, Ataque Extra e resolvedores; Mestre pode cancelar sem reembolso.
+54 verificações novas, regressões 37/35/32/55/24, Chromium e builds isolados
+aprovados. Suíte ampla: 604 aprovadas, duas falhas anteriores CB138/SC14.
+Sem schema/migration/deploy. Consumo de Inspiração ainda pendente em ataques
+mágicos, reações/preparados, NPCs, concentração, morte e testes livres. Rollback
+precisa reconhecer as
+continuações abertas. Histórico e limites nos relatórios de Inspiração em `docs/`,
+com a entrega atual em `docs/inspiracao-bardo-ataques-arma.md`.
 Grimório do jogador (preparo, conjuração e páginas animadas) permanece planejado;
 detalhar a UI com o responsável quando chegar essa etapa. O grimório visual
 não foi iniciado; a nova mecânica ainda aguarda revisão e publicação autorizada.

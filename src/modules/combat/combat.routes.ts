@@ -1,3 +1,4 @@
+import { decideWeaponInspiration, cancelWeaponInspiration, weaponInspirationDecisionSchema, weaponInspirationCancelSchema } from './weapon-inspiration.service.js';
 import { decideEffectSaveInspiration } from '../effects/save-inspiration.js';
 import { decideRequestedTestInspiration, inspirationDecisionSchema } from './requested-test-inspiration.js';
 import { requestedTestSchema } from '../shared/requested-tests.js';
@@ -133,6 +134,17 @@ combatRouter.post('/:combatId/tests/:requestId/inspiration', authenticate, async
   const parsed = inspirationDecisionSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.issues }); return; }
   res.json(await decideRequestedTestInspiration(actorFrom(req), String(req.params.combatId), String(req.params.requestId), parsed.data));
+});
+
+combatRouter.post('/weapon-inspiration/:combatId/:operationId/decide',authenticate,async(req,res)=>{
+  const parsed=weaponInspirationDecisionSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.issues});return;}
+  res.json(await decideWeaponInspiration(actorFrom(req),String(req.params.combatId),String(req.params.operationId),parsed.data));
+});
+combatRouter.post('/weapon-inspiration/:combatId/:operationId/cancel',authenticate,requireRole('MASTER'),async(req,res)=>{
+  const parsed=weaponInspirationCancelSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.issues});return;}
+  res.json(await cancelWeaponInspiration(actorFrom(req),String(req.params.combatId),String(req.params.operationId),parsed.data));
 });
 
 combatRouter.post('/effect-saves/:pendingId/inspiration', authenticate, async (req, res) => {

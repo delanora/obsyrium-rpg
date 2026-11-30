@@ -275,6 +275,10 @@ function AttackCard({
                 {formatModifier(entry.attackBonus ?? 0)}
               </span>
             </p>
+            {entry.inspiration ? <p className="log-detail-row">
+              <span className="log-detail-label">Inspiração de Bardo</span>
+              <span className="log-detail-value">d{entry.inspiration.sides}: +{entry.inspiration.value}</span>
+            </p> : null}
             <p className="log-detail-row">
               <span className="log-detail-label">Total</span>
               <span className="log-detail-value">

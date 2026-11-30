@@ -34,3 +34,5 @@ Servidor próprio na porta 3309, PostgreSQL próprio na 55439 e schema sentinela
 ## Próxima integração
 
 Ataques de arma e mágicos ainda precisam da janela antes da decisão de acerto e aplicação de dano. Concentração, morte, testes livres, NPCs e consumo fora de combate continuam fora deste escopo. Não declarar a Inspiração inteiramente concluída.
+
+Continuidade: `docs/inspiracao-bardo-ataques-arma.md` registra a integração seguinte e a pausa escolhida pelo responsável, preservando o histórico desta entrega.

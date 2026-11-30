@@ -1,3 +1,4 @@
+import { pendingWeaponOperation, weaponCheckpoint } from './weapon-inspiration.js';
 import { saveInspirationCheckpoint } from '../effects/save-inspiration.js';
 import type { InspirationRoll } from './requested-test-inspiration.js';
 import { requestedTestDefinition, type RequestedTestKind } from '../shared/requested-tests.js';
@@ -33,7 +34,7 @@ import { orderCombatants } from './combat.dto.js';
  */
 
 /** Tipos implementados nesta fase. */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration';
 
 /** Status de um card (só `pending` é emitido hoje; os demais são histórico). */
 export type CombatResolutionStatus =
@@ -78,7 +79,7 @@ export interface CombatResolutionCountersDto {
 }
 
 export interface CombatResolutionCardDto {
-  inspirationDecision?: { saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
   id: string;
@@ -377,6 +378,16 @@ export async function resolutionRequestsForCombat(
       presentation: { tone: 'arcane', icon: 'sparkle' }, counters: null,
       reference: { pendingId: null, entity: target.entity }, createdAt: request.createdAt.toISOString(),
       requestedTest: { id: request.id, version: request.version, kind: request.kind as RequestedTestKind, key: request.key, dc: request.dc } });
+  }
+  const pendingAttack=await pendingWeaponOperation(prisma,combatId);
+  const weapon=weaponCheckpoint(pendingAttack?.snapshot);
+  if(weapon && pendingAttack){
+    const character=await prisma.character.findUnique({where:{id:weapon.characterId},select:{version:true}});
+    requests.push({id:`weapon-inspiration:${pendingAttack.operationId}`,kind:'attack-inspiration',status:'pending',
+      target:{kind:'character',id:weapon.characterId,name:weapon.attackerName,ownerUserId:weapon.ownerUserId},title:weapon.attackName,
+      shortDescription:'Combate pausado — decida sobre a Inspiração antes de concluir o ataque.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
+      reference:{pendingId:null,entity:{kind:'character',id:weapon.characterId}},createdAt:at,
+      inspirationDecision:{weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:character?.version??0,canDecide:weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
   return { combatId, requests, at };
 }

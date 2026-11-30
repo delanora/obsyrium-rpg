@@ -1,3 +1,4 @@
+import { assertNoPendingWeapon, activeWeaponInspiration, weaponTargetHash, type WeaponInspirationCheckpoint } from './weapon-inspiration.js';
 import { canComposeAbility } from '../shared/creature-abilities.js';
 import { legendaryCandidates } from './legendary.service.js';
 import { legendaryStateOf, legendaryWindowOf, assertLegendaryTurnOpen } from '../shared/legendary-actions.js';
@@ -63,7 +64,7 @@ import {
 } from '../../realtime/events.js';
 import { getBroadcaster } from '../../realtime/hub.js';
 import { characterArmorClass, characterCritThreshold } from '../characters/armor-class.js';
-import { resolveAttackOutcome, selectAttackRoll } from './attack-resolution.js';
+import { resolveAttackOutcome, selectAttackRoll, type AttackRollSource } from './attack-resolution.js';
 import { toSheetDto } from '../characters/characters.service.js';
 import { characterClassAdjustments } from '../characters/characters.dto.js';
 import {
@@ -237,7 +238,7 @@ export function emitMovementVisual(
 }
 
 /** Oculta CA e vida do alvo no resultado do ataque (usado só para jogadores). */
-function hideTargetStats(result: AttackResolvedPayload): AttackResolvedPayload {
+export function hideTargetStats(result: AttackResolvedPayload): AttackResolvedPayload {
   return {
     ...result,
     targetArmorClass: null,
@@ -534,6 +535,7 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       });
       if (changed.count !== 1) throw new HttpError('Combate mudou ou não está ativo. Atualize e tente novamente.', 409, 'CONFLICT');
       const combat = await loadCombatById(input.combatId, db);
+      if (type !== 'weapon-inspiration-decision') await assertNoPendingWeapon(db,combat.id);
       if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
@@ -1558,6 +1560,8 @@ export interface AttackResolutionOptions<TReaction>
   extends AttackResolutionHooks<TReaction> {
   /** 6.6J.5.1: provider de cobertura injetável (testes); produção é assistido. */
   coverProvider?: CoverSpatialProvider;
+  /** RNG injetável só para fixtures; nunca vem de HTTP. */
+  roll?: AttackRollSource;
   /** Tipo da operação registrada (default `attack`). */
   operationType?: string;
   /**
@@ -1568,13 +1572,15 @@ export interface AttackResolutionOptions<TReaction>
   forcedReaction?: boolean;
   legendaryAction?: boolean;
   operationInput?: CombatOperationInput;
+  /** Continuação interna; nunca aceita pelo schema HTTP. */
+  inspirationContinuation?: { operationId: string; checkpoint: WeaponInspirationCheckpoint; inspirationDie?: { sides: number; value: number; sign: 1 | -1 } };
 }
 
 export async function resolveAttack<TReaction = never>(
   actor: CombatActor,
   input: AttackInput,
   options: AttackResolutionOptions<TReaction> = {},
-): Promise<{ combat: CombatDto; result: AttackResolvedPayload; reaction?: TReaction }> {
+): Promise<{ combat: CombatDto; result: AttackResolvedPayload | null; reaction?: TReaction; inspirationPending?: boolean }> {
   const publications = new Set<string>();
   const rolls: DiceRolledPayload[] = [];
   // Entidades cujo ciclo de morte mudou nesta transação: o evento `death:updated`
@@ -1587,7 +1593,9 @@ export async function resolveAttack<TReaction = never>(
   const effectTargets: MechanicalEntity[] = [];
   const response = await runCombatOperation<{
     combat: CombatDto;
-    result: AttackResolvedPayload;
+    result: AttackResolvedPayload | null;
+    pendingWeapon?: WeaponInspirationCheckpoint;
+    weaponTargetId?: string;
     reaction?: TReaction;
   }>(actor, options.operationInput ?? input, options.operationType ?? 'attack', async (db, combat) => {
     // Validação da janela de Reação ANTES de gastar/rolar qualquer coisa.
@@ -1609,9 +1617,12 @@ export async function resolveAttack<TReaction = never>(
 
     const target = combat.combatants.find((item) => item.id === input.targetCombatantId);
     if (!target) throw new HttpError('Alvo não encontrado neste combate.', 404);
+    if(actor.role!=='MASTER' && target.kind!=='CHARACTER' && target.spatialVisibility==='master-only')throw new HttpError('Alvo indisponível.',404,'NOT_FOUND');
     if (target.id === attacker.id) throw new HttpError('Escolha outro alvo.', 400);
 
-    const attack = combatantAttacks(attacker).find((item) => item.id === input.attackId);
+    const continuation = options.inspirationContinuation;
+    const attack = continuation?.checkpoint.attack ?? combatantAttacks(attacker).find((item) => item.id === input.attackId);
+    if(continuation && weaponTargetHash(target)!==continuation.checkpoint.targetRecordHash)throw new HttpError('O estado do alvo mudou durante a espera; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
     if (!attack) {
       throw new HttpError('Ataque não encontrado nesta ficha ou criatura.', 404);
     }
@@ -1634,7 +1645,7 @@ export async function resolveAttack<TReaction = never>(
     // gastar Ação/munição e antes do d20. Sem geometria o provider assistido
     // responde `not-assessed` (0 bônus), nunca "cobertura inexistente".
     const coverConfirmation = input.coverConfirmation;
-    if (actor.role !== 'MASTER' && coverConfirmation) {
+    if (!continuation && actor.role !== 'MASTER' && coverConfirmation) {
       throw new HttpError(
         'A confirmação de cobertura é exclusiva do Mestre.',
         403,
@@ -1700,7 +1711,9 @@ export async function resolveAttack<TReaction = never>(
     const longRangeDisadvantage = rangeInfo.status === 'long-range';
     if (input.multiattackId && (options.forcedReaction || options.legendaryAction || input.prepared || attacker.character || attack.id.startsWith('offhand:') || input.attackActionId))
       throw new HttpError('Ataques Múltiplos não é Reação, ação preparada ou Attack Action.',400,'MULTIATTACK_INVALID_CONTEXT');
-    if (options.legendaryAction) {
+    if (continuation) {
+      // Economia e munição já foram comprometidas antes do d20.
+    } else if (options.legendaryAction) {
       // Custo próprio e janela já validados, na mesma transação, por beforeAttack.
     } else if (options.forcedReaction) {
       // 6.6L.3.1 — ATAQUE DE OPORTUNIDADE: UMA Reação, UM ataque corpo a corpo.
@@ -1736,7 +1749,8 @@ export async function resolveAttack<TReaction = never>(
     // munição (propriedade `ammunition`), 1 unidade é gasta ANTES de rolar —
     // sem munição, nada é rolado (409). Criaturas nunca consomem.
     let ammoBonus: AmmoBonus = { attackBonus: 0, damageBonus: 0 };
-    if (attacker.kind === 'CHARACTER' && attacker.character && attack.inventoryItemId) {
+    if (continuation) ammoBonus = continuation.checkpoint.ammoBonus;
+    if (!continuation && attacker.kind === 'CHARACTER' && attacker.character && attack.inventoryItemId) {
       const inventory = parseJson<InventoryLike[]>(
         inventoryListSchema,
         attacker.character.inventory,
@@ -1764,7 +1778,7 @@ export async function resolveAttack<TReaction = never>(
     const targetEffectArmor = effectArmorClassBonuses(targetEffectMods);
     // OPCIONAIS (6.5G): o servidor valida os IDs escolhidos e rola os dados
     // aqui — nunca no cliente. Efeito encerrado entre render e clique → 400.
-    const optionalEffectRoll = rollSelectedOptional(
+    const optionalEffectRoll = continuation ? { dice: [], bonus: 0 } : rollSelectedOptional(
       attackerEffectMods,
       input.selectedEffectModifiers,
     );
@@ -1774,7 +1788,7 @@ export async function resolveAttack<TReaction = never>(
     // O bônus de CA de EFEITOS entra nessa MESMA conta (nunca é gravado).
     // COBERTURA situacional (6.6J.5): entra SÓ na CA desta interação — nunca
     // no valor gravado da ficha/combatente.
-    const targetArmorClass =
+    const targetArmorClass = continuation?.checkpoint.targetArmorClass ??
       (target.character !== null
         ? characterArmorClass(target.character, targetEffectArmor).value
         : target.creature?.kind === 'NPC'
@@ -1813,12 +1827,12 @@ export async function resolveAttack<TReaction = never>(
     // 6.6I.4 — ROLAGEM DE ATAQUE pelo resolver COMPARTILHADO (o mesmo dos
     // ataques mágicos): com vantagem/desvantagem o d20 rola duas vezes e o
     // mantido é o maior/menor. O bônus e a CA continuam vindo da camada da arma.
-    const attackSelection = selectAttackRoll({ advantage, disadvantage });
+    const attackSelection = continuation?.checkpoint.selection ?? selectAttackRoll({ advantage, disadvantage, roll: options.roll });
     const attackRoll = attackSelection.naturalRoll;
     const attackDice = attackSelection.rolls;
     // Dados extras de EFEITOS: rolados AQUI (servidor), como pool independente.
     // Nunca somados ao bônus fixo: o breakdown mostra cada dado.
-    const effectDice = [
+    const effectDice = continuation ? [...continuation.checkpoint.effectDice, ...(continuation.inspirationDie ? [continuation.inspirationDie] : [])] : [
       ...attackerEffectMods.dice.flatMap((modifier) =>
         Array.from({ length: modifier.count }, () => ({
           sides: modifier.sides,
@@ -1829,7 +1843,7 @@ export async function resolveAttack<TReaction = never>(
       ...optionalEffectRoll.dice.map(({ sides, value, sign }) => ({ sides, value, sign })),
     ];
     const effectDiceTotal = effectDice.reduce((sum, die) => sum + die.value * die.sign, 0);
-    const effectBonusTotal = attackerEffectMods.bonus + optionalEffectRoll.bonus;
+    const effectBonusTotal = continuation?.checkpoint.effectBonusTotal ?? (attackerEffectMods.bonus + optionalEffectRoll.bonus);
     // A munição usada soma o próprio bônus de acerto à rolagem.
     const attackTotal =
       attackRoll +
@@ -1841,9 +1855,18 @@ export async function resolveAttack<TReaction = never>(
     // do Campeão (o MENOR limiar prevalece entre as classes). Criaturas não têm
     // features: ficam no 20 natural.
     const critThreshold =
-      attacker.character !== null ? characterCritThreshold(attacker.character) : 20;
+      continuation?.checkpoint.critThreshold ?? (attacker.character !== null ? characterCritThreshold(attacker.character) : 20);
     // Crítico sempre acerta; 1 natural sempre erra; 20 natural sempre acerta.
     // Regra ÚNICA em `attack-resolution`, usada também pelos ataques mágicos.
+    const automaticOutcome = resolveAttackOutcome({naturalRoll:attackRoll,total:attackTotal,targetAc:targetArmorClass,critThreshold});
+    if (!continuation && attacker.character && !options.forcedReaction && !options.legendaryAction && !options.onResolved && !input.prepared && !input.multiattackId && target.spatialVisibility!=='master-only' && !automaticOutcome.autoMiss && !automaticOutcome.autoHit && !automaticOutcome.critical) {
+      const inspiration = await activeWeaponInspiration(db,attacker.character.id);
+      if (inspiration) {
+        const pendingWeapon: WeaponInspirationCheckpoint = {pauseCombatVersion:combat.version,sourceVersion:(await db.character.findUniqueOrThrow({where:{id:attacker.character.id},select:{version:true}})).version,targetRecordHash:weaponTargetHash(target),status:'pending',version:1,ownerUserId:attacker.character.userId,characterId:attacker.character.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,input,turnSequence:combat.turnSequence ?? 0,effectId:inspiration.effectId,sides:inspiration.sides,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+        const dto=toCombatDto(await loadCombatById(combat.id,db),'MASTER');
+        return {combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWeapon};
+      }
+    }
     const { hit, critical } = resolveAttackOutcome({
       naturalRoll: attackRoll,
       total: attackTotal,
@@ -2165,6 +2188,7 @@ export async function resolveAttack<TReaction = never>(
     const targetAfter = dto.combatants.find((item) => item.id === target.id);
 
     const result: AttackResolvedPayload = {
+      ...(continuation?.inspirationDie ? {inspiration:{sides:continuation.inspirationDie.sides,value:continuation.inspirationDie.value}} : {}),
       attackerName: attacker.name,
       attackName: attack.name,
       targetName: target.name,
@@ -2200,12 +2224,18 @@ export async function resolveAttack<TReaction = never>(
       at: new Date().toISOString(),
     };
 
+    if (continuation) await db.combatOperation.update({where:{combatId_operationId:{combatId:combat.id,operationId:continuation.operationId}},data:{snapshot:{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result} as unknown as Prisma.InputJsonValue}});
     return {
       combat: actor.role === 'MASTER' ? dto : hideMasterPrivateState(dto),
       result,
+      weaponTargetId: target.id,
       ...(reaction === undefined ? {} : { reaction }),
     };
   });
+  if (!response.result) {
+    if(!response.replayed)for(const id of publications)await publishCharacter(id);
+    return {combat:response.combat,result:null,inspirationPending:!!response.pendingWeapon};
+  }
   if (!response.replayed) {
     for (const id of publications) await publishCharacter(id);
     for (const entity of deathTargets) await publishDeathUpdated(entity);
@@ -2213,7 +2243,8 @@ export async function resolveAttack<TReaction = never>(
       if (entity.kind === 'character') await publishCharacter(entity.id);
     }
     if (effectTargets.length > 0) await publishEffects(effectTargets);
-    const concealed = response.combat.combatants.some(unit=>unit.kind !== 'CHARACTER' && unit.spatialVisibility === 'master-only' && (unit.name===response.result.attackerName || unit.name===response.result.targetName));
+    const resolvedAttack = response.result;
+    const concealed = response.combat.combatants.some(unit=>unit.kind !== 'CHARACTER' && unit.spatialVisibility === 'master-only' && (unit.name===resolvedAttack.attackerName || unit.name===resolvedAttack.targetName));
     for (const roll of rolls) {
       if (concealed) getBroadcaster().toMasters(ServerEvents.DICE_ROLLED,roll); else announceRoll(roll);
     }
@@ -2597,6 +2628,8 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     await db.creatureAreaUse.updateMany({where:{combatId:combat.id,status:'resolving'},data:{status:'cancelled',outcome:'cancelled',resolvedAt:new Date()}});
     const {cancelCommittedOpportunitySpells} = await import('./spatial/opportunity-attack.service.js');
     await cancelCommittedOpportunitySpells(db, combat.id);
+    const awaiting=await db.combatOperation.findMany({where:{combatId:combat.id,snapshot:{path:['pendingWeapon','status'],equals:'pending'}}});
+    if(awaiting.length){const ended=hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER'));for(const pending of awaiting)await db.combatOperation.update({where:{id:pending.id},data:{snapshot:{combat:ended,result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});}
   });
 
   emit(ServerEvents.COMBAT_ENDED, { combatId: combat.id });

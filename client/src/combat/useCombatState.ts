@@ -55,6 +55,7 @@ export interface CombatLogEntry {
   attackRoll?: number;
   /** Todos os d20 do teste (dois com vantagem/desvantagem). */
   attackRolls?: number[];
+  inspiration?: { sides: number; value: number };
   attackBonus?: number;
   attackTotal?: number;
   targetArmorClass?: number | null;
@@ -116,6 +117,7 @@ function describeAttack(payload: AttackResolvedPayload): CombatLogEntry {
     targetName: payload.targetName,
     attackRoll: payload.attackRoll,
     attackRolls: payload.attackRolls,
+    inspiration: payload.inspiration,
     attackBonus: payload.attackBonus,
     attackTotal: payload.attackTotal,
     targetArmorClass: payload.targetArmorClass,
