@@ -1,8 +1,9 @@
+import { assertInspiredOpportunity, settleOpportunityAttack, cancelInspiredOpportunity, publishContinuationVisual, type ContinuationSegment, type OpportunitySettlement } from './spatial/opportunity-attack.service.js';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { HttpError } from '../../lib/http-error.js';
-import { resolveAttack, runCombatOperation, hideTargetStats, type CombatActor } from './combat.service.js';
+import { resolveAttack, runCombatOperation, hideTargetStats, loadCombatById, type AttackResolutionHooks, type CombatActor } from './combat.service.js';
 import { hasPrivateMechanicalState, hideMasterPrivateState, toCombatDto } from './combat.dto.js';
 import { weaponCheckpoint } from './weapon-inspiration.js';
 import { consumeInspirationForRoll } from '../effects/inspiration-consumption.js';
@@ -27,8 +28,18 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
   }
   if (checkpoint.ownerUserId !== actor.userId) throw new HttpError('Somente o dono decide sobre a Inspiração.',403,'FORBIDDEN');
   const continuation={operationId:attackOperationId,checkpoint,inspirationDie:undefined as {sides:number;value:number;sign:1|-1}|undefined};
-  const response=await resolveAttack(actor,checkpoint.input,{
+  let movementVisual:ContinuationSegment|null=null;
+  const opportunityId=checkpoint.opportunityId;
+  const onResolved:AttackResolutionHooks<OpportunitySettlement>['onResolved']=opportunityId
+    ? async({db,hit,critical,damageRolled})=>settleOpportunityAttack(
+        db,combatId,opportunityId,checkpoint.input.attackId,actor,hit,critical,damageRolled,
+        segment=>{movementVisual=segment;},
+      )
+    : undefined;
+  const response=await resolveAttack<OpportunitySettlement>(actor,checkpoint.input,{
     operationType:'weapon-inspiration-decision',operationInput,inspirationContinuation:continuation,
+    forcedReaction:!!checkpoint.opportunityId,
+    onResolved,
     beforeAttack:async({db,combat})=>{
       const stored=await db.combatOperation.findUniqueOrThrow({where:{combatId_operationId:{combatId,operationId:attackOperationId}}});
       const live=weaponCheckpoint(stored.snapshot);
@@ -37,6 +48,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
       const character=await db.character.findUniqueOrThrow({where:{id:live.characterId}});
       if(character.version!==live.sourceVersion)throw new HttpError('A ficha mudou após a rolagem; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
       if (character.version!==input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.',409,'CONFLICT');
+      if(live.opportunityId)await assertInspiredOpportunity(db,combat,live.opportunityId,attackOperationId,live.attackerId,live.targetId);
       if (input.useInspiration) {
         const originalRoll: DiceRollDto={id:attackOperationId,actorUserId:actor.userId,clientId:null,actorName:live.attackerName,kind:'free',label:live.attackName,dice:[],bonus:0,total:live.attackTotal,advantage:false,disadvantage:false,isPrivate:false,crit:false,lucky:false,at:new Date().toISOString()};
         const inspired=await consumeInspirationForRoll(db,live.characterId,input.expectedVersion,live.effectId,originalRoll);
@@ -44,6 +56,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
       }
     },
   });
+  if(movementVisual)await publishContinuationVisual(combatId,movementVisual,input.operationId);
   await publishEffects([{kind:'character',id:checkpoint.characterId}]);
   return response;
 }
@@ -51,13 +64,18 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
 export async function cancelWeaponInspiration(actor: CombatActor, combatId:string, attackOperationId:string, input:z.infer<typeof weaponInspirationCancelSchema>) {
   if(actor.role!=='MASTER')throw new HttpError('Somente o Mestre cancela o ataque já rolado.',403,'FORBIDDEN');
   const operationInput={combatId,expectedVersion:input.expectedCombatVersion,operationId:input.operationId,attackOperationId};
-  return runCombatOperation(actor,operationInput,'weapon-inspiration-decision',async(db,combat)=>{
+  let movementVisual:ContinuationSegment|null=null;
+  const response=await runCombatOperation(actor,operationInput,'weapon-inspiration-decision',async(db,combat)=>{
     const key={combatId_operationId:{combatId,operationId:attackOperationId}};
     const original=await db.combatOperation.findUnique({where:key});
-    if(!weaponCheckpoint(original?.snapshot))throw new HttpError('Ataque não aguarda decisão.',409,'CONFLICT');
-    await appendCombatJournal({combatId,actorName:actor.username,action:'weapon-inspiration-cancel',message:'Ataque cancelado pelo Mestre após o d20; Ação/munição já gastas permanecem consumidas.'},db);
-    const dto=toCombatDto(combat,'MASTER');
+    const checkpoint=weaponCheckpoint(original?.snapshot);
+    if(!checkpoint)throw new HttpError('Ataque não aguarda decisão.',409,'CONFLICT');
+    await appendCombatJournal({combatId,actorName:actor.username,action:'weapon-inspiration-cancel',message:'Ataque cancelado pelo Mestre após o d20; Ação, Reação e munição já gastas permanecem consumidas.'},db);
+    if(checkpoint.opportunityId)await cancelInspiredOpportunity(db,combat,checkpoint.opportunityId,attackOperationId,segment=>{movementVisual=segment;});
+    const dto=toCombatDto(await loadCombatById(combatId,db),'MASTER');
     await db.combatOperation.update({where:key,data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});
     return{combat:dto};
   });
+  if(movementVisual)await publishContinuationVisual(combatId,movementVisual,input.operationId);
+  return response;
 }

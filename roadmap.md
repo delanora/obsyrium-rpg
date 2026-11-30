@@ -198,7 +198,12 @@ sem repetir custos. Ataques à distância compartilham a desvantagem por inimigo
 adjacente quando a geometria/visão são conhecidas. CA/PV de criaturas preservados.
 67 verificações novas, 237 regressões selecionadas, Chromium e builds isolados
 aprovados. Sem schema/migration/deploy; ver `docs/truques-dano-primeiro-lote.md`.
-Consumo em ataques mágicos múltiplos, reações/preparados, NPCs, concentração,
+Ataques de oportunidade e de arma preparados integrados na sequência: Reação
+única, d20 persistido, decisão do dono e retomada canônica de movimento somente
+após concluir; queda e fila de reatores preservadas. 34 verificações novas e 304
+regressões selecionadas aprovadas; builds isolados, mesmas CB138/SC14 anteriores.
+Sem schema/migration/deploy; ver `docs/inspiracao-bardo-reacoes-arma.md`.
+Consumo em ataques mágicos múltiplos, magias de Reação, NPCs, concentração,
 morte e testes livres continua pendente. Rollback
 precisa reconhecer as
 continuações abertas. Histórico e limites nos relatórios de Inspiração em `docs/`,

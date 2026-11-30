@@ -15,6 +15,7 @@ import type { combatantAttacks } from './combat.dto.js';
 import type { AttackRollSelection } from './attack-resolution.js';
 
 export interface WeaponInspirationCheckpoint {
+  opportunityId?: string;
   status: 'pending'; version: 1; ownerUserId: string; characterId: string;
   attackerId: string; targetId: string; attackerName: string; attackName: string;
   pauseCombatVersion: number; sourceVersion: number; targetRecordHash: string;
@@ -25,6 +26,7 @@ export interface WeaponInspirationCheckpoint {
   attackTotal: number;
 }
 const checkpointSchema=z.object({
+  opportunityId:z.string().min(1).optional(),
   status:z.literal('pending'),version:z.literal(1),ownerUserId:z.string().min(1),characterId:z.string().min(1),attackerId:z.string().min(1),targetId:z.string().min(1),attackerName:z.string(),attackName:z.string(),
   pauseCombatVersion:z.number().int().nonnegative(),sourceVersion:z.number().int().nonnegative(),targetRecordHash:z.string().regex(/^[a-f0-9]{64}$/),input:attackIntentSchema,turnSequence:z.number().int().nonnegative(),effectId:z.string().min(1),sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),
   attack:weaponAttackSchema.passthrough(),selection:z.object({rolls:z.array(z.number().int().min(1).max(20)).min(1).max(2),naturalRoll:z.number().int().min(1).max(20),advantage:z.boolean(),disadvantage:z.boolean(),mode:z.enum(['normal','advantage','disadvantage'])}),

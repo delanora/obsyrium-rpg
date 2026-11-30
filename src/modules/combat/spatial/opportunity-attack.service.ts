@@ -1,3 +1,5 @@
+import type { AttackRollSource } from '../attack-resolution.js';
+import { assertNoPendingWeapon } from '../weapon-inspiration.js';
 import { combatantsAreHostile } from '../hostility.js';
 import { combatantCanReact } from '../combat.dto.js';
 import { createHash } from 'node:crypto';
@@ -289,7 +291,7 @@ export async function reactionOpportunitiesForCombat(
         );
   const actionable = actionableIdOf(pendingByReactor);
   const responseFor = (row: typeof rows[number]): ReactionOpportunityDto['responseKind'] => {
-    if (row.id !== actionable || row.spellCastId) return null;
+    if (row.id !== actionable || row.spellCastId || inspiredOpportunityOperation(row.resolution)) return null;
     if (actor.role !== 'MASTER') return 'reaction';
     if (row.visibilityStatus === 'unknown') return 'visibility';
     const reactor = combat.combatants.find(unit => unit.id === row.reactorCombatantId);
@@ -332,7 +334,7 @@ export async function reactionOpportunitiesForCombat(
           moverName: nameOf(combat, row.moverCombatantId),
           reactorName: nameOf(combat, row.reactorCombatantId),
         },
-        row.id === actionable,
+        row.id === actionable && !inspiredOpportunityOperation(row.resolution),
         responseFor(row),
       );
       if (responseFor(row) === 'reaction') {
@@ -643,7 +645,8 @@ export interface OpportunitySettlement {
 export interface OpportunityResolutionResult {
   combat: CombatDto;
   result: Awaited<ReturnType<typeof resolveAttack>>['result'];
-  reaction: OpportunitySettlement;
+  reaction?: OpportunitySettlement;
+  inspirationPending?: boolean;
 }
 
 /**
@@ -661,6 +664,7 @@ export async function assertOpportunityActionable(
   if (!row || row.combatId !== combat.id) {
     throw new HttpError('Oportunidade de Reação não encontrada.', 404);
   }
+  if (inspiredOpportunityOperation(row.resolution))throw new HttpError('Aguarde a decisão de Inspiração deste ataque.',409,'ATTACK_INSPIRATION_PENDING');
   if (row.spellCastId) throw new HttpError('A magia desta Reação está em resolução.', 409, 'OPPORTUNITY_SPELL_RESOLVING');
   if (row.status !== 'pending') {
     throw new HttpError(
@@ -742,12 +746,70 @@ export async function assertOpportunityActionable(
   return { mover, reactor };
 }
 
+/** Finalização única do ataque e da retomada, inclusive depois da Inspiração. */
+export async function settleOpportunityAttack(
+  db:Prisma.TransactionClient, combatId:string, opportunityId:string, attackId:string,
+  actor:CombatActor, hit:boolean, critical:boolean, damageRolled:number,
+  onSegment?:(segment:ContinuationSegment)=>void,
+):Promise<OpportunitySettlement> {
+  const row=await db.reactionOpportunity.findUnique({where:{id:opportunityId}});
+  if(!row || row.combatId!==combatId || row.status!=='pending')throw new HttpError('Oportunidade mudou durante a resolução.',409,'CONFLICT');
+
+  // O combate é relido DENTRO da transação: o ataque pode ter derrubado o
+  // mover a 0 PV, e a Retomada precisa do estado real, não do snapshot.
+  const latest = await loadCombatById(combatId, db);
+  const reactor = latest.combatants.find(
+    (item) => item.id === row.reactorCombatantId,
+  );
+  const mover = latest.combatants.find((item) => item.id === row.moverCombatantId);
+  await db.reactionOpportunity.update({
+    where: { id: opportunityId },
+    data: {
+      status: 'resolved',
+      resolvedAt: new Date(),
+      resolution: {
+        kind: 'attack',
+        attackId,
+        hit,
+        critical,
+        damage: damageRolled,
+        by: actor.username,
+      },
+    },
+  });
+  if (reactor) {
+    await appendEconomyLog(
+      db,
+      latest,
+      reactor,
+      `Ataque de Oportunidade contra ${mover?.name ?? 'o alvo'} — ${hit ? (critical ? 'ACERTO CRÍTICO' : 'acerto') : 'erro'} (${damageRolled} de dano).`,
+      'opportunity-attack',
+    );
+  }
+  const outcome = row.movementIntentId
+    ? await continueOrPause(db, latest, row.movementIntentId, (segment) => {
+        onSegment?.(segment);
+      })
+    : { pending: null, defeated: false };
+  return {
+    opportunityId,
+    attackId,
+    hit,
+    critical,
+    damageRolled,
+    status: 'resolved' as const,
+    pending: outcome.pending,
+    moverDefeated: outcome.defeated,
+  };
+}
+
 /** RESOLVE a janela com UM ataque corpo a corpo (mesmo resolver do ataque). */
 export async function resolveOpportunityAttack(
   actor: CombatActor,
   combatId: string,
   opportunityId: string,
   input: OpportunityResolutionInput,
+  options:{roll?:AttackRollSource}={},
 ): Promise<OpportunityResolutionResult> {
   const row = await prisma.reactionOpportunity.findUnique({ where: { id: opportunityId } });
   if (!row || row.combatId !== combatId) {
@@ -768,59 +830,16 @@ export async function resolveOpportunityAttack(
     },
     {
       operationType: 'opportunity-attack',
+      roll:options.roll,
       // Consome a REAÇÃO, nunca Ação/Ação Bônus; fora do próprio turno é válido.
       forcedReaction: true,
+      inspirationOpportunityId:opportunityId,
+      onInspirationPending:async db=>{await db.reactionOpportunity.update({where:{id:opportunityId},data:{resolution:{kind:'attack-inspiration',operationId:input.operationId,attackId:input.attackId}}});},
       beforeAttack: async ({ db, combat }) => {
         await assertOpportunityActionable(db, combat, actor, opportunityId, input.attackId);
       },
-      onResolved: async ({ db, hit, critical, damageRolled }) => {
-        // O combate é relido DENTRO da transação: o ataque pode ter derrubado o
-        // mover a 0 PV, e a Retomada precisa do estado real, não do snapshot.
-        const latest = await loadCombatById(combatId, db);
-        const reactor = latest.combatants.find(
-          (item) => item.id === row.reactorCombatantId,
-        );
-        const mover = latest.combatants.find((item) => item.id === row.moverCombatantId);
-        await db.reactionOpportunity.update({
-          where: { id: opportunityId },
-          data: {
-            status: 'resolved',
-            resolvedAt: new Date(),
-            resolution: {
-              kind: 'attack',
-              attackId: input.attackId,
-              hit,
-              critical,
-              damage: damageRolled,
-              by: actor.username,
-            },
-          },
-        });
-        if (reactor) {
-          await appendEconomyLog(
-            db,
-            latest,
-            reactor,
-            `Ataque de Oportunidade contra ${mover?.name ?? 'o alvo'} — ${hit ? (critical ? 'ACERTO CRÍTICO' : 'acerto') : 'erro'} (${damageRolled} de dano).`,
-            'opportunity-attack',
-          );
-        }
-        const outcome = row.movementIntentId
-          ? await continueOrPause(db, latest, row.movementIntentId, (segment) => {
-              continuation = segment;
-            })
-          : { pending: null, defeated: false };
-        return {
-          opportunityId,
-          attackId: input.attackId,
-          hit,
-          critical,
-          damageRolled,
-          status: 'resolved' as const,
-          pending: outcome.pending,
-          moverDefeated: outcome.defeated,
-        };
-      },
+      onResolved: async ({ db, hit, critical, damageRolled }) =>
+        settleOpportunityAttack(db,combatId,opportunityId,input.attackId,actor,hit,critical,damageRolled,segment=>{continuation=segment;}),
     },
   );
 
@@ -830,7 +849,8 @@ export async function resolveOpportunityAttack(
   return {
     combat: response.combat,
     result: response.result,
-    reaction: response.reaction as OpportunitySettlement,
+    ...(response.reaction ? {reaction:response.reaction} : {}),
+    ...(response.inspirationPending ? {inspirationPending:true} : {}),
   };
 }
 
@@ -917,6 +937,7 @@ async function runOpportunityOperation(
           );
         }
         const combat = await loadCombatById(input.combatId, db);
+        await assertNoPendingWeapon(db,combat.id);
         const window = await db.reactionOpportunity.findUnique({where: {id: input.opportunityId}});
         if (window?.spellCastId) throw new HttpError('Resolva a magia antes de encerrar esta Reação.', 409, 'OPPORTUNITY_SPELL_RESOLVING');
         const response = await apply(db, combat, (segment) => {
@@ -957,7 +978,7 @@ async function runOpportunityOperation(
  * Entidade `master-only` continua restrita à sala dos Mestres: a animação nunca
  * vira oráculo de posição de criatura escondida.
  */
-async function publishContinuationVisual(
+export async function publishContinuationVisual(
   combatId: string,
   segment: ContinuationSegment,
   operationId: string,
@@ -1199,4 +1220,24 @@ export async function cancelCommittedOpportunitySpells(db: Prisma.TransactionCli
     const combat = await loadCombatById(combatId, db);
     if (combat.status === 'ACTIVE' && row.movementIntentId) await continueOrPause(db, combat, row.movementIntentId);
   }
+}
+
+/** Marcador no registro existente; não cria outra fila de Reações. */
+export function inspiredOpportunityOperation(value:unknown):string|null {
+  const parsed=z.object({kind:z.literal('attack-inspiration'),operationId:z.string(),attackId:z.string()}).safeParse(value);
+  return parsed.success ? parsed.data.operationId : null;
+}
+
+/** A Reação já foi gasta; revalidar a identidade da janela, sem cobrá-la novamente. */
+export async function assertInspiredOpportunity(db:Prisma.TransactionClient,combat:CombatSourced,opportunityId:string,operationId:string,attackerId:string,targetId:string) {
+  const row=await db.reactionOpportunity.findUnique({where:{id:opportunityId}});
+  if(!row || row.combatId!==combat.id || row.status!=='pending' || inspiredOpportunityOperation(row.resolution)!==operationId || row.reactorCombatantId!==attackerId || row.moverCombatantId!==targetId)throw new HttpError('A oportunidade mudou; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
+}
+
+/** Cancelamento administrativo preserva Reação/custos e usa a retomada existente. */
+export async function cancelInspiredOpportunity(db:Prisma.TransactionClient,combat:CombatSourced,opportunityId:string,operationId:string,onSegment?:(segment:ContinuationSegment)=>void) {
+  const row=await db.reactionOpportunity.findUnique({where:{id:opportunityId}});
+  if(!row || row.combatId!==combat.id || row.status!=='pending' || inspiredOpportunityOperation(row.resolution)!==operationId)throw new HttpError('Oportunidade não aguarda Inspiração.',409,'CONFLICT');
+  await db.reactionOpportunity.update({where:{id:row.id},data:{status:'cancelled',resolvedAt:new Date(),resolution:{kind:'cancelled-after-d20',operationId}}});
+  if(row.movementIntentId)await continueOrPause(db,await loadCombatById(combat.id,db),row.movementIntentId,onSegment);
 }

@@ -1571,6 +1571,9 @@ export interface AttackResolutionOptions<TReaction>
    * próprio turno. Autoridade INTERNA do domínio — jamais campo do cliente.
    */
   forcedReaction?: boolean;
+  /** Janela canônica da oportunidade; somente o serviço de Reações fornece. */
+  inspirationOpportunityId?: string;
+  onInspirationPending?: (db:Prisma.TransactionClient) => Promise<void>;
   legendaryAction?: boolean;
   operationInput?: CombatOperationInput;
   /** Continuação interna; nunca aceita pelo schema HTTP. */
@@ -1860,10 +1863,11 @@ export async function resolveAttack<TReaction = never>(
     // Crítico sempre acerta; 1 natural sempre erra; 20 natural sempre acerta.
     // Regra ÚNICA em `attack-resolution`, usada também pelos ataques mágicos.
     const automaticOutcome = resolveAttackOutcome({naturalRoll:attackRoll,total:attackTotal,targetAc:targetArmorClass,critThreshold});
-    if (!continuation && attacker.character && !options.forcedReaction && !options.legendaryAction && !options.onResolved && !input.prepared && !input.multiattackId && target.spatialVisibility!=='master-only' && !automaticOutcome.autoMiss && !automaticOutcome.autoHit && !automaticOutcome.critical) {
+    if (!continuation && attacker.character && (!options.forcedReaction || !!options.inspirationOpportunityId) && !options.legendaryAction && (!options.onResolved || !!options.inspirationOpportunityId) && !input.multiattackId && target.spatialVisibility!=='master-only' && !automaticOutcome.autoMiss && !automaticOutcome.autoHit && !automaticOutcome.critical) {
       const inspiration = await activeWeaponInspiration(db,attacker.character.id);
       if (inspiration) {
-        const pendingWeapon: WeaponInspirationCheckpoint = {pauseCombatVersion:combat.version,sourceVersion:(await db.character.findUniqueOrThrow({where:{id:attacker.character.id},select:{version:true}})).version,targetRecordHash:weaponTargetHash(target),status:'pending',version:1,ownerUserId:attacker.character.userId,characterId:attacker.character.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,input,turnSequence:combat.turnSequence ?? 0,effectId:inspiration.effectId,sides:inspiration.sides,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+        const pendingWeapon: WeaponInspirationCheckpoint = {...(options.inspirationOpportunityId ? {opportunityId:options.inspirationOpportunityId} : {}),pauseCombatVersion:combat.version,sourceVersion:(await db.character.findUniqueOrThrow({where:{id:attacker.character.id},select:{version:true}})).version,targetRecordHash:weaponTargetHash(target),status:'pending',version:1,ownerUserId:attacker.character.userId,characterId:attacker.character.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,input,turnSequence:combat.turnSequence ?? 0,effectId:inspiration.effectId,sides:inspiration.sides,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+        if(options.onInspirationPending)await options.onInspirationPending(db);
         const dto=toCombatDto(await loadCombatById(combat.id,db),'MASTER');
         return {combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWeapon};
       }
@@ -2225,7 +2229,7 @@ export async function resolveAttack<TReaction = never>(
       at: new Date().toISOString(),
     };
 
-    if (continuation) await db.combatOperation.update({where:{combatId_operationId:{combatId:combat.id,operationId:continuation.operationId}},data:{snapshot:{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result} as unknown as Prisma.InputJsonValue}});
+    if (continuation) await db.combatOperation.update({where:{combatId_operationId:{combatId:combat.id,operationId:continuation.operationId}},data:{snapshot:{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result,weaponTargetId:target.id,...(reaction===undefined?{}:{reaction})} as unknown as Prisma.InputJsonValue}});
     return {
       combat: actor.role === 'MASTER' ? dto : hideMasterPrivateState(dto),
       result,
