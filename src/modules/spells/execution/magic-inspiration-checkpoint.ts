@@ -1,0 +1,27 @@
+import { z } from 'zod';
+import { createHash } from 'node:crypto';
+import { prisma } from '../../../config/prisma.js';
+import type { Prisma } from '@prisma/client';
+import { entitySchema } from '../../shared/conditions.js';
+import { coverSnapshotSchema } from './spell-resolution-snapshot.js';
+
+const selectionSchema = z.object({ naturalRoll: z.number().int().min(1).max(20), rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2), mode: z.enum(['normal','advantage','disadvantage']), advantage:z.boolean(), disadvantage:z.boolean() });
+const checkpointSchema = z.object({
+  kind:z.literal('magic-inspiration'), version:z.literal(1), combatId:z.string(), ownerUserId:z.string(), characterId:z.string(), sourceVersion:z.number().int(), combatVersion:z.number().int(), turnSequence:z.number().int(),
+  effectId:z.string(), sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),
+  definitionHash:z.string(), contextHash:z.string(), index:z.number().int().nonnegative(),
+  target:entitySchema,
+  selection:selectionSchema, effectBonus:z.number(), effectDice:z.array(z.object({sides:z.number().int(),value:z.number().int(),sign:z.union([z.literal(1),z.literal(-1)]),label:z.string().nullable()})),
+  sources:z.array(z.string().nullable()), targetAc:z.number(), cover:coverSnapshotSchema,
+  selected:z.array(z.string()),
+  damageComponents:z.array(z.object({type:z.string(),dice:z.object({count:z.number().int(),sides:z.number().int()}).optional(),bonus:z.number().optional()})),
+});
+export type MagicInspirationCheckpoint = z.infer<typeof checkpointSchema>;
+export function magicCheckpoint(value:unknown):MagicInspirationCheckpoint|null {
+  const parsed=checkpointSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+export function magicContextHash(value:unknown) { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
+export async function pendingMagicAttack(db:Prisma.TransactionClient|typeof prisma=prisma,combatId?:string) {
+  return db.spellCast.findFirst({where:{status:'resolving',...(combatId?{combatId}:{}),resolutionSnapshot:{path:['kind'],equals:'magic-inspiration'}},orderBy:{createdAt:'asc'}});
+}

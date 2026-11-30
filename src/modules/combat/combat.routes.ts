@@ -1,3 +1,4 @@
+import { decideMagicInspiration, cancelMagicInspiration, magicInspirationDecisionSchema, magicInspirationCancelSchema } from '../spells/execution/magic-inspiration.service.js';
 import { decideWeaponInspiration, cancelWeaponInspiration, weaponInspirationDecisionSchema, weaponInspirationCancelSchema } from './weapon-inspiration.service.js';
 import { decideEffectSaveInspiration } from '../effects/save-inspiration.js';
 import { decideRequestedTestInspiration, inspirationDecisionSchema } from './requested-test-inspiration.js';
@@ -134,6 +135,17 @@ combatRouter.post('/:combatId/tests/:requestId/inspiration', authenticate, async
   const parsed = inspirationDecisionSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.issues }); return; }
   res.json(await decideRequestedTestInspiration(actorFrom(req), String(req.params.combatId), String(req.params.requestId), parsed.data));
+});
+
+combatRouter.post('/magic-inspiration/:combatId/:castId/decide',authenticate,async(req,res)=>{
+  const parsed=magicInspirationDecisionSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.issues});return;}
+  res.json(await decideMagicInspiration(actorFrom(req),String(req.params.combatId),String(req.params.castId),parsed.data));
+});
+combatRouter.post('/magic-inspiration/:combatId/:castId/cancel',authenticate,requireRole('MASTER'),async(req,res)=>{
+  const parsed=magicInspirationCancelSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.issues});return;}
+  res.json(await cancelMagicInspiration(actorFrom(req),String(req.params.combatId),String(req.params.castId),parsed.data));
 });
 
 combatRouter.post('/weapon-inspiration/:combatId/:operationId/decide',authenticate,async(req,res)=>{

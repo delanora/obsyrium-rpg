@@ -142,6 +142,8 @@ export type SpellResolutionDefinition =
           /** Tipo canônico do projeto (`Força`, `Radiante`...). */
           type: string;
           dice?: { count: number; sides: number };
+          /** Crescimento por nível total; snapshotado antes do d20. */
+          scaling?: LevelScalingDefinition;
           /** Bônus fixo do componente: entra UMA vez, nunca dobrado. */
           bonus?: number;
         }[];

@@ -190,8 +190,16 @@ dono e combate pausado, conforme opção escolhida. Retomada preserva custos,
 munição, Ataque Extra e resolvedores; Mestre pode cancelar sem reembolso.
 54 verificações novas, regressões 37/35/32/55/24, Chromium e builds isolados
 aprovados. Suíte ampla: 604 aprovadas, duas falhas anteriores CB138/SC14.
-Sem schema/migration/deploy. Consumo de Inspiração ainda pendente em ataques
-mágicos, reações/preparados, NPCs, concentração, morte e testes livres. Rollback
+Lote de truques de dano implementado: Raio de Fogo, Rajada de Veneno e Respingo
+Ácido. Escalonamento por nível total; ácido permite dois alvos a até 5 pés,
+com dano compartilhado e salvaguardas individuais. Inspiração integrada aos
+ataques mágicos de ocorrência única no turno normal, com decisão, pausa e retomada
+sem repetir custos. Ataques à distância compartilham a desvantagem por inimigo
+adjacente quando a geometria/visão são conhecidas. CA/PV de criaturas preservados.
+67 verificações novas, 237 regressões selecionadas, Chromium e builds isolados
+aprovados. Sem schema/migration/deploy; ver `docs/truques-dano-primeiro-lote.md`.
+Consumo em ataques mágicos múltiplos, reações/preparados, NPCs, concentração,
+morte e testes livres continua pendente. Rollback
 precisa reconhecer as
 continuações abertas. Histórico e limites nos relatórios de Inspiração em `docs/`,
 com a entrega atual em `docs/inspiracao-bardo-ataques-arma.md`.

@@ -1,3 +1,4 @@
+import { rangedCloseQuartersDisadvantage } from './ranged-close-quarters.js';
 import { assertNoPendingWeapon, activeWeaponInspiration, weaponTargetHash, type WeaponInspirationCheckpoint } from './weapon-inspiration.js';
 import { canComposeAbility } from '../shared/creature-abilities.js';
 import { legendaryCandidates } from './legendary.service.js';
@@ -535,7 +536,7 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       });
       if (changed.count !== 1) throw new HttpError('Combate mudou ou não está ativo. Atualize e tente novamente.', 409, 'CONFLICT');
       const combat = await loadCombatById(input.combatId, db);
-      if (type !== 'weapon-inspiration-decision') await assertNoPendingWeapon(db,combat.id);
+      if (!['weapon-inspiration-decision','magic-inspiration-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
       if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
@@ -1804,7 +1805,7 @@ export async function resolveAttack<TReaction = never>(
       Boolean(input.advantage),
       // Long range (6.6L.2) é desvantagem e compõe com a engine central: se o
       // atacante também tiver vantagem, os dois lados se CANCELAM.
-      Boolean(input.disadvantage) || longRangeDisadvantage,
+      Boolean(input.disadvantage) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
       // A Esquiva do alvo só vale se ele CONSEGUIR ver o atacante (ver `canSeeAttacker`)
       // E se o benefício estiver ativo: Incapacitado ou deslocamento efetivo 0
       // suspendem a Esquiva sem apagar o estado (PHB 2014).
@@ -2628,6 +2629,7 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     await db.creatureAreaUse.updateMany({where:{combatId:combat.id,status:'resolving'},data:{status:'cancelled',outcome:'cancelled',resolvedAt:new Date()}});
     const {cancelCommittedOpportunitySpells} = await import('./spatial/opportunity-attack.service.js');
     await cancelCommittedOpportunitySpells(db, combat.id);
+    await db.spellCast.updateMany({where:{combatId:combat.id,status:'resolving',resolutionSnapshot:{path:['kind'],equals:'magic-inspiration'}},data:{status:'cancelled',outcome:'cancelled',resolutionReason:'combat-ended',resolvedAt:new Date()}});
     const awaiting=await db.combatOperation.findMany({where:{combatId:combat.id,snapshot:{path:['pendingWeapon','status'],equals:'pending'}}});
     if(awaiting.length){const ended=hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER'));for(const pending of awaiting)await db.combatOperation.update({where:{id:pending.id},data:{snapshot:{combat:ended,result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});}
   });

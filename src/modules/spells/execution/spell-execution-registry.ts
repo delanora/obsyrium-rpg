@@ -1,3 +1,4 @@
+import { FIRE_BOLT_DEFINITION, POISON_SPRAY_DEFINITION, ACID_SPLASH_DEFINITION } from './damage-cantrips.js';
 import { CURE_WOUNDS_DEFINITION, CURE_WOUNDS_LABEL, CURE_WOUNDS_SPELL_ID } from './cure-wounds.js';
 import { BLESS_DEFINITION_ID, BLESS_SPELL_ID } from '../../effects/definitions/bless.js';
 import {
@@ -64,6 +65,9 @@ import {
  * A CD de magia continua fora daqui: vem do perfil de conjuração do caster.
  */
 export const SPELL_EXECUTION_DEFINITIONS: Record<string, SpellExecutionDefinition> = {
+  [FIRE_BOLT_DEFINITION.spellId]: FIRE_BOLT_DEFINITION,
+  [POISON_SPRAY_DEFINITION.spellId]: POISON_SPRAY_DEFINITION,
+  [ACID_SPLASH_DEFINITION.spellId]: ACID_SPLASH_DEFINITION,
   [CURE_WOUNDS_SPELL_ID]: CURE_WOUNDS_DEFINITION,
   [BLESS_SPELL_ID]: {
     spellId: BLESS_SPELL_ID,

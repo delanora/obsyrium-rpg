@@ -1,3 +1,4 @@
+import { pendingMagicAttack, magicCheckpoint } from '../spells/execution/magic-inspiration-checkpoint.js';
 import { pendingWeaponOperation, weaponCheckpoint } from './weapon-inspiration.js';
 import { saveInspirationCheckpoint } from '../effects/save-inspiration.js';
 import type { InspirationRoll } from './requested-test-inspiration.js';
@@ -79,7 +80,7 @@ export interface CombatResolutionCountersDto {
 }
 
 export interface CombatResolutionCardDto {
-  inspirationDecision?: { weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
   id: string;
@@ -388,6 +389,16 @@ export async function resolutionRequestsForCombat(
       shortDescription:'Combate pausado — decida sobre a Inspiração antes de concluir o ataque.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
       reference:{pendingId:null,entity:{kind:'character',id:weapon.characterId}},createdAt:at,
       inspirationDecision:{weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:character?.version??0,canDecide:weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
+  }
+  const magicCast=await pendingMagicAttack(prisma,combatId);
+  const magic=magicCheckpoint(magicCast?.resolutionSnapshot);
+  if(magicCast && magic){
+    const character=await prisma.character.findUnique({where:{id:magic.characterId},select:{version:true}});
+    requests.push({id:`magic-inspiration:${magicCast.id}`,kind:'attack-inspiration',status:'pending',
+      target:{kind:'character',id:magic.characterId,name:magicCast.casterLabel??'Conjurador',ownerUserId:magic.ownerUserId},title:allSpells().find(spell=>spell.id===magicCast.spellId)?.namePt??'Ataque mágico',
+      shortDescription:'Combate pausado — decida sobre a Inspiração antes de concluir o ataque mágico.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
+      reference:{pendingId:null,entity:{kind:'character',id:magic.characterId}},createdAt:magicCast.createdAt.toISOString(),
+      inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:character?.version??0,canDecide:magic.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
   return { combatId, requests, at };
 }

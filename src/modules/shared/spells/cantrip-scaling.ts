@@ -58,3 +58,9 @@ export function scaledDice(
   const count = Math.max(Math.max(0, base.count), scaledDiceCount(scaling, characterLevel));
   return { count, sides: base.sides };
 }
+
+/** Faixas PHB 2014 para truques que acrescentam um dado em 5/11/17. */
+export const DAMAGE_CANTRIP_SCALING: LevelScalingDefinition = {
+  kind: 'character-level',
+  thresholds: [{ minLevel:1,dice:1 },{ minLevel:5,dice:2 },{ minLevel:11,dice:3 },{ minLevel:17,dice:4 }],
+};

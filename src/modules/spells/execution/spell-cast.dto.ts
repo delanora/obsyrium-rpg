@@ -19,7 +19,7 @@ import {
  */
 /**
  * DTO do ataque mágico (6.6I.4/6.6J.4): igual ao snapshot persistido, exceto a
- * CA do alvo de CADA ocorrência, que só é exposta quando ele é um PERSONAGEM.
+ * CA e PV do alvo de CADA ocorrência, expostos somente para PERSONAGENS.
  * Criatura/NPC segue a política atual de esconder CA/PV — o snapshot no banco
  * continua auditável.
  */
@@ -215,6 +215,7 @@ function resolutionOf(row: SpellCast): SpellCastResolutionDto | null {
     ...snapshot,
     attacks: snapshot.attacks.map((occurrence) => ({
       ...occurrence,
+      damage: occurrence.damage && occurrence.target.kind !== 'character' ? { ...occurrence.damage, hpBefore:null, hpAfter:null } : occurrence.damage,
       attack: {
         ...occurrence.attack,
         targetAc: occurrence.target.kind === 'character' ? occurrence.attack.targetAc : null,

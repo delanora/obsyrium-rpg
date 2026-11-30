@@ -342,6 +342,10 @@ export async function validateSpellCast(
   const coverConfirmationFor = (entity: MechanicalEntity) =>
     coverConfirmations.find((item) => item.targetKey === `${entity.kind}:${entity.id}`)?.level;
 
+  if (execution.resolution.kind === 'attack-damage' && execution.resolution.damage.components.some(component => component.scaling)) {
+    await cantripScalingLevelOf(caster, db);
+  }
+
   // FASE 6.6I.2: magias `save-damage` exigem um nível EXPLÍCITO de
   // escalonamento (personagem: nível total; NPC: statblock). Sem ele, falha
   // ANTES de qualquer custo. `half` ainda não é executável.

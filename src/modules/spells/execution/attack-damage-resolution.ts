@@ -1,3 +1,9 @@
+import { rangedCloseQuartersDisadvantage } from '../../combat/ranged-close-quarters.js';
+import { loadCombatById } from '../../combat/combat.service.js';
+import { activeWeaponInspiration } from '../../combat/weapon-inspiration.js';
+import { magicCheckpoint, magicContextHash, type MagicInspirationCheckpoint } from './magic-inspiration-checkpoint.js';
+import { scaledDice } from '../../shared/spells/cantrip-scaling.js';
+import { cantripScalingLevelOf } from './cantrip-scaling.service.js';
 import { queueSpellAttackHostility } from '../../combat/hostility.js';
 import type { Prisma, SpellCast } from '@prisma/client';
 import { HttpError } from '../../../lib/http-error.js';
@@ -51,8 +57,8 @@ import {
  * FASE 6.6I.4 / 6.6J.4 — RESOLUÇÃO IMEDIATA DE ATAQUE MÁGICO (`attack-damage`).
  *
  * Estratégia GENÉRICA de execução de magia: o ataque é resolvido no COMMIT, na
- * mesma transação do `SpellCast`. Não há spell real registrada — a prova usa
- * uma definição SINTÉTICA de teste, e a estratégia roda no executor de produção
+ * mesma transação do `SpellCast`, ou aguarda Inspiração após o d20 persistido.
+ * Raio de Fogo e definições sintéticas reutilizam esta estratégia genérica
  * (nenhum `if (spellId)` no caminho).
  *
  * 6.6J.4 — MÚLTIPLAS JOGADAS DE ATAQUE:
@@ -85,6 +91,8 @@ export interface AttackDamageContext {
 }
 
 export interface AttackDamageOptions {
+  /** Continuação interna; nunca aceita pelo corpo HTTP. */
+  inspirationContinuation?: { checkpoint: MagicInspirationCheckpoint; die?: { sides:number;value:number;sign:1|-1 } };
   /**
    * Fonte de aleatoriedade INJETÁVEL — usada por testes determinísticos de
    * nat 1/nat 20/crítico/advantage. NUNCA vem de HTTP.
@@ -196,6 +204,12 @@ export async function resolveAttackDamageSpell(
   await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${cast.id}))`;
   const fresh = await db.spellCast.findUniqueOrThrow({ where: { id: cast.id } });
   if (fresh.status !== 'resolving') return replayOf(fresh);
+  const waiting = magicCheckpoint(fresh.resolutionSnapshot);
+  if (waiting && !options.inspirationContinuation) {
+    return { cast:fresh, snapshot: {kind:'attack-damage',attacks:[],targets:[],casterName:context.caster.name,noEffectReason:null,at:new Date().toISOString()}, replayed:true, publications:[],deathTargets:[],concentrationTarget:null,affectedEffects:[] };
+  }
+  const continuation=options.inspirationContinuation;
+  if (continuation && (!waiting || waiting.definitionHash!==magicContextHash(execution))) throw new HttpError('A definição da magia mudou; o Mestre deve cancelar a continuação.',409,'ATTACK_CONTEXT_CHANGED');
 
   const attackBonus = fresh.spellAttackBonus;
   if (attackBonus === null || attackBonus === undefined) {
@@ -206,6 +220,11 @@ export async function resolveAttackDamageSpell(
     );
   }
 
+  const scalingLevel = resolution.damage.components.some(component => component.scaling)
+    ? (await cantripScalingLevelOf(context.caster, db)).level : 1;
+  const damageComponents = continuation?.checkpoint.damageComponents ?? resolution.damage.components.map(component => ({ ...component,
+    ...(component.dice ? { dice: scaledDice(component.dice, component.scaling, scalingLevel) } : {}),
+  }));
   const roll: AttackRollSource = options.roll ?? ((sides: number) => rollDie(sides));
   const publications = new Set<string>();
   const deathTargets: MechanicalEntity[] = [];
@@ -256,11 +275,14 @@ export async function resolveAttackDamageSpell(
     // Esquiva/Caído/visão: MESMA derivação dos ataques de arma, com o estado
     // atualizado do alvo NESTA jogada.
     const defense = await targetDefenseContextOf(db, currentTarget, targetSet.speedBonus);
+    const combatContext=fresh.combatId && resolution.attack.kind==='ranged' ? await loadCombatById(fresh.combatId,db) : null;
+    const casterUnit=combatContext?.combatants.find(unit=>unit.id===currentCaster.combat?.combatantId);
+    const closeQuarters=!!combatContext && !!casterUnit && rangedCloseQuartersDisadvantage(combatContext,casterUnit);
     const { advantage, disadvantage } = conditionAttackMode(
       currentCaster.state,
       currentTarget.state,
       false,
-      false,
+      closeQuarters,
       {
         targetDodging: defense.targetDodging,
         targetSpeed: defense.targetSpeed,
@@ -270,18 +292,19 @@ export async function resolveAttackDamageSpell(
       },
     );
 
-    const selection = selectAttackRoll({ advantage, disadvantage, roll });
+    const frozen=continuation?.checkpoint;
+    const selection = frozen?.selection ?? selectAttackRoll({ advantage, disadvantage, roll });
     const selected =
-      options.selectedEffectModifiersByAttack?.[index] ??
+      frozen?.selected ?? options.selectedEffectModifiersByAttack?.[index] ??
       options.selectedEffectModifiers ??
       [];
     // O d4 opcional (ex.: Bless) usa a MESMA fonte de aleatoriedade e é rolado
     // DEPOIS do(s) d20: a ordem dos dados de UMA jogada é sempre d20, dados de
     // efeito, dados de dano.
-    const optional = rollSelectedOptional(attackerMods, [...selected], false, roll);
+    const optional = frozen ? {bonus:0,dice:[]} : rollSelectedOptional(attackerMods, [...selected], false, roll);
 
     // Dados de EFEITO no ATAQUE (ex.: Bless +1d4): nunca dobrados no crítico.
-    const effectDice = [
+    const effectDice = frozen ? [...frozen.effectDice, ...(continuation?.die ? [{...continuation.die,label:'Inspiração de Bardo'}] : [])] : [
       ...attackerMods.dice.flatMap((modifier) =>
         Array.from({ length: modifier.count }, () => ({
           sides: modifier.sides,
@@ -297,20 +320,36 @@ export async function resolveAttackDamageSpell(
         label: die.label,
       })),
     ];
-    const effectBonus = attackerMods.bonus + optional.bonus;
+    const effectBonus = frozen?.effectBonus ?? attackerMods.bonus + optional.bonus;
     const effectDiceTotal = effectDice.reduce((sum, die) => sum + die.value * die.sign, 0);
 
     // Bônus de ataque = SNAPSHOT do commit, igual em todas as jogadas.
     const total = selection.naturalRoll + attackBonus + effectBonus + effectDiceTotal;
     const baseTargetAc = await targetArmorClassOf(db, currentTarget.entity, armorBonuses);
     // COBERTURA situacional: só a interação deste ataque, nunca a ficha.
-    const targetAc = baseTargetAc + cover.acBonus;
+    const targetAc = frozen?.targetAc ?? baseTargetAc + cover.acBonus;
     const outcome = resolveAttackOutcome({
       naturalRoll: selection.naturalRoll,
       total,
       targetAc,
       critThreshold: resolution.attack.critThreshold ?? 20,
     });
+
+    // Primeira entrega: uma ocorrência, sem expor CA/veredito antes da escolha.
+    // Raios múltiplos continuam no resolvedor existente até terem continuação própria.
+    if (!continuation && attackCount===1 && currentCaster.entity.kind==='character' && fresh.combatId && !outcome.autoMiss && !outcome.autoHit && !outcome.critical && fresh.castingTimeKind!=='reaction') {
+      const visible=await db.combatant.findFirst({where:{combatId:fresh.combatId,
+        ...(currentTarget.entity.kind==='character'?{characterId:currentTarget.entity.id}:currentTarget.entity.kind==='creature'?{creatureId:currentTarget.entity.id}:{id:currentTarget.entity.id}),spatialVisibility:'master-only'}});
+      const inspiration=visible ? null : await activeWeaponInspiration(db,currentCaster.entity.id);
+      if(inspiration){
+        const character=await db.character.findUniqueOrThrow({where:{id:currentCaster.entity.id}});
+        const combat=await db.combat.findUniqueOrThrow({where:{id:fresh.combatId}});
+        const targetRecord=currentTarget.entity.kind==='character' ? await db.character.findUniqueOrThrow({where:{id:currentTarget.entity.id}}) : currentTarget.entity.kind==='combatant' ? await db.combatant.findUniqueOrThrow({where:{id:currentTarget.entity.id}}) : await db.creature.findUniqueOrThrow({where:{id:currentTarget.entity.id}});
+        const checkpoint:MagicInspirationCheckpoint={kind:'magic-inspiration',version:1,combatId:combat.id,ownerUserId:character.userId,characterId:character.id,sourceVersion:character.version,combatVersion:combat.version,turnSequence:combat.turnSequence,effectId:inspiration.effectId,sides:inspiration.sides as 6|8|10|12,definitionHash:magicContextHash(execution),contextHash:magicContextHash(targetRecord),index:0,target:currentTarget.entity,selection,effectBonus,effectDice,sources:rollModifierSourceLabels(attackerMods),targetAc,cover,selected:[...selected],damageComponents};
+        const paused=await db.spellCast.update({where:{id:fresh.id},data:{resolutionSnapshot:checkpoint as unknown as Prisma.InputJsonValue}});
+        return {cast:paused,snapshot:{kind:'attack-damage',attacks:[],targets:[],casterName:context.caster.name,noEffectReason:null,at:new Date().toISOString()},replayed:false,publications:[...publications],deathTargets,concentrationTarget,affectedEffects};
+      }
+    }
 
     await queueSpellAttackHostility(db, fresh.combatId, currentCaster.entity, currentTarget.entity, execution.spellId, attackOccurrenceIdOf(fresh.id, index));
     const occurrenceId = attackOccurrenceIdOf(fresh.id, index);
@@ -323,7 +362,7 @@ export async function resolveAttackDamageSpell(
     if (outcome.hit) {
       // Crítico: TODOS os dados da jogada rolam duas vezes; bônus fixo, uma vez.
       const rolled = rollAttackDamageComponents(
-        resolution.damage.components,
+        damageComponents,
         outcome.critical,
         roll,
       );
@@ -405,7 +444,7 @@ export async function resolveAttackDamageSpell(
         attackBonus,
         effectBonus,
         effectDice,
-        sources: rollModifierSourceLabels(attackerMods),
+        sources: frozen?.sources ?? rollModifierSourceLabels(attackerMods),
         total,
         targetAc,
         hit: outcome.hit,
@@ -415,7 +454,7 @@ export async function resolveAttackDamageSpell(
       },
       damage: damageSnapshot,
       selectedModifiers: [...selected],
-      cover,
+      cover: frozen?.cover ?? cover,
       noEffectReason: occurrenceReason,
     });
   }

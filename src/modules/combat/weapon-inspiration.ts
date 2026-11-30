@@ -1,3 +1,4 @@
+import { pendingMagicAttack } from '../spells/execution/magic-inspiration-checkpoint.js';
 import { BARDIC_INSPIRATION_IDS } from '../effects/definitions/bardic-inspiration.js';
 import { z } from 'zod';
 import { attackSchema as weaponAttackSchema } from '../shared/attacks.js';
@@ -40,17 +41,19 @@ export async function pendingWeaponOperation(db: Prisma.TransactionClient | type
 }
 /** Guardas dentro das transações canônicas; a decisão é a única exceção. */
 export async function assertNoPendingWeapon(db: Prisma.TransactionClient | typeof prisma, combatId: string) {
-  if (await pendingWeaponOperation(db,combatId)) throw new HttpError('Aguarde a decisão de Inspiração do ataque no registro de combate.',409,'ATTACK_INSPIRATION_PENDING');
+  if (await pendingWeaponOperation(db,combatId) || await pendingMagicAttack(db,combatId)) throw new HttpError('Aguarde a decisão de Inspiração do ataque no registro de combate.',409,'ATTACK_INSPIRATION_PENDING');
 }
 /** Pausa as escritas mecânicas HTTP; leitura, música e navegação permanecem disponíveis. */
 export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) => {
-  if (['GET','HEAD','OPTIONS'].includes(req.method) || req.path === '/combat/end' || req.path.startsWith('/combat/weapon-inspiration/') || req.path.endsWith('/preview')) return next();
+  if (['GET','HEAD','OPTIONS'].includes(req.method) || req.path === '/combat/end' || (req.path.startsWith('/combat/weapon-inspiration/') || req.path.startsWith('/combat/magic-inspiration/')) || req.path.endsWith('/preview')) return next();
   const root=req.path.split('/')[1];
   const mechanical=['combat','characters','creatures','custom-races','items','scenes','localities','regions','game','users','spells','effects','mechanical','death','rest','encounters'];
   if (!mechanical.includes(root) && req.path !== '/dice/roll') return next();
   const pending=await pendingWeaponOperation();
+  const magic=await pendingMagicAttack();
+  if(magic && ['/spells/cast','/spells/cast-proof'].includes(req.path) && req.body?.operationId===magic.operationId)return next();
   if (pending && req.path==='/combat/attack' && req.body?.operationId===pending.operationId && req.body?.combatId===pending.combatId) return next();
-  if (pending) {
+  if (pending || magic) {
     await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão de Inspiração no registro.',409,'ATTACK_INSPIRATION_PENDING'));});
     return;
   }

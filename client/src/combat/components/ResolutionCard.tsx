@@ -63,20 +63,20 @@ export function ResolutionCard({
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const decision = card.inspirationDecision;
   async function decide(useInspiration: boolean) {
-    if (decisionFlight.current || !decision?.canDecide || (!card.requestedTest && !decision.saveId && !decision.weaponOperationId)) return;
+    if (decisionFlight.current || !decision?.canDecide || (!card.requestedTest && !decision.saveId && !decision.weaponOperationId && !decision.magicCastId)) return;
     decisionFlight.current = true; setDecisionBusy(true); setDecisionError(null);
     try {
-      const path = decision.weaponOperationId ? `/api/combat/weapon-inspiration/${decision.combatId}/${decision.weaponOperationId}/decide` : decision.saveId ? `/api/combat/effect-saves/${decision.saveId}/inspiration` : `/api/combat/${decision.combatId}/tests/${card.requestedTest!.id}/inspiration`;
-      await api(path, { method: 'POST', body: { useInspiration, expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...(decision.weaponOperationId ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? decisionIds.current.use : decisionIds.current.skip } });
+      const path = decision.magicCastId ? `/api/combat/magic-inspiration/${decision.combatId}/${decision.magicCastId}/decide` : decision.weaponOperationId ? `/api/combat/weapon-inspiration/${decision.combatId}/${decision.weaponOperationId}/decide` : decision.saveId ? `/api/combat/effect-saves/${decision.saveId}/inspiration` : `/api/combat/${decision.combatId}/tests/${card.requestedTest!.id}/inspiration`;
+      await api(path, { method: 'POST', body: { useInspiration, expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? decisionIds.current.use : decisionIds.current.skip } });
       notifyResolutionRequestsChanged();
     } catch (error) { setDecisionError(error instanceof Error ? error.message : 'Não foi possível concluir.'); notifyResolutionRequestsChanged(); }
     finally { decisionFlight.current = false; setDecisionBusy(false); }
   }
   async function cancelAttack() {
-    if (decisionFlight.current || !decision?.canCancel || !decision.weaponOperationId) return;
+    if (decisionFlight.current || !decision?.canCancel || (!decision.weaponOperationId && !decision.magicCastId)) return;
     decisionFlight.current = true; setDecisionBusy(true); setDecisionError(null);
     try {
-      await api(`/api/combat/weapon-inspiration/${decision.combatId}/${decision.weaponOperationId}/cancel`, {method:'POST',body:{expectedCombatVersion:decision.combatVersion,operationId:decisionIds.current.skip}});
+      await api(`/api/combat/${decision.magicCastId ? 'magic-inspiration' : 'weapon-inspiration'}/${decision.combatId}/${decision.magicCastId ?? decision.weaponOperationId}/cancel`, {method:'POST',body:{expectedCombatVersion:decision.combatVersion,operationId:decisionIds.current.skip}});
       notifyResolutionRequestsChanged();
     } catch(error) { setDecisionError(error instanceof Error ? error.message : 'Não foi possível cancelar.'); notifyResolutionRequestsChanged(); }
     finally { decisionFlight.current = false; setDecisionBusy(false); }
@@ -138,7 +138,7 @@ export function ResolutionCard({
       ) : null}
 
       <p className="resolution-card-meta">
-        {decision?.weaponOperationId ? 'Ataque — decisão após o d20' : isSpell && ability ? card.requestedTest ? `CD ${card.requestedTest.dc}` : `Salvaguarda de ${ABILITY_LABELS[ability]}` : 'Salvaguarda contra a Morte'}
+        {(decision?.weaponOperationId || decision?.magicCastId) ? 'Ataque — decisão após o d20' : isSpell && ability ? card.requestedTest ? `CD ${card.requestedTest.dc}` : `Salvaguarda de ${ABILITY_LABELS[ability]}` : 'Salvaguarda contra a Morte'}
         {ongoing ? ' — fim do turno' : ''}
       </p>
 
@@ -177,7 +177,7 @@ export function ResolutionCard({
 
       {decision ? <div className="resolution-card-options">
         <p>D20: {decision.natural} · Total provisório: {decision.total}</p>
-        {decision.canCancel ? <button className="btn btn-small" title="Cancela sem devolver a Ação ou a munição já gastas." disabled={decisionBusy || busy} onClick={() => void cancelAttack()}>Cancelar ataque</button> : null}
+        {decision.canCancel ? <button className="btn btn-small" title="Cancela sem devolver os custos já gastos." disabled={decisionBusy || busy} onClick={() => void cancelAttack()}>Cancelar ataque</button> : null}
         {decision.canDecide ? <>
           <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(true)}>Usar Inspiração d{decision.sides}</button>{' '}
           <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(false)}>Continuar sem usar</button>
