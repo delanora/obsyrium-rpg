@@ -1,3 +1,5 @@
+import { loadEntity } from '../../mechanical/mechanical.service.js';
+import { assertCasterControl } from './spell-authorization.service.js';
 import { Prisma, type SpellCastIntent } from '@prisma/client';
 import { prisma } from '../../../config/prisma.js';
 import { HttpError } from '../../../lib/http-error.js';
@@ -68,8 +70,8 @@ type IntentTarget = z.infer<typeof intentTargetSchema>;
 
 const targetsSchema = z.array(intentTargetSchema).max(12);
 const requirementsSchema = z
-  .array(z.enum(['range', 'sight', 'clearPath', 'groupDistance']))
-  .max(4);
+  .array(z.enum(['range', 'sight', 'clearPath', 'groupDistance', 'origin']))
+  .max(5);
 
 export interface SpellCastIntentAreaDto {
   placement: unknown;
@@ -82,7 +84,7 @@ export interface SpellCastIntentAreaDto {
    * Avaliações por candidato: só o MESTRE recebe (pode conter criatura oculta
    * ao conjurador). Para o jogador o campo é `null`.
    */
-  candidates: { targetKey: string; affected: string }[] | null;
+  candidates: { targetKey: string; name:string; affected: string }[] | null;
 }
 
 export interface SpellCastIntentDto {
@@ -143,11 +145,12 @@ function areaOf(
       : null,
     includeOrigin: snapshot?.includeOrigin ?? null,
     spatialMode: snapshot?.spatialMode ?? null,
-    requiredDecisions: snapshot?.requiredDecisions ?? [],
+    requiredDecisions: viewer==='master' ? snapshot?.requiredDecisions??[] : [],
     candidates:
       viewer === 'master' && snapshot
         ? snapshot.candidates.map((candidate) => ({
             targetKey: candidate.targetKey,
+            name:candidate.name??'Criatura',
             affected: candidate.affected,
           }))
         : null,
@@ -165,7 +168,7 @@ export function toSpellCastIntentDto(
     spellName: spell?.namePt ?? row.spellId,
     status: row.status as SpellCastIntentStatus,
     caster: { kind: row.casterEntityKind, id: row.casterEntityId, label: row.casterLabel },
-    targets: targetsOf(row),
+    targets: viewer==='player' && row.areaPlacement!==null ? [] : targetsOf(row),
     area: areaOf(row, viewer),
     requiredConfirmations: requirementListOf(row),
     createdAt: row.createdAt.toISOString(),
@@ -217,7 +220,7 @@ function intentInputOf(
     spellId: row.spellId,
     ...(placement ? { areaPlacement: placement } : {}),
     caster: { kind: row.casterEntityKind, id: row.casterEntityId } as SpellCastProofInput['caster'],
-    targets: targets as SpellCastProofInput['targets'],
+    targets: placement ? [] : targets as SpellCastProofInput['targets'],
     ...(source ? { spellcastingSource: spellcastingSourceRefSchema.parse(source) } : {}),
     ...(resource ? { castingResource: castingResourceRefSchema.parse(resource) } : {}),
     ...(confirmation ? { spatialConfirmation: confirmation } : {}),
@@ -235,6 +238,13 @@ async function replayIntent(row: SpellCastIntent): Promise<CastOutcome> {
     if (result) return { kind: 'cast', result };
   }
   return { kind: 'intent', intent: toSpellCastIntentDto(row) };
+}
+
+/** Retry automático não volta a mostrar uma espera pelo Mestre que não existe. */
+async function replayRequestedIntent(row:SpellCastIntent,actor:EffectActor):Promise<CastOutcome>{
+  const area=parseAreaTargetingSnapshot(row.areaSnapshot);
+  if(row.status==='pending' && requirementListOf(row).length===0 && (area?.requiredDecisions.length??0)===0)return commitIntent(row,actor,undefined);
+  return replayIntent(row);
 }
 
 /**
@@ -311,7 +321,20 @@ export async function castSpell(
   });
   if (existing) {
     if (existing.fingerprint !== castFingerprint(actor, input)) idempotencyError();
-    return replayIntent(existing);
+    return replayRequestedIntent(existing,actor);
+  }
+
+  if(actor.role!=='MASTER' && input.areaPlacement?.direction && spellExecutionDefinition(input.spellId)?.targeting.kind==='area'){
+    const caster=await loadEntity(input.caster);
+    await assertCasterControl(actor,caster.entity);
+    const reference=input.areaPlacement.direction.entity;
+    const visible=await prisma.combatant.findFirst({where:{
+      combat:{status:'ACTIVE'},
+      ...(caster.combat?{combatId:caster.combat.id}:{}),
+      ...(reference.kind==='character'?{characterId:reference.id}:reference.kind==='combatant'?{id:reference.id}:{creatureId:reference.id}),
+      OR:[{kind:'CHARACTER'},{spatialVisibility:{not:'master-only'}}],
+    },select:{id:true}});
+    if(!visible)throw new HttpError('Referência de direção indisponível.',404,'NOT_FOUND');
   }
 
   // Confirmação espacial é do MESTRE. Um PLAYER que mandar o campo não ganha
@@ -357,13 +380,18 @@ export async function castSpell(
   // PRÉ-CHECK (read-only): `fail` autoritativo rejeita JÁ; impossibilidade
   // mecânica (slot/Ação/repertório) também. Nunca pedimos aprovação para um
   // cast que não poderia acontecer.
-  const precheck = await prisma.$transaction((db) =>
-    validateSpellCast(actor, input, db, {
+  let precheck:Awaited<ReturnType<typeof validateSpellCast>>;
+  try {
+    precheck=await prisma.$transaction((db)=>validateSpellCast(actor,input,db,{
       deferUnknown: true,
-      ...(options.areaProvider !== undefined ? { areaProvider: options.areaProvider } : {}),
-      ...(options.coverProvider !== undefined ? { coverProvider: options.coverProvider } : {}),
-    }),
-  );
+      ...(options.areaProvider!==undefined?{areaProvider:options.areaProvider}:{}),
+      ...(options.coverProvider!==undefined?{coverProvider:options.coverProvider}:{}),
+    }));
+  }catch(error){
+    const prior=await prisma.spellCastIntent.findUnique({where:{operationId:input.operationId}});
+    if(prior){if(prior.fingerprint!==fingerprint)idempotencyError();return replayRequestedIntent(prior,actor);}
+    throw error;
+  }
   const requiredConfirmations = precheck.requiredConfirmations;
   const requiredDecisions = precheck.area?.requiredDecisions ?? [];
 
@@ -411,7 +439,7 @@ export async function castSpell(
       });
       if (prior) {
         if (prior.fingerprint !== fingerprint) idempotencyError();
-        return replayIntent(prior);
+        return replayRequestedIntent(prior,actor);
       }
       intentInProgress();
     }

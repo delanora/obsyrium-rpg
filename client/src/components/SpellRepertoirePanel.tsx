@@ -44,7 +44,7 @@ interface SourceChoice {
 }
 
 interface TargetChoice {
-  kind: 'character' | 'creature';
+  kind: 'character' | 'creature' | 'combatant';
   id: string;
   name: string;
 }
@@ -56,6 +56,8 @@ interface Draft {
   source: SourceChoice | null;
   resource: CastResourceOption | null;
   targets: TargetChoice[];
+  areaDirection:TargetChoice|null;
+  includeOrigin:boolean;
 }
 
 interface Feedback {
@@ -215,6 +217,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
             : null,
         resource: options.resources.length === 1 ? options.resources[0] : null,
         targets: [],
+        areaDirection:null,includeOrigin:false,
       });
       setPhase('configuring');
     } catch (caught) {
@@ -243,7 +246,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
     setFeedback(null);
   }
 
-  function toggleTarget(target: { kind: 'character' | 'creature'; id: string; name: string }) {
+  function toggleTarget(target: { kind: 'character' | 'creature' | 'combatant'; id: string; name: string }) {
     setDraft((current) => {
       if (!current) return current;
       const key = targetKey(target);
@@ -269,7 +272,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
       setFeedback({ kind: 'error', text: 'Selecione um espaço de magia.' });
       return;
     }
-    if (draft.targets.length < minTargets || draft.targets.length > maxTargets) {
+    if (!isArea && (draft.targets.length < minTargets || draft.targets.length > maxTargets)) {
       setFeedback({
         kind: 'error',
         text:
@@ -280,13 +283,15 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
       return;
     }
 
+    if(isArea && (!draft.options.inCombat || !draft.areaDirection)){setFeedback({kind:'error',text:'Escolha a direção da área em um combate ativo.'});return;}
     setPhase('submitting');
     try {
       const result = await castSpell({
         operationId: draft.operationId,
         spellId: draft.options.spell.id,
         caster: { kind: 'character', id: characterId },
-        targets: draft.targets.map((target) => ({ kind: target.kind, id: target.id })),
+        targets: isArea?[]:draft.targets.map((target) => ({ kind: target.kind, id: target.id })),
+        ...(isArea && draft.areaDirection ? {areaPlacement:{requestedOrigin:{kind:'self' as const},direction:{kind:'toward-entity' as const,entity:{kind:draft.areaDirection.kind,id:draft.areaDirection.id}},includeOrigin:draft.includeOrigin}} : {}),
         ...(draft.source ? { spellcastingSource: draft.source } : {}),
         ...(draft.resource
           ? { castingResource: { kind: draft.resource.kind, level: draft.resource.level } }
@@ -375,22 +380,23 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
   const targeting: CastTargetingSummary | undefined =
     draft?.options.targeting.find((item) => item.castAtLevel === castAtLevel) ??
     draft?.options.targeting[0];
-  const minTargets = targeting?.minTargets ?? 1;
-  const maxTargets = targeting?.maxTargets ?? 1;
-  const humanoidOnly = targeting?.filters.includes('creature-type:humanoid') ?? false;
+  const isArea=targeting?.kind==='area';
+  const minTargets = targeting?.kind==='creatures' ? targeting.minTargets : 0;
+  const maxTargets = targeting?.kind==='creatures' ? targeting.maxTargets : 0;
+  const humanoidOnly = targeting?.kind==='creatures' && targeting.filters.includes('creature-type:humanoid');
   const targetPool = (draft?.options.targets ?? []).filter((target) =>
     humanoidOnly ? target.type === 'Humanoide' : true,
   );
   const sourceAmbiguous = (draft?.options.sources.length ?? 0) > 1;
   const resourceAmbiguous = (draft?.options.resources.length ?? 0) > 1;
   const targetCountInvalid =
-    (draft?.targets.length ?? 0) < minTargets || (draft?.targets.length ?? 0) > maxTargets;
+    !isArea && ((draft?.targets.length ?? 0) < minTargets || (draft?.targets.length ?? 0) > maxTargets);
   const canSubmit =
     phase === 'configuring' &&
     Boolean(draft) &&
     (!sourceAmbiguous || Boolean(draft?.source)) &&
     (!needsResource || Boolean(chosenResource)) &&
-    !targetCountInvalid;
+    !targetCountInvalid && (!isArea || (draft?.options.inCombat && targeting.origin.kind==='self' && Boolean(draft?.areaDirection)));
 
   return (
     <div className="spell-repertoire">
@@ -443,7 +449,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
             <span className="muted">
               {spellLevel === 0 ? 'truque' : `nível ${spellLevel}`}
               {needsResource ? ` · conjurando no nível ${castAtLevel}` : ''}
-              {targeting?.rangeFeet ? ` · alcance ${targeting.rangeFeet} pés` : ''}
+              {targeting?.kind==='creatures' && targeting.rangeFeet ? ` · alcance ${(targeting.rangeFeet*0.3).toLocaleString('pt-BR')} m` : ''}
             </span>
           </p>
 
@@ -493,10 +499,24 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
             )
           ) : null}
 
-          <p className="muted">
+          {targeting?.kind==='area' ? <div className="spell-cast-area">
+            <p className="muted">{targeting.shape.kind==='cone' ? `Cone de ${(targeting.shape.lengthFeet*0.3).toLocaleString('pt-BR')} m` : targeting.shape.kind==='line' ? `Linha de ${(targeting.shape.lengthFeet*0.3).toLocaleString('pt-BR')} m × ${(targeting.shape.widthFeet*0.3).toLocaleString('pt-BR')} m` : 'Área de efeito'}</p>
+            <label>Direção da área
+              <select aria-label="Direção da área" value={draft.areaDirection?targetKey(draft.areaDirection):''} onChange={event=>{
+                const chosen=targetPool.find(target=>targetKey(target)===event.target.value);
+                setDraft(current=>current?{...current,areaDirection:chosen?{kind:chosen.kind,id:chosen.id,name:chosen.name}:null}:current);
+              }}>
+                <option value="">Escolha uma referência</option>
+                {targetPool.filter(target=>!target.isSelf).map(target=><option key={targetKey(target)} value={targetKey(target)}>{target.name}</option>)}
+              </select>
+            </label>
+            {targeting.inclusionPolicy==='caster-choice'?<label><input type="checkbox" checked={draft.includeOrigin} onChange={event=>setDraft(current=>current?{...current,includeOrigin:event.target.checked}:current)}/> Incluir o ponto de origem</label>:null}
+            <p className="muted">A área parte de você na direção escolhida e pode atingir aliados. O servidor determina os atingidos; casos incertos seguem para o Mestre.</p>
+            {!draft.options.inCombat?<p role="alert">Magias de área exigem um combate ativo para identificar os atingidos.</p>:null}
+          </div> : <>          <p className="muted">
             Alvos {draft.targets.length}/{maxTargets}
             {humanoidOnly ? ' · somente humanoides' : ''}
-            {targeting?.requiresSight ? ' · requer visão' : ''}
+            {targeting?.kind==='creatures' && targeting.requiresSight ? ' · requer visão' : ''}
           </p>
           {targetPool.length === 0 ? (
             <p className="muted">Nenhum alvo disponível.</p>
@@ -514,7 +534,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
                       />{' '}
                       {target.name}
                       {target.isSelf ? ' (você)' : ''}{' '}
-                      <span className="muted">{target.kind === 'creature' ? 'criatura' : 'ficha'}</span>
+                      <span className="muted">{target.kind === 'character' ? 'ficha' : 'criatura'}</span>
                     </label>
                   </li>
                 );
@@ -522,7 +542,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
             </ul>
           )}
 
-          {targeting && targeting.requiresSight ? (
+          {targeting?.kind==='creatures' && targeting.requiresSight ? (
             <p className="muted">
               O servidor confirma visão e alcance: se não puder medir, o Mestre autoriza antes de
               qualquer custo.
@@ -534,6 +554,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
               Este espaço permite até {maxTargets} alvo(s): remova {draft.targets.length - maxTargets}.
             </p>
           ) : null}
+</>}
 
           {/*
             COMPONENTES V/S/M (6.6G): a ficha só EXIBE o que o servidor derivou do
@@ -673,7 +694,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
             </>
           )}
           <p className="muted">
-            Componentes (V/S/M) ainda não fazem parte da validação de conjuração.
+            Componentes verbais, somáticos e materiais são conferidos pelo servidor.
           </p>
         </>
       )}

@@ -1,3 +1,4 @@
+import { selfAreaSpatialProvider } from './self-area-spatial.service.js';
 import { obstacleCoverProvider } from '../../combat/spatial/obstacle-cover.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma, type EffectInstance, type SpellCast } from '@prisma/client';
@@ -69,7 +70,6 @@ import type { SpatialRequirementKind } from './spatial-validation.js';
 import {
   combatSpatialIndexById,
   evaluateEntityDistance,
-  gridAreaSpatialProvider,
   gridSpatialProvider,
   type CombatSpatialIndex,
 } from '../../combat/spatial/spatial-distance.service.js';
@@ -346,15 +346,18 @@ export async function validateSpellCast(
     await cantripScalingLevelOf(caster, db);
   }
 
-  // FASE 6.6I.2: magias `save-damage` exigem um nível EXPLÍCITO de
-  // escalonamento (personagem: nível total; NPC: statblock). Sem ele, falha
-  // ANTES de qualquer custo. `half` ainda não é executável.
+  // Escalonamento de truques exige nível explícito; magias de nível usam o espaço.
   if (execution.resolution.kind === 'save-damage') {
     // A consequência do save é declarativa (`none`/`half`/`full`) e só age na
     // RESOLUÇÃO da pendência — o COMMIT não precisa de nenhum `if` por magia.
     // O nível de escalonamento, porém, continua exigido ANTES de qualquer custo
     // (truque: nível total; NPC: `cantripScalingLevel` do statblock).
-    await cantripScalingLevelOf(caster, db);
+    if (execution.resolution.damage.components.some(component => component.scaling)) {
+      await cantripScalingLevelOf(caster, db);
+    }
+    if (execution.resolution.damage.components.some(component => component.scaling && component.slotScaling)) {
+      throw new HttpError('Definição mistura escalonamento de truque e de espaço.',409,'SPELL_EXECUTION_NOT_IMPLEMENTED');
+    }
     // 6.6J.2: o dano de um efeito simultâneo é COMPARTILHADO (PHB 2014). O
     // contrato já aceita `per-target` para efeitos futuros, mas executá-lo hoje
     // seria inventar regra — recusar ANTES de qualquer custo.
@@ -516,7 +519,7 @@ export async function validateSpellCast(
       caster,
       combatId: turnContext?.combatId ?? null,
       castAtLevel,
-      provider: options.areaProvider ?? gridAreaSpatialProvider(spatialIndex),
+      provider: options.areaProvider ?? await selfAreaSpatialProvider(db,spatialIndex,caster,execution.targeting,areaPlacement),
       coverProvider,
       ...(input.spatialConfirmation ? { confirmation: input.spatialConfirmation } : {}),
       ...(options.areaDecisions ? { decisions: options.areaDecisions } : {}),

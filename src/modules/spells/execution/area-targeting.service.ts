@@ -351,6 +351,7 @@ export async function resolveAreaTargets(input: ResolveAreaInput): Promise<AreaR
         : 'assisted',
     candidates: evaluations.map((evaluation) => ({
       targetKey: evaluation.targetKey,
+      name:candidates.find(candidate=>canonicalTargetKey(candidate.entity.kind,candidate.entity.id)===evaluation.targetKey)?.name??'Criatura',
       kind: evaluation.kind,
       id: evaluation.id,
       geometry: evaluation.geometry,

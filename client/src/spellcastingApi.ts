@@ -1,3 +1,4 @@
+import type { AreaPlacement, AreaShapeDefinition, AreaOriginDefinition } from '../../src/modules/spells/execution/area-targeting';
 import { ApiError, api } from './api';
 import type { SpellCastIntentDto, SpellIntentUpdatedPayload } from './types';
 
@@ -91,8 +92,8 @@ export interface CastResourceOption {
   remaining: number;
 }
 
-export interface CastTargetingSummary {
-  kind: string;
+export interface ExplicitCastTargetingSummary {
+  kind: 'creatures';
   minTargets: number;
   maxTargets: number;
   castAtLevel: number;
@@ -104,8 +105,15 @@ export interface CastTargetingSummary {
   groupConstraints: { kind: string; feet: number }[];
 }
 
+export interface AreaCastTargetingSummary {
+  kind:'area'; castAtLevel:number; shape:AreaShapeDefinition; origin:AreaOriginDefinition;
+  inclusionPolicy:'included'|'excluded'|'caster-choice'; requiresDirection:boolean;
+  affects:string; targetCount:null;
+}
+export type CastTargetingSummary=ExplicitCastTargetingSummary|AreaCastTargetingSummary;
+
 export interface CastTargetOption {
-  kind: 'character' | 'creature';
+  kind: 'character' | 'creature' | 'combatant';
   id: string;
   name: string;
   /** Tipo de criatura (personagens do PHB: "Humanoide"); `null` se desconhecido. */
@@ -162,10 +170,11 @@ export async function fetchCastOptions(
 /* -------------------------------------------------------------------------- */
 
 export interface CastRequest {
+  areaPlacement?:AreaPlacement;
   operationId: string;
   spellId: string;
   caster: { kind: 'character'; id: string };
-  targets: { kind: 'character' | 'creature'; id: string }[];
+  targets: { kind: 'character' | 'creature' | 'combatant'; id: string }[];
   spellcastingSource?: { kind: string; id: string };
   castingResource?: { kind: 'spell-slot' | 'pact-slot'; level: number };
 }
@@ -221,10 +230,11 @@ export async function cancelIntent(id: string): Promise<SpellCastIntent> {
 export async function approveIntent(
   id: string,
   confirmation: Record<string, boolean>,
+  unknownTargetDecisions?:{targetKey:string;affected:boolean}[],
 ): Promise<CastOutcome> {
   const raw = await api<RawCastResponse>(`/api/spells/intents/${id}/approve`, {
     method: 'POST',
-    body: { spatialConfirmation: confirmation },
+    body: { spatialConfirmation: confirmation,...(unknownTargetDecisions?{unknownTargetDecisions}:{}) },
   });
   if (raw.intent) return { kind: 'intent', intent: raw.intent };
   return {

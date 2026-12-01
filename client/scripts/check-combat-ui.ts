@@ -3001,7 +3001,7 @@ check(
 check(
   'CB193) magia valida alcance pelo provider do grid (antes do COMMIT)',
   spellCastSource.includes('gridSpatialProvider') &&
-    spellCastSource.includes('gridAreaSpatialProvider') &&
+    spellCastSource.includes('selfAreaSpatialProvider') &&
     spellCastSource.includes('combatSpatialIndexById') &&
     spellCastSource.indexOf('gridSpatialProvider(spatialIndex)') <
       spellCastSource.indexOf('commitSpellCast(db, context')

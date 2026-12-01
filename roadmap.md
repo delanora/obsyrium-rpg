@@ -203,6 +203,15 @@ Ataques de oportunidade e de arma preparados integrados na sequência: Reação
 após concluir; queda e fila de reatores preservadas. 34 verificações novas e 304
 regressões selecionadas aprovadas; builds isolados, mesmas CB138/SC14 anteriores.
 Sem schema/migration/deploy; ver `docs/inspiracao-bardo-reacoes-arma.md`.
+Segundo lote de dano em área: Mãos Flamejantes, Raio e Cone de Frio, com
+escalonamento pelo espaço, salvaguardas individuais e dano compartilhado.
+Cones/linhas pessoais usam a geometria canônica; direção na interface e
+adjudicação explícita dos casos desconhecidos pelo Mestre. Instâncias e
+privacidade preservadas, retries sem repetir custos. Gesto específico de
+Mãos Flamejantes fica sob decisão do Mestre, mantendo a validação somática geral.
+92 provas novas, 390 regressões selecionadas e Chromium aprovados; suíte ampla
+com as duas falhas anteriores CB138/SC14. Sem publicação ou migration;
+ver `docs/magias-area-segundo-lote.md` para limites e evidências.
 Consumo em ataques mágicos múltiplos, magias de Reação, NPCs, concentração,
 morte e testes livres continua pendente. Rollback
 precisa reconhecer as

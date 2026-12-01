@@ -48,7 +48,7 @@ export interface CastResourceOption {
 }
 
 export interface CastTargetOption {
-  kind: 'character' | 'creature';
+  kind: 'character' | 'creature' | 'combatant';
   id: string;
   name: string;
   /** Tipo de criatura (personagens do PHB são humanoides); `null` se desconhecido. */
@@ -95,7 +95,7 @@ async function assertCharacterAccess(actor: EffectActor, characterId: string): P
  * bestiário. Personagem-combatente é canonicalizado para a FICHA (a mesma
  * entidade nunca aparece duas vezes).
  */
-async function targetRoster(characterId: string): Promise<{ targets: CastTargetOption[]; inCombat: boolean }> {
+async function targetRoster(characterId: string, actor:EffectActor): Promise<{ targets: CastTargetOption[]; inCombat: boolean }> {
   const combat = await prisma.combat.findFirst({
     where: { status: 'ACTIVE' },
     include: { combatants: { include: { creature: true } } },
@@ -103,6 +103,7 @@ async function targetRoster(characterId: string): Promise<{ targets: CastTargetO
   const options = new Map<string, CastTargetOption>();
   if (combat) {
     for (const combatant of combat.combatants) {
+      if(actor.role!=='MASTER' && !combatant.characterId && combatant.spatialVisibility==='master-only')continue;
       if (combatant.characterId) {
         options.set(`character:${combatant.characterId}`, {
           kind: 'character',
@@ -112,9 +113,9 @@ async function targetRoster(characterId: string): Promise<{ targets: CastTargetO
           isSelf: combatant.characterId === characterId,
         });
       } else if (combatant.creatureId) {
-        options.set(`creature:${combatant.creatureId}`, {
-          kind: 'creature',
-          id: combatant.creatureId,
+        options.set(`combatant:${combatant.id}`, {
+          kind: 'combatant',
+          id: combatant.id,
           name: combatant.name,
           type: combatant.creature?.type ?? null,
           isSelf: false,
@@ -213,7 +214,7 @@ export async function castOptionsFor(
       )
     : null;
 
-  const roster = await targetRoster(characterId);
+  const roster = await targetRoster(characterId,actor);
   const pendingIntent = await pendingIntentOfCharacter(characterId);
 
   return {

@@ -48,13 +48,26 @@ function actorOf(req: { user?: { sub: string; username: string; role: EffectActo
   };
 }
 
-function respondCast(res: Response, outcome: CastOutcome): void {
+async function respondCast(res: Response, outcome: CastOutcome, actor?:EffectActor): Promise<void> {
   if (outcome.kind === 'cast') {
+    // A área pode alcançar tokens ocultos: o recibo interno continua completo,
+    // mas a resposta do jogador não entrega identidades nem resultados privados.
+    let cast=outcome.result.cast;
+    let pendings=outcome.result.pendings;
+    if(actor?.role==='PLAYER' && spellExecutionDefinition(cast.spellId)?.targeting.kind==='area'){
+      const source=await prisma.spellCast.findUnique({where:{id:cast.id},select:{combatId:true}});
+      const hidden=source?.combatId ? await prisma.combatant.findMany({where:{combatId:source.combatId,spatialVisibility:'master-only',kind:{not:'CHARACTER'}},select:{id:true,creatureId:true}}) : [];
+      const hiddenIds=new Set(hidden.flatMap(unit=>[unit.id,...(unit.creatureId?[unit.creatureId]:[])]));
+      const targets=cast.targetEntities.filter(target=>target.kind==='character'||!hiddenIds.has(target.id));
+      pendings=pendings.filter(pending=>pending.targetEntity.kind==='character'||(!hiddenIds.has(pending.targetEntity.id)&&pending.visibility!=='private'));
+      cast={...cast,targetEntities:targets,targeting:cast.targeting?{...cast.targeting,targetCount:targets.length}:null,
+        resolution:cast.resolution?.kind==='save-damage'?{...cast.resolution,targets:cast.resolution.targets.filter(target=>target.target.kind==='character')}:cast.resolution};
+    }
     res.status(outcome.result.replayed ? 200 : 201).json({
-      cast: outcome.result.cast,
+      cast,
       effectGroupId: outcome.result.effectGroupId,
-      pendingId: outcome.result.pending?.id ?? null,
-      pendingIds: outcome.result.pendings.map((pending) => pending.id),
+      pendingId: pendings[0]?.id ?? null,
+      pendingIds: pendings.map((pending) => pending.id),
       replayed: outcome.result.replayed,
     });
     return;
@@ -205,7 +218,7 @@ spellsRouter.post('/cast', async (req, res) => {
     res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten().fieldErrors });
     return;
   }
-  respondCast(res, await castSpell(actorOf(req), parsed.data));
+  await respondCast(res, await castSpell(actorOf(req), parsed.data),actorOf(req));
 });
 
 /** GET /api/spells/intents — fila de confirmação (Mestre vê tudo; jogador o seu). */
@@ -226,7 +239,7 @@ spellsRouter.post('/intents/:id/approve', requireRole('MASTER'), async (req, res
     res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten().fieldErrors });
     return;
   }
-  respondCast(
+  await respondCast(
     res,
     await approveSpellCastIntent(
       actorOf(req),

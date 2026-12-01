@@ -20,6 +20,7 @@ const REQUIREMENT_LABELS: Record<string, string> = {
   sight: 'Todos os alvos à vista',
   clearPath: 'Caminho livre até os alvos',
   groupDistance: 'Alvos próximos uns dos outros',
+  origin:'Origem da área válida',
 };
 
 /** Requisito do servidor → campo de evidência aceito pelo endpoint de aprovação. */
@@ -28,11 +29,13 @@ const EVIDENCE_FIELD: Record<string, string> = {
   sight: 'sight',
   clearPath: 'clearPath',
   groupDistance: 'groupDistance',
+  origin:'origin',
 };
 
 export function MasterSpellIntentsPanel() {
   const [intents, setIntents] = useState<SpellCastIntent[]>([]);
   const [checked, setChecked] = useState<Record<string, Set<string>>>({});
+  const [areaChoices,setAreaChoices]=useState<Record<string,Record<string,boolean>>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,7 +69,7 @@ export function MasterSpellIntentsPanel() {
           const field = EVIDENCE_FIELD[kind];
           if (field) confirmation[field] = marks.has(kind);
         }
-        await approveIntent(intentId, confirmation);
+        await approveIntent(intentId, confirmation,intent.area?.requiredDecisions.map(targetKey=>({targetKey,affected:areaChoices[intent.id]?.[targetKey]===true})));
       }
       await load();
     } catch (caught) {
@@ -115,7 +118,14 @@ export function MasterSpellIntentsPanel() {
                     </li>
                   ))}
                 </ul>
-                <button type="button" className="btn btn-small" disabled={busy} onClick={() => void act(intent.id, 'approve')}>
+                {intent.area?.requiredDecisions.map((key,index)=><label key={key} className="field">
+                  {intent.area?.candidates?.find(candidate=>candidate.targetKey===key)?.name??`Criatura ${index+1}`} — está na área?
+                  <select aria-label={`Área: ${intent.area?.candidates?.find(candidate=>candidate.targetKey===key)?.name??`Criatura ${index+1}`}`} value={areaChoices[intent.id]?.[key]===undefined?'':areaChoices[intent.id][key]?'yes':'no'} onChange={event=>{
+                    const value=event.target.value;
+                    setAreaChoices(current=>({...current,[intent.id]:{...current[intent.id],[key]:value==='yes'}}));
+                  }}><option value="" disabled>Escolha</option><option value="yes">Atingida</option><option value="no">Fora da área</option></select>
+                </label>)}
+                <button type="button" className="btn btn-small" disabled={busy || (intent.area?.requiredDecisions.some(key=>areaChoices[intent.id]?.[key]===undefined)??false)} onClick={() => void act(intent.id, 'approve')}>
                   Aprovar
                 </button>{' '}
                 <button type="button" className="btn btn-small" disabled={busy} onClick={() => void act(intent.id, 'deny')}>

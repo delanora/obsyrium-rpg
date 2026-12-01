@@ -14,6 +14,7 @@ import { AREA_ORIGIN_INCLUSION_POLICIES, areaShapeSchema, areaShapeSummary } fro
 const entityRefSchema = z.object({ kind: z.string(), id: z.string() });
 
 const areaCandidateSnapshotSchema = z.object({
+  name:z.string().optional(),
   targetKey: z.string(),
   kind: z.string(),
   id: z.string(),

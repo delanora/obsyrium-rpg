@@ -89,6 +89,8 @@ export type SpellResolutionDefinition =
           bonus?: number;
           /** Escalonamento por nível TOTAL de personagem (truques). */
           scaling?: LevelScalingDefinition;
+          /** Magias de nível crescem pelo espaço comprometido, não pela classe. */
+          slotScaling?: SlotDiceScalingDefinition;
         }[];
       };
       /**

@@ -1,3 +1,4 @@
+import { slotScaledDiceCount } from '../../shared/spells/slot-scaling.js';
 import { conditionBlockedReason } from '../../mechanical/condition-instances.js';
 import { applyEffectConditions } from '../../effects/effect-conditions.js';
 import { endEffectsForConcentration } from '../../effects/effects.service.js';
@@ -197,13 +198,17 @@ export async function finalizeSaveDamageCast(
 
   const sourceName=cast.kind==='creature-ability'&&cast.visibility==='private'?'Origem oculta':caster?.name??'Sistema';
   const needsDamage = resolution.damage.components.length>0 && validTargets.some((item) => item.share !== 'none');
-  const scalingLevel = sourceKind==='creature-ability'?1:caster ? (await cantripScalingLevelOf(caster, db)).level : 1;
+  const scalesByCharacter=resolution.damage.components.some(component=>component.scaling);
+  const scalingLevel = scalesByCharacter && sourceKind==='spell' && caster ? (await cantripScalingLevelOf(caster, db)).level : 1;
+  const castAtLevel=cast.kind==='spell' ? cast.castAtLevel??0 : 0;
 
   // ROLL COMPARTILHADO: cada componente é rolado UMA vez para TODOS os alvos.
   const damageRoll = needsDamage
     ? (() => {
         const components = resolution.damage.components.map((component) => {
-          const dice = scaledDice(component.dice, component.scaling, scalingLevel);
+          const dice = component.slotScaling
+            ? { count:slotScaledDiceCount(component.slotScaling,castAtLevel), sides:component.dice.sides }
+            : scaledDice(component.dice, component.scaling, scalingLevel);
           const count = Math.max(0, dice.count);
           const rolls = Array.from({ length: count }, () => roll(dice.sides));
           const bonus = component.bonus ?? 0;

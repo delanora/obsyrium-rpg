@@ -2534,6 +2534,7 @@ export type SpellCastIntentStatus =
   | 'invalidated';
 
 export interface SpellCastIntentDto {
+  area?:{requiredDecisions:string[];candidates:{targetKey:string;name?:string;affected:string}[]|null}|null;
   id: string;
   spellId: string;
   spellName: string;
