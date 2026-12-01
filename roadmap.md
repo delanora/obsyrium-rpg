@@ -135,6 +135,15 @@ A **sequência abaixo é direcional**, não autorização para antecipar fases. 
 
 ### Prioridade atual — Retomar o motor jogável (27/11/2026)
 
+**Publicação em 01/12/2026:** conjunto do motor até o SHA funcional
+`4ee59088927a7e53f9459ada692fdf56045a2d61` ativado com autorização, incluindo
+magias, recursos e Hotbar descritos abaixo. Frontend/backend publicados em
+composição operacional preservada, sem migration ou geração Prisma. Reinício
+somente de `grimorio.service`, health e integridade aprovados; 620 verificações
+isoladas e Chromium. Aceite manual pendente. Relatório, backup e rollback em
+`docs/publicacao-motor-magias-20261201.md`. As notas de “sem publicação” abaixo
+preservam o histórico das entregas antes desta ativação.
+
 Por decisão do responsável, novas expansões do Fichário ficam adiadas; manutenção,
 regressões e segurança continuam cabíveis. Priorizar magias e recursos de classe
 e raça dentro e fora de combate, reaproveitando os motores autoritativos.
