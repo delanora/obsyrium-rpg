@@ -1,5 +1,5 @@
 import { prisma } from '../../config/prisma.js';
-import { deriveConditionEffects, deriveSaveEffects, dodgeBenefitAvailable, effectiveSpeed, resolveRollMode, type MechanicalEntity } from '../shared/conditions.js';
+import { deriveConditionEffects, deriveSaveEffects, dodgeBenefitAvailable, effectiveSpeed, resolveRollMode, mechanicalStateOf, type MechanicalEntity } from '../shared/conditions.js';
 import { economyOf } from '../shared/action-economy.js';
 import type { AbilityKey } from '../shared/dnd5e.js';
 import type { EffectRollModifiers } from '../effects/effect-modifiers.js';
@@ -48,7 +48,7 @@ export async function dodgeBenefitForSave(
 /** A mesma derivação atende a prévia de apresentação e a rolagem efetiva. */
 export function tableRollMode(kind: DiceRollKind, ability: AbilityKey | undefined, state: unknown, mods: EffectRollModifiers, dodge: boolean, advantage = false, disadvantage = false) {
   const effects = deriveConditionEffects(state);
-  const advantages = advantage ? ['manual'] : [];
+  const advantages = [...(advantage ? ['manual'] : []),...(kind==='skill'&&ability==='strength'&&mechanicalStateOf(state).barbarian?.rage?.strengthBenefits?['rage']:[])];
   const disadvantages = disadvantage ? ['manual'] : [];
   return kind === 'save' && ability
     ? deriveSaveEffects(state, ability, advantages, disadvantages, { dodge, effects: { advantage: mods.advantage, disadvantage: mods.disadvantage } })

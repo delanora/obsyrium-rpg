@@ -73,6 +73,7 @@ export function stabilizeDeath(input: {
 export function answerRelentless(input: {
   entity: MechanicalEntity;
   answer: 'use' | 'decline';
+  resourceId?:'relentless-endurance'|'relentless-rage';
   expectedVersion: number;
 }): Promise<{ death: DeathDto; replayed: boolean }> {
   return api<{ death: DeathDto; replayed: boolean }>('/api/death/relentless', {

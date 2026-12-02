@@ -1,3 +1,4 @@
+import { barbarianProfile, projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
 import { publicAfflictionState } from '../shared/conditions.js';
 import { legendaryStateOf, legendaryWindowOf, type LegendaryPoolDto, type LegendaryWindowDto } from '../shared/legendary-actions.js';
 import { surfaceElevation } from './spatial/elevation.js';
@@ -127,6 +128,8 @@ export interface CombatDto {
 }
 
 export interface CombatantDto {
+  /** Sinal público sem dados privados da ficha. */
+  raging:boolean;
   hostileToIds?: string[];
   /** Sinal visual público; não expõe PV, morte ou contadores privados. */
   tokenDimmed?: boolean;
@@ -325,7 +328,7 @@ export function combatantAttacks(combatant: CombatantSourced): CombatAttack[] {
 }
 
 export function combatantMechanicalState(combatant: CombatantSourced) {
-  return combatant.character?.mechanicalState ?? combatant.mechanicalState;
+  return combatant.character ? projectBarbarianState(combatant.character,mechanicalStateOf(combatant.character.mechanicalState)) : combatant.mechanicalState;
 }
 
 /** Elegibilidade única para o avanço de turno e o indicador de próximo. */
@@ -354,7 +357,7 @@ export function combatantDeathState(combatant: CombatantSourced): DeathState {
 /** Mesma fonte de velocidade para DTO, ações, Disparada e movimento espacial. */
 export function combatantEffectiveSpeed(combatant: CombatantSourced): number {
   return effectiveSpeed(
-    combatant.character?.speed ?? combatant.creature?.speed ?? 0,
+    combatant.character ? barbarianWalkingSpeed(combatant.character) : combatant.creature?.speed ?? 0,
     combatantMechanicalState(combatant),
     combatant.effectModifiers?.speedBonus ?? 0,
   );
@@ -408,6 +411,7 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
   const spatialPosition = parseStoredPosition(combatant.spatialPosition);
   const spatialVisibility = spatialVisibilityOf(combatant.spatialVisibility);
   return {
+    raging:!!combatant.character&&barbarianProfile(combatant.character).rage,
     hostileToIds: [...new Set([...(combatant.hostileToIds ?? []), ...(combatant.duelOpponentIds ?? [])])],
     legendary: combatant.creature ? {...legendaryStateOf(combatant.legendaryState),max:combatant.creature.legendaryActionsMax} : null,
     abilities: creatureAbilitiesOf(combatant.creature?.abilities),
@@ -415,7 +419,7 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
     tokenDimmed: deathState.dead || hpCurrent <= 0 || deriveConditionEffects(combatantMechanicalState(combatant)).active.includes('unconscious'),
     tokenNumber: combatant.kind === 'CREATURE' ? (combatant.tokenNumber ?? (Number(combatant.name.match(/ (\d+)$/)?.[1]) || null)) : null,
     turnEconomy: combatantMovementEconomy(combatant),
-    mechanicalState: mechanicalStateOf(combatantMechanicalState(combatant)),
+    mechanicalState: publicBarbarianState(mechanicalStateOf(combatantMechanicalState(combatant))),
     deathState,
     deathBlocksActions: deathBlocksActions(deathState),
     conditionEffects: deriveConditionEffects(combatantMechanicalState(combatant)),

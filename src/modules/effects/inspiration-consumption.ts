@@ -15,7 +15,10 @@ export async function consumeInspirationForRoll(db: Prisma.TransactionClient, ch
   await endEffectInstances({ id: effect.id }, 'consumed', db);
   const sides = Number(effect.definitionId!.split('.d')[1]);
   const value = rollDie(sides);
-  return { ...original, total: original.total + value, effectModifiers: {
+  const baseTotal=(original.minimumTotal?.baseTotal??original.total)+value;
+  const total=original.minimumTotal?Math.max(baseTotal,original.minimumTotal.value):baseTotal;
+  const modifierView=original.modifierView?{...original.modifierView,cards:original.modifierView.cards.map(card=>card.id==='barbarian-indomitable-might'?{...card,value:total-baseTotal,applied:total>baseTotal}:card)}:undefined;
+  return { ...original, total, ...(modifierView?{modifierView}:{}), ...(original.minimumTotal?{minimumTotal:{...original.minimumTotal,baseTotal}}:{}), effectModifiers: {
     bonus: original.effectModifiers?.bonus ?? 0,
     sources: [...(original.effectModifiers?.sources ?? []), 'Inspiração de Bardo'],
     dice: [...(original.effectModifiers?.dice ?? []), { sides, value, sign: 1, label: 'Inspiração de Bardo' }],

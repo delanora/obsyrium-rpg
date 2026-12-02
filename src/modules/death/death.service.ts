@@ -1,3 +1,5 @@
+import { barbarianProfile, barbarianStateOf } from '../shared/barbarian.js';
+import { finishBarbarianRage } from '../characters/barbarian.service.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
@@ -9,7 +11,7 @@ import { toSheetDto } from '../characters/characters.service.js';
 import { hideMasterPrivateState, orderCombatants, toCombatDto, type CombatSourced } from '../combat/combat.dto.js';
 import { findCombatForDto } from '../combat/combat-load.js';
 import { appendCombatJournal } from '../combat/combat-journal.js';
-import { mechanicalStateOf, type MechanicalEntity, type MechanicalState } from '../shared/conditions.js';
+import { mechanicalStateOf, deriveConditionEffects, type MechanicalEntity, type MechanicalState } from '../shared/conditions.js';
 import {
   addHpZeroUnconscious,
   clearDeathLifecycle,
@@ -265,6 +267,10 @@ async function writeTarget(
   patch: TargetPatch,
 ): Promise<boolean> {
   const data: Record<string, unknown> = {};
+  if(target.character&&patch.mechanical&&(!patch.death?.relentless||patch.mechanical.conditions.some(condition=>condition.condition==='unconscious'&&condition.sourceType!=='hp-zero'))&&deriveConditionEffects(patch.mechanical).active.includes('unconscious')){
+    const ended=finishBarbarianRage({classState:target.character.classState,mechanicalState:patch.mechanical});
+    if(ended.changed){patch.mechanical=ended.state;data.classState=ended.classState;}
+  }
   if (patch.death) data.deathState = patch.death as unknown as Prisma.InputJsonValue;
   if (patch.mechanical) data.mechanicalState = patch.mechanical as unknown as Prisma.InputJsonValue;
   if (patch.hpCurrent !== undefined) data.hpCurrent = Math.max(0, patch.hpCurrent);
@@ -276,6 +282,8 @@ async function writeTarget(
       where: { id: target.entity.id, version: target.version },
       data: { ...data, version: { increment: 1 } },
     });
+    if(changed.count===1&&patch.mechanical&&!patch.death?.relentless&&!deriveConditionEffects(patch.mechanical).canReact){const units=await db.combatant.findMany({where:{characterId:target.entity.id},select:{id:true}});await db.reactionOpportunity.updateMany({where:{reactorCombatantId:{in:units.map(unit=>unit.id)},kind:'barbarian-retaliation',status:'pending'},data:{status:'cancelled',resolvedAt:new Date(),resolution:{kind:'cancelled',reason:'reactor-incapacitated'}}});}
+    if(changed.count===1&&patch.mechanical&&deriveConditionEffects(patch.mechanical).fatalByExhaustion)await registerFatalExhaustion(target.entity,'Frenesi',db);
     return changed.count === 1;
   }
   const changed = await db.combatant.updateMany({
@@ -537,12 +545,14 @@ export async function applyDamageConsequences(
     if (event.hpBefore > 0) {
       const unconscious = addHpZeroUnconscious(mechanical);
       patch.mechanical = unconscious.state;
-      if (target.kind === 'character' && target.relentless) {
+      if (target.kind === 'character' && (target.relentless || target.character && barbarianProfile(target.character).level>=11&&barbarianProfile(target.character).rage)) {
         // PHB 2014: a Resistência Implacável só vale quando a criatura SERIA
         // reduzida a 0 PV sem morrer instantaneamente. A escolha é do jogador.
         death.relentless = {
           id: randomUUID(),
-          resourceId: target.relentless.resourceId,
+          resourceId: target.relentless?.resourceId??'relentless-rage',
+          options:[...(target.relentless?['relentless-endurance' as const]:[]),...(target.character&&barbarianProfile(target.character).level>=11&&barbarianProfile(target.character).rage?['relentless-rage' as const]:[])],
+          ...(target.character?{dc:barbarianProfile(target.character).relentlessDc}:{}),
           createdAt: new Date().toISOString(),
         };
         logDeath(death, actorName, `${target.name} cairia a 0 PV: Resistência Implacável disponível (aguardando resposta ${target.ownerUserId ? 'do jogador' : 'do Mestre'}).`);
@@ -1251,12 +1261,23 @@ export async function answerRelentless(
       throw new HttpError('Apenas o dono do personagem responde à Resistência Implacável.', 403);
     }
     const offer = death.relentless;
+    if(offer.savePendingId)throw new HttpError('Conclua a salvaguarda de Fúria Implacável no registro.',409,'SAVE_PENDING');
+    const selected=input.resourceId??offer.resourceId;
+    if(input.answer==='use'&&!(offer.options??[offer.resourceId]).includes(selected))throw new HttpError('Opção indisponível nesta oferta.',409,'FEATURE_NOT_AVAILABLE');
+    if(input.answer==='use'&&selected==='relentless-rage'){
+      if(!target.character||!barbarianProfile(target.character).rage||barbarianProfile(target.character).level<11)throw new HttpError('Fúria Implacável não está disponível.',409,'FEATURE_NOT_AVAILABLE');
+      const state=target.mechanical,execution=barbarianStateOf(state.barbarian),dc=10+5*execution.relentlessUses;
+      const pending=await _db.pendingEffectSave.create({data:{definitionId:'feature.barbarian.relentless-rage',casterEntityKind:'character',casterEntityId:target.character.id,targetEntityKind:'character',targetEntityId:target.character.id,ability:'constitution',dc,casterLabel:target.name,createdBy:actor.userId,operationId:'relentless-rage:'+input.operationId,fingerprint:input.operationId}});
+      execution.relentlessUses++;state.barbarian=execution;death.relentless={...offer,dc,savePendingId:pending.id,options:(offer.options??[]).filter(id=>id!=='relentless-rage')};
+      logDeath(death,actor.username,`Fúria Implacável: salvaguarda de Constituição CD ${dc} aguardando rolagem.`);
+      return {death,mechanical:state};
+    }
     death.relentless = null;
     if (input.answer === 'use') {
       const character = target.character;
       if (!character) throw new HttpError('A Resistência Implacável pertence a um personagem.', 409, 'CONFLICT');
       const racial = characterRacialAdjustments(character).resources.find(
-        (resource) => resource.id === offer.resourceId,
+        (resource) => resource.id === selected,
       );
       if (!racial || racial.remaining < 1) {
         throw new HttpError('A Resistência Implacável já foi usada; ela volta no descanso longo.', 409, 'INSUFFICIENT_RESOURCE');
@@ -1283,3 +1304,18 @@ export async function answerRelentless(
  * Bônus, Reação e Movimento (integração com a economia da 6.1).
  */
 export { deathBlocksActions };
+
+/** Continuação chamada pelo resolvedor ÚNICO de salvaguardas, na mesma transação. */
+export async function completeRelentlessRageSave(db:Prisma.TransactionClient,pendingId:string,entity:MechanicalEntity,success:boolean,actorName:string){
+ const target=await loadTarget(entity,db),death=target.death,offer=death.relentless;
+ if(!target.character||offer?.savePendingId!==pendingId)throw new HttpError('A oferta de Fúria Implacável mudou.',409,'CONFLICT');
+ let patch:TargetPatch;
+ if(success){clearDeathLifecycle(death);patch={death,hpCurrent:1,mechanical:removeHpZeroUnconscious(target.mechanical).state};logDeath(death,actorName,'Fúria Implacável: permanece com 1 PV.');}
+ else {
+  const racial=characterRacialAdjustments(target.character).resources.find(resource=>resource.id==='relentless-endurance'&&resource.remaining>0);
+  if(racial&&(offer.options??[]).includes('relentless-endurance')){death.relentless={id:randomUUID(),resourceId:'relentless-endurance',options:['relentless-endurance'],createdAt:new Date().toISOString()};}
+  else{death.relentless=null;death.deathSaves=true;}
+  patch={death,hpCurrent:0,mechanical:addHpZeroUnconscious(target.mechanical).state};logDeath(death,actorName,'Fúria Implacável: falha no teste.');
+ }
+ if(!await writeTarget(db,target,patch))throw new HttpError('O ciclo de morte mudou.',409,'CONFLICT');
+}

@@ -3,7 +3,9 @@ import { conditionSchema, entitySchema } from '../shared/conditions.js';
 export const mechanicalMutationSchema = z.object({
   entity: entitySchema, expectedVersion: z.number().int().nonnegative(), operationId: z.string().min(1).max(128),
   expectedCombatVersion: z.number().int().nonnegative().optional(),
-  action: z.enum(['apply', 'remove', 'exhaustion', 'stand', 'concentrate', 'concentrate-end', 'affliction-add', 'affliction-remove', 'affliction-visibility']),
+  action: z.enum(['apply', 'remove', 'exhaustion', 'stand', 'concentrate', 'concentrate-end', 'affliction-add', 'affliction-remove', 'affliction-visibility','fear-immunity', 'surprise']),
+  surprised: z.boolean().optional(),
+  fearImmunity:z.enum(['immune','not-immune','unknown']).optional(),
   afflictionKind: z.enum(['poison', 'disease']).optional(),
   afflictionId: z.string().uuid().optional(),
   symptoms: z.array(conditionSchema).max(14).optional(),
@@ -22,6 +24,8 @@ export const mechanicalMutationSchema = z.object({
   if (input.action === 'affliction-add' && (!input.afflictionKind || !input.label?.trim())) ctx.addIssue({ code: 'custom', message: 'Informe tipo e nome da afecção.' });
   if (input.action === 'affliction-visibility' && (!input.afflictionId || !input.visibility)) ctx.addIssue({ code: 'custom', message: 'Informe origem e visibilidade.' });
   if (input.action === 'affliction-remove' && !input.afflictionId) ctx.addIssue({ code: 'custom', message: 'Informe a origem a remover.' });
+  if(input.action==='surprise'&&input.surprised===undefined)ctx.addIssue({code:'custom',message:'Informe se o participante está surpreendido.'});
+  if(input.action==='fear-immunity'&&!input.fearImmunity)ctx.addIssue({code:'custom',message:'Informe a adjudicação de imunidade a medo.'});
   if (input.action === 'apply' && !input.condition) ctx.addIssue({ code: 'custom', message: 'Informe a condição.' });
   if (input.action === 'remove' && !input.instanceId) ctx.addIssue({ code: 'custom', message: 'Informe a instância a remover.' });
   if (input.action === 'exhaustion' && (input.exhaustionLevel === undefined) === (input.exhaustionDelta === undefined)) ctx.addIssue({ code: 'custom', message: 'Informe nível OU incremento de Exaustão.' });

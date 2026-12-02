@@ -51,6 +51,13 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
   const root=req.path.split('/')[1];
   const mechanical=['combat','characters','creatures','custom-races','items','scenes','localities','regions','game','users','spells','effects','mechanical','death','rest','encounters'];
   if (!mechanical.includes(root) && req.path !== '/dice/roll') return next();
+  const retaliation=await prisma.reactionOpportunity.findFirst({where:{kind:'barbarian-retaliation',status:'pending',combat:{status:'ACTIVE'}},select:{id:true}});
+  const reactionAnswer=/^\/combat\/[^/]+\/reaction-opportunities\/[^/]+\/(attack|decline|visibility|spell)$/.test(req.path);
+  const deathAnswer=req.path.startsWith('/death/')||req.path.startsWith('/effects/')&&req.path.includes('pending')&&/(cancel|decline)$/.test(req.path)||req.path==='/dice/roll'&&(req.body?.pendingEffectSaveId||req.body?.kind==='concentration');
+  const adjudication=req.path.endsWith('/features/barbarian')&&['totem-adjudicate','danger-sense'].includes(req.body?.action)||req.path==='/mechanical/mutate'&&req.body?.action==='fear-immunity';
+  if(retaliation&&!reactionAnswer&&!deathAnswer&&!adjudication){
+    await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING'));});return;
+  }
   const pending=await pendingWeaponOperation();
   const magic=await pendingMagicAttack();
   if(magic && ['/spells/cast','/spells/cast-proof'].includes(req.path) && req.body?.operationId===magic.operationId)return next();

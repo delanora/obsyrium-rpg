@@ -1,3 +1,4 @@
+import { RageFlames } from '../RageFlames';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fileToImagePayload, uploadAvatar } from '../../api';
 import { fetchBackgroundCatalog, fetchRaceCatalog } from '../../creationApi';
@@ -231,6 +232,7 @@ export function IdentitySection({
        */}
       <div className="identity-hero">
         <div className="hero-avatar" ref={avatarRef}>
+          {character.classState.active.includes('rage')?<RageFlames/>:null}
             {readOnly ? (
               character.avatarUrl ? (
                 <button

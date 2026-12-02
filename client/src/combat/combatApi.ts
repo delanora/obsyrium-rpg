@@ -62,6 +62,7 @@ export function nextTurn(
 
 export function resolveAttack(combat: CombatDto, input: {
   attackActionId?: string;
+  barbarianBonusAttack?:boolean;
   multiattackId?: string;
   prepared?: boolean;
   attackId: string;

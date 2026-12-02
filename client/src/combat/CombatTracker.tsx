@@ -1,3 +1,4 @@
+import { BarbarianDialog } from '../components/BarbarianDialog';
 import { BardicInspirationDialog } from '../components/BardicInspirationDialog';
 import { LayOnHandsDialog } from '../components/LayOnHandsDialog';
 import { resourceHotbarEntries, executeHotbarResource } from './resourceHotbar';
@@ -327,12 +328,15 @@ export function CombatTracker({
   const [hotbarError, setHotbarError] = useState<string | null>(null);
 
   const [bardicInspirationOpen, setBardicInspirationOpen] = useState(false);
+  const [frenzyAttack, setFrenzyAttack] = useState(false);
+  useEffect(() => setFrenzyAttack(false), [combat.id, combat.currentCombatantId, combat.round]);
+  const [barbarianOpen, setBarbarianOpen] = useState(false);
   const [layOnHandsOpen, setLayOnHandsOpen] = useState(false);
   const [resourceBusy, setResourceBusy] = useState(false);
   const resourceInFlight = useRef(false);
   const [breathHotbarRequest, setBreathHotbarRequest] = useState<(BreathOptions & { requestId: number }) | null>(null);
   const breathRequestSequence = useRef(0);
-  useEffect(() => { setBreathHotbarRequest(null); setLayOnHandsOpen(false); setBardicInspirationOpen(false); }, [combat.id]);
+  useEffect(() => { setBreathHotbarRequest(null); setBarbarianOpen(false); setLayOnHandsOpen(false); setBardicInspirationOpen(false); }, [combat.id]);
   async function activateResource(sourceId: string) {
     if (resourceInFlight.current || !resourceCharacter || isMaster) return;
     setHotbarPick(null);
@@ -343,6 +347,7 @@ export function CombatTracker({
     try {
       const result = await executeHotbarResource(sourceId, resourceCharacter.version, combat.id);
       if (result.bardicInspiration) setBardicInspirationOpen(true);
+      if (result.barbarian) setBarbarianOpen(true);
       if (result.layOnHands) setLayOnHandsOpen(true);
       if (result.character) onResourceCharacterUpdated?.(result.character);
       if (result.breath) setBreathHotbarRequest({ ...result.breath, requestId: ++breathRequestSequence.current });
@@ -1015,6 +1020,7 @@ export function CombatTracker({
         // Ataque EXECUTADO: o fluxo termina aqui, como no Esc. Recusa ou falha
         // do servidor NÃO encerram nada (o `catch` abaixo), então alvo, modo e
         // painel continuam montados para o jogador tentar de novo.
+        setFrenzyAttack(false);
         if (hotbarPick) endAttackFlow();
       } catch (error) {
         onError(error instanceof Error ? error.message : 'Falha na rolagem.');
@@ -1468,6 +1474,7 @@ export function CombatTracker({
     return (
       <section className="combat-panel">
       {bardicInspirationOpen ? <BardicInspirationDialog onClose={() => setBardicInspirationOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
+      {barbarianOpen && resourceCharacter ? <BarbarianDialog character={resourceCharacter} refreshKey={combat.version} onFrenzyAttack={() => { setFrenzyAttack(true); setBarbarianOpen(false); }} onClose={() => setBarbarianOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       {layOnHandsOpen ? <LayOnHandsDialog onClose={() => setLayOnHandsOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
         <CombatIntro combatId={combat.id} />
         {tokenMenu}
@@ -1579,6 +1586,7 @@ export function CombatTracker({
   return (
     <section className="combat-panel">
       {bardicInspirationOpen ? <BardicInspirationDialog onClose={() => setBardicInspirationOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
+      {barbarianOpen && resourceCharacter ? <BarbarianDialog character={resourceCharacter} refreshKey={combat.version} onFrenzyAttack={() => { setFrenzyAttack(true); setBarbarianOpen(false); }} onClose={() => setBarbarianOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       {layOnHandsOpen ? <LayOnHandsDialog onClose={() => setLayOnHandsOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       <CombatIntro combatId={combat.id} />
         {tokenMenu}
@@ -1729,6 +1737,7 @@ export function CombatTracker({
               <ReactionPanel
                 opportunity={reactionOpportunity}
                 reactorName={combat.combatants.find(unit => unit.id === reactionOpportunity.reactorCombatantId)?.name}
+                retaliation={serverOpportunityOf(reactionOpportunity.id)?.kind === 'barbarian-retaliation'}
                 needsVisibility={serverOpportunityOf(reactionOpportunity.id)?.visibilityStatus === 'unknown'}
                 onVisibility={visible => {
                   setReactionBusy(true);
@@ -1934,8 +1943,10 @@ export function CombatTracker({
         `onReadyChange` e o payload continuam exatamente os mesmos. Com ele
         `null` o grid não teria o que executar.
       */}
+      {frenzyAttack ? <div className="combat-frenzy-hint" role="status">Frenesi: escolha uma arma corpo a corpo e o alvo na Hotbar. <button className="btn btn-small" onClick={() => setFrenzyAttack(false)}>Cancelar</button></div> : null}
       {!isMaster && myCombatant && hotbarPick ? (
         <CombatActionPanel
+          barbarianBonusAttack={frenzyAttack}
           variant="headless"
           combat={combat}
           attacker={myCombatant}

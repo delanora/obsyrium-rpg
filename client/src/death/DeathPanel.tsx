@@ -12,6 +12,7 @@ interface DeathPanelProps {
    * do Teste contra a Morte depende do turno, então a leitura é refeita aqui.
    */
   refreshKey?: string;
+  onRollPendingSave?: (input: {kind:'save'; label:string; bonus:number; ability:'constitution'; entity:MechanicalEntity; pendingEffectSaveId:string})=>void;
   /** Abre a janela de dados com o d20 do Teste contra a Morte. */
   onRollDeathSave?: (entity: MechanicalEntity) => void;
 }
@@ -24,7 +25,7 @@ interface DeathPanelProps {
  * Mestre decide no painel dele. O Teste contra a Morte é rolado pelo jogador,
  * quando e se quiser, no início do próprio turno — nunca automaticamente.
  */
-export function DeathPanel({ character, refreshKey, onRollDeathSave }: DeathPanelProps) {
+export function DeathPanel({ character, refreshKey, onRollDeathSave, onRollPendingSave }: DeathPanelProps) {
   const access = useSheetAccess();
   const entity: MechanicalEntity = { kind: 'character', id: character.id };
   const [death, setDeath] = useState<DeathDto | null>(null);
@@ -63,11 +64,11 @@ export function DeathPanel({ character, refreshKey, onRollDeathSave }: DeathPane
 
   const expectedVersion = death?.version ?? character.version;
 
-  const answer = async (choice: 'use' | 'decline') => {
+  const answer = async (choice: 'use' | 'decline', resourceId?:'relentless-endurance'|'relentless-rage') => {
     setBusy(true);
     setError(null);
     try {
-      await answerRelentless({ entity, answer: choice, expectedVersion });
+      await answerRelentless({ entity, answer: choice, resourceId, expectedVersion });
       refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Falha ao responder.');
@@ -131,22 +132,14 @@ export function DeathPanel({ character, refreshKey, onRollDeathSave }: DeathPane
       {state.relentless ? (
         <div className="death-relentless">
           <p className="death-text">
-            <strong>Usar Resistência Implacável?</strong> Você cairia a 0 PV: pode ficar com 1
-            PV em vez disso (uma vez por descanso longo).
+            <strong>Evitar a queda a 0 PV</strong> Escolha um recurso disponível. Fúria Implacável exige salvaguarda; o recurso racial fica disponível se o teste falhar.
           </p>
           <div className="death-actions">
-            <button
-              type="button"
-              className="death-button primary"
-              disabled={busy || access.readOnly}
-              onClick={() => void answer('use')}
-            >
-              Usar
-            </button>
+            {state.relentless.savePendingId?<button type="button" className="death-button primary" disabled={busy || access.readOnly || !onRollPendingSave} onClick={() => onRollPendingSave?.({kind:"save",label:`Fúria Implacável · CD ${state.relentless?.dc}`,bonus:0,ability:"constitution",entity,pendingEffectSaveId:state.relentless!.savePendingId!})}>Rolar Constituição · CD {state.relentless.dc}</button>:(state.relentless.options??[state.relentless.resourceId]).map(id=><button type="button" className="death-button primary" disabled={busy||access.readOnly} key={id} onClick={()=>void answer('use',id as 'relentless-endurance'|'relentless-rage')}>{id==='relentless-rage'?`Fúria Implacável · CD ${state.relentless?.dc}`:'Resistência Implacável'}</button>)}
             <button
               type="button"
               className="death-button"
-              disabled={busy || access.readOnly}
+              disabled={busy || access.readOnly || !!state.relentless?.savePendingId}
               onClick={() => void answer('decline')}
             >
               Não usar

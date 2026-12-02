@@ -18094,3 +18094,23 @@ body:has(.app-shell.has-ongoing-combat) .roll-log-fab:is(:hover, :focus-visible)
 .lay-on-hands-origins { display: grid; gap: .6rem; min-width: 0; border: 1px solid var(--gold-hair); padding: .75rem; }
 .lay-on-hands-origins > label { display: flex; align-items: flex-start; gap: .5rem; }
 .lay-on-hands-origins input[type="checkbox"] { flex: none; margin-top: .25rem; }
+
+/* Recursos do Bárbaro: mesma superfície de obsidiana e controles existentes. */
+.barbarian-panel { margin-block:1rem; padding:1rem; border:1px solid #92703e88; border-radius:6px; background:#111519b8; }
+.barbarian-panel h3 {display:flex;align-items:center;gap:.5rem;}
+.barbarian-panel button {margin:.3rem .4rem .3rem 0;}
+.barbarian-actions {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;}
+.barbarian-actions label {flex-basis:100%;}
+
+.barbarian-dialog { max-height: 85dvh; overflow-y: auto; width: min(95vw, 42rem); }
+/* Fogo periférico: deixa o rosto/arte legível e não captura cliques. */
+.rage-flames { position:absolute; inset:-8%; z-index:3; border-radius:50%; pointer-events:none; isolation:isolate; }
+.rage-flames::before { content:''; position:absolute; inset:5%; border-radius:50%; border:2px solid #ef8d36aa; box-shadow:0 0 8px #f5ac4399,0 0 18px #b9482566; animation:rage-ring 1.8s ease-in-out infinite alternate; }
+.rage-flames i { position:absolute; left:50%; top:50%; width:10%; height:18%; transform-origin:50% 50%; transform:translate(-50%,-50%) rotate(var(--rage-angle)) translateY(-300%); }
+.rage-flames i::before { content:''; position:absolute; inset:0; border-radius:65% 30% 65% 30%; background:linear-gradient(12deg,#ef923dcc,#c34422b0 48%,#e66c2418 88%,transparent); filter:blur(1px); animation:rage-flame 1.3s ease-in-out var(--rage-delay) infinite alternate; transform-origin:50% 100%; }
+@keyframes rage-flame { from { opacity:.35; transform:scale(.75,.65) rotate(-9deg); } to { opacity:.9; transform:scale(1.1,1.15) rotate(9deg); } }
+@keyframes rage-ring { from { opacity:.45; } to { opacity:.9; } }
+@media (prefers-reduced-motion:reduce) { .rage-flames::before,.rage-flames i::before { animation:none; opacity:.65; } }
+
+.rage-flames i::before { border-radius: 0; clip-path: polygon(60% 0,69% 30%,95% 54%,83% 88%,55% 100%,20% 90%,8% 66%,33% 37%,39% 64%,51% 34%); background: linear-gradient(0deg,#ffce70e6,#e87929cb 45%,#b53b1f65 78%,transparent); }
+.rage-flames i::after { content:''; position:absolute; inset:40% 25% 4%; border-radius:70% 25% 50% 50%; background:linear-gradient(0deg,#ffe2a7aa,transparent); filter:blur(1px); }

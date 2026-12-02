@@ -84,7 +84,7 @@ export function findSubclass(
   subclass: string,
 ): SubclassDefinition | null {
   if (!definition || !subclass) return null;
-  const key = subclass.trim();
+  const key = definition.key === 'barbarian' && subclass.trim() === 'Guerreiro Primitivo' ? 'berserker' : subclass.trim();
   return definition.subclasses.find((item) => item.id === key || item.name === key) ?? null;
 }
 

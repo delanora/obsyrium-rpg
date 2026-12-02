@@ -1,3 +1,5 @@
+import { frightenedVisibleSource } from '../combat/frightened-spatial.js';
+import { indomitableMightTotal, barbarianProfile } from '../shared/barbarian.js';
 import { rollInspiredEffectSave } from '../effects/save-inspiration.js';
 import { describeRollModifiers } from './roll-modifier-view.js';
 import { dodgeBenefitForSave, tableRollMode } from './roll-mode.js';
@@ -641,7 +643,11 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
     : false;
   // Vantagem/desvantagem: só fontes server-side (Condições + Effects). O
   // `advantage`/`disadvantage` do corpo é escolha de rolagem livre, não vale aqui.
-  const mode = deriveSaveEffects(loaded.state, ability, [], [], {
+  const senses=deriveConditionEffects(loaded.state);
+  const barbarian=ability==='dexterity'&&targetEntity.kind==='character'?await prisma.character.findUnique({where:{id:targetEntity.id}}):null;
+  const dangerSense=!!barbarian&&barbarianProfile(barbarian).level>=2&&!senses.incapacitated&&!senses.sightChecksAutoFail&&!senses.hearingChecksAutoFail;
+  if(dangerSense&&pending.dangerSenseVisible===undefined)throw new HttpError('Senso de Perigo: o Mestre precisa confirmar se você consegue ver o efeito antes da salvaguarda.',409,'DANGER_SENSE_UNKNOWN');
+  const mode = deriveSaveEffects(loaded.state, ability, dangerSense&&pending.dangerSenseVisible?['danger-sense']:[], [], {
     dodge,
     effects: { advantage: effectMods.advantage, disadvantage: effectMods.disadvantage },
   });
@@ -824,6 +830,11 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
   const effectMods: EffectRollModifiers = effectSet && effectRollKind
     ? rollModifiersFor(effectSet, effectRollKind, input.ability)
     : { bonus: 0, dice: [], advantage: [], disadvantage: [], sources: [], optional: [] };
+  if(kind==='skill'&&mechanical?.combat){
+    const combat=await loadCombatById(mechanical.combat.id);
+    const unit=combat.combatants.find(unit=>entity?.kind==='character'?unit.characterId===entity.id:unit.id===entity?.id);
+    if(unit&&frightenedVisibleSource(combat,unit))effectMods.disadvantage.push('frightened-visible-source');
+  }
   const dodge = kind === 'save' ? await dodgeBenefitForSave(entity, effectSet?.speedBonus ?? 0) : false;
   const mode = tableRollMode(kind, input.ability, state, effectMods, dodge, input.advantage, input.disadvantage);
   const { advantage, disadvantage } = mode;
@@ -871,6 +882,11 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
     select: { name: true, race: true, raceId: true, subraceId: true },
   });
 
+  let resolvedTotal = mode.autoFail ? 0 : diceTotal + bonus + effectDiceTotal;
+  if (!mode.autoFail && kind === 'skill' && input.ability === 'strength' && entity?.kind === 'character') {
+    const barbarian = await prisma.character.findUniqueOrThrow({ where: { id: entity.id } });
+    resolvedTotal = indomitableMightTotal(barbarian, resolvedTotal);
+  }
   const roll: DiceRollDto = {
     modifierView: await describeRollModifiers({ entity, ability: input.ability, kind, baseBonus: input.bonus ?? 0, mods: effectMods, mode, state, selected: input.selectedEffectModifiers, skillKey: input.skillKey, toolKey: input.toolKey, dodge, manualAdvantage: input.advantage, manualDisadvantage: input.disadvantage }),
     id: randomUUID(),
@@ -882,7 +898,7 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
     label: input.label ?? '',
     dice,
     bonus,
-    total: mode.autoFail ? 0 : diceTotal + bonus + effectDiceTotal,
+    total: resolvedTotal,
     advantage,
     disadvantage,
     ...(effectBonus !== 0 || effectDice.length > 0
@@ -911,6 +927,8 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
   // Guarda o resultado no tabuleiro anunciado: quem chegar depois (recarga da
   // página, reconexão) vê o mesmo total, e não o dado parado sem resultado.
 
+  if(!mode.autoFail&&kind==='skill'&&input.ability==='strength'&&entity?.kind==='character'){const row=await prisma.character.findUniqueOrThrow({where:{id:entity.id}});if(barbarianProfile(row).level>=18)roll.minimumTotal={value:barbarianProfile(row).strength,baseTotal:diceTotal+bonus+effectDiceTotal,label:'Poder Indomável'};}
+  if(resolvedTotal>diceTotal+bonus+effectDiceTotal)roll.modifierView?.cards.push({id:'barbarian-indomitable-might',kind:'flat',label:'Poder Indomável',detail:`Total mínimo igual à Força: ${resolvedTotal}.`,value:resolvedTotal-(diceTotal+bonus+effectDiceTotal),applied:true});
   if (!deferPublication) { history = [roll, ...history].slice(0, HISTORY_LIMIT); publish(roll, actor); }
 
   return roll;

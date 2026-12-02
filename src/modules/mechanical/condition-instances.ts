@@ -40,6 +40,8 @@ export function conditionBlockedReason(
   state: MechanicalState,
   condition: Condition,
 ): string | null {
+  if(state.barbarian?.rage?.suppressCharmFear&&['charmed','frightened'].includes(condition))return 'Fúria Insensata impede esta condição enquanto a Fúria estiver ativa.';
+  if(condition==='frightened'&&state.fearImmunity==='immune')return 'O alvo é imune a Amedrontado.';
   const effects = deriveConditionEffects(state);
   if (condition === 'poisoned' && effects.poisonImmune) {
     return 'Petrificado: imune a novo envenenamento.';

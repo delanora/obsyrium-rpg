@@ -21,7 +21,9 @@ export function standUp(input: {
 }
 
 export function mutateMechanicalState(current: MechanicalDto, input: {
-  action: 'apply' | 'remove' | 'exhaustion' | 'stand' | 'concentrate' | 'concentrate-end' | 'affliction-add' | 'affliction-remove' | 'affliction-visibility';
+  action: 'apply' | 'remove' | 'exhaustion' | 'stand' | 'concentrate' | 'concentrate-end' | 'affliction-add' | 'affliction-remove' | 'affliction-visibility'|'fear-immunity'|'surprise';
+  surprised?: boolean;
+  fearImmunity?:'immune'|'not-immune'|'unknown';
   afflictionKind?: 'poison' | 'disease'; afflictionId?: string; symptoms?: string[];
   condition?: string; instanceId?: string;
   sourceEntity?: MechanicalEntity; sourceLabel?: string; exhaustionLevel?: number; exhaustionDelta?: number;

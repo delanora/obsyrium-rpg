@@ -1,3 +1,4 @@
+import { barbarianRestPatch, checkBarbarianFatalExhaustion } from '../characters/barbarian.service.js';
 import type { Character, Prisma, Role } from '@prisma/client';
 import { HttpError } from '../../lib/http-error.js';
 import type { CampSupplyOverrideType } from '../shared/camp-supplies.js';
@@ -577,6 +578,7 @@ export async function completeLongRest(
         hitDice: hitDiceAfter as unknown as Prisma.InputJsonValue,
         spells: nextSpells as unknown as Prisma.InputJsonValue,
         classState: nextClassState as unknown as Prisma.InputJsonValue,
+        ...barbarianRestPatch(character),
         racialState: nextRacialState as unknown as Prisma.InputJsonValue,
         ...(nextInventory
           ? { inventory: nextInventory as unknown as Prisma.InputJsonValue }
@@ -591,7 +593,8 @@ export async function completeLongRest(
         LONG_REST_CONFLICT,
       );
     }
-    const updated = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
+    await checkBarbarianFatalExhaustion(tx,character.id);
+      const updated = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
 
     // ACTIVE → COMPLETED (transição condicional: só uma vence).
     const closed = await tx.longRestSession.updateMany({

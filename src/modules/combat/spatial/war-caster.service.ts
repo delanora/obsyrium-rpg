@@ -159,6 +159,7 @@ export async function castOpportunitySpell(
   });
   if (!window || window.combatId !== combatId)
     throw new HttpError('Oportunidade não encontrada.', 404);
+  if(window.kind!=='opportunity-attack')throw new HttpError('Conjurador de Guerra não substitui Retaliação por magia.',409,'WAR_CASTER_TRIGGER_INVALID');
   const combat = await loadCombatById(combatId);
   const fingerprint = createHash('sha256')
     .update(

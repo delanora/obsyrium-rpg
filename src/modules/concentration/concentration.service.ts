@@ -1,3 +1,4 @@
+import { effectiveAbilitiesOf } from '../characters/armor-class.js';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
@@ -140,7 +141,7 @@ export async function concentrationSaveBonus(
     ];
     const proficient = normalizeSaves(row.saves).constitution || locked.includes('constitution');
     return (
-      abilityModifier(row.constitution) +
+      abilityModifier(effectiveAbilitiesOf(row,adjustments).constitution) +
       (proficient ? proficiencyBonus(totalCharacterLevel(entries)) : 0) +
       adjustments.saveBonus
     );

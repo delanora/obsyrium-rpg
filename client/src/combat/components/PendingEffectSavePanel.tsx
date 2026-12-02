@@ -1,3 +1,5 @@
+import { fetchMechanicalState } from '../../mechanicalApi';
+import { useBarbarian } from '../../barbarianApi';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
 import { Icon } from '../../components/Icon';
@@ -118,6 +120,10 @@ export function PendingEffectSavePanel({
             {abilityLabel(item.ability)} · CD {item.dc}
             {item.phase === 'ongoing' ? ' · fim do turno' : ''}
           </p>
+          {item.dangerSenseRequired ? <div className="hp-controls">
+            <span>Senso de Perigo: {item.dangerSenseVisible===undefined?'aguardando confirmação do Mestre':item.dangerSenseVisible?'efeito visível · vantagem':'efeito não visível'}</span>
+            {isMaster&&item.targetEntity.kind==='character'?[true,false].map(visible=><button key={String(visible)} className="btn btn-small" disabled={locked} onClick={()=>void run(async()=>{const target=await fetchMechanicalState(item.targetEntity);await useBarbarian(target.version,'danger-sense',{relatedId:item.id,visible},item.targetEntity.id);})}>{visible?'Consegue ver o efeito':'Não consegue ver o efeito'}</button>):null}
+          </div>:null}
           {options.length > 0 ? (
             <div className="hp-controls">
               {options.map((option) => (

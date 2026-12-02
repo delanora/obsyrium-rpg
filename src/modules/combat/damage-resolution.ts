@@ -1,6 +1,9 @@
+import { noteBarbarianDamage } from '../characters/barbarian.service.js';
+import { adjustBarbarianPassives, barbarianClassStateForArmor,projectBarbarianState } from '../shared/barbarian.js';
 import type { Prisma } from '@prisma/client';
 import {
   deriveConditionEffects,
+  mechanicalStateOf,
   effectiveMaxHp,
 } from '../shared/conditions.js';
 import {
@@ -31,12 +34,12 @@ import type { DamageComponentPayload } from '../../realtime/events.js';
  */
 
 /** De onde o dano/cura nasceu. `spell` já é aceito para as próximas fases. */
-export type ResolutionSource =
+export type ResolutionSource = (
   | { kind: 'weapon-attack'; label?: string }
   | { kind: 'spell'; spellCastId?: string; label?: string }
   | { kind: 'effect'; effectInstanceId?: string; label?: string }
   | { kind: 'feature'; label?: string }
-  | { kind: 'manual'; label?: string };
+  | { kind: 'manual'; label?: string }) & { entity?: import('../shared/conditions.js').MechanicalEntity };
 
 /**
  * Parcela de dano já ROLADA. `rawAmount` é o dano antes das defesas; o núcleo
@@ -129,7 +132,7 @@ function classAdjustmentsOf(character: NonNullable<DamageResolutionTarget['chara
     wisdom: character.wisdom,
     charisma: character.charisma,
   };
-  return computeMulticlassAdjustments(entries, normalizeClassState(character.classState), abilities);
+  return adjustBarbarianPassives(character, computeMulticlassAdjustments(entries, barbarianClassStateForArmor(character, normalizeClassState(character.classState)), abilities));
 }
 
 /** Coage um JSONB de defesa de criatura para lista de tipos (strings). */
@@ -147,7 +150,7 @@ function damageTypeList(value: unknown): string[] {
  * desaparecerem das defesas.
  */
 function mechanicalStateOfTarget(target: DamageResolutionTarget): unknown {
-  return target.character?.mechanicalState ?? target.mechanicalState ?? null;
+  return target.character ? projectBarbarianState(target.character,mechanicalStateOf(target.character.mechanicalState)) : target.mechanicalState ?? null;
 }
 
 /**
@@ -363,9 +366,15 @@ export async function resolveDamage(
     return { ...component, rawAmount, applied, modifier };
   });
 
+  if(finalDamage>0&&input.target.character)await noteBarbarianDamage(db,input.target.character.id,finalDamage);
   const hp = finalDamage > 0
     ? await applyHpMutation(db, input.target, -finalDamage, input.publications)
     : null;
+
+  if (finalDamage > 0 && input.target.character && input.source.entity) {
+    const { openBarbarianRetaliation } = await import('./barbarian-retaliation.js');
+    await openBarbarianRetaliation(db, input.target.character.id, input.source.entity, input.eventId);
+  }
 
   return {
     eventId: input.eventId,

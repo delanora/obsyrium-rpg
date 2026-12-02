@@ -3369,7 +3369,7 @@ check(
 );
 check(
   'CB222) a janela é SERVER-AUTHORITATIVE: cliente manda só attackId/versão/operationId',
-  opportunityServiceSource.includes("operationType: 'opportunity-attack'") &&
+  opportunityServiceSource.includes("operationType: row.kind === 'barbarian-retaliation' ? 'barbarian-retaliation' : 'opportunity-attack'") &&
     opportunityServiceSource.includes('forcedReaction: true') &&
     combatRoutesSource.includes("'/:combatId/reaction-opportunities/:opportunityId/attack'") &&
     reactionApiSource.includes('attackId, expectedVersion, operationId') &&

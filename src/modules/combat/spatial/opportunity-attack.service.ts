@@ -1,3 +1,5 @@
+import { barbarianProfile } from '../../shared/barbarian.js';
+import { combatSpatialIndex, evaluateEntityDistance } from './spatial-distance.service.js';
 import type { AttackRollSource } from '../attack-resolution.js';
 import { assertNoPendingWeapon } from '../weapon-inspiration.js';
 import { combatantsAreHostile } from '../hostility.js';
@@ -90,7 +92,7 @@ const opportunityOptionsSchema = z.array(
 
 export interface ReactionOpportunityDto {
   id: string;
-  kind: 'opportunity-attack';
+  kind: 'opportunity-attack' | 'barbarian-retaliation';
   combatId: string;
   movementIntentId: string | null;
   moverCombatantId: string;
@@ -164,14 +166,14 @@ function dtoOf(
 ): ReactionOpportunityDto {
   return {
     id: row.id,
-    kind: 'opportunity-attack',
+    kind: row.kind === 'barbarian-retaliation' ? 'barbarian-retaliation' : 'opportunity-attack',
     combatId: row.combatId,
     movementIntentId: row.movementIntentId,
     moverCombatantId: row.moverCombatantId,
     moverName: names.moverName,
     reactorCombatantId: row.reactorCombatantId,
     reactorName: names.reactorName,
-    trigger: triggerOf(names.moverName, names.reactorName),
+    trigger: row.kind === 'barbarian-retaliation' ? `${names.moverName} causou dano a você. Usar Retaliação?` : triggerOf(names.moverName, names.reactorName),
     boundaryIndex: row.boundaryIndex,
     reachFeet: row.reachFeet,
     status: statusOf(row.status),
@@ -223,6 +225,7 @@ function pauseDtoOf(
 }
 
 interface PendingRow {
+  kind?:string;
   id: string;
   reactorCombatantId: string;
   orderIndex: number;
@@ -233,7 +236,7 @@ interface PendingRow {
 function actionableIdOf(rows: readonly PendingRow[]): string | null {
   if (rows.length === 0) return null;
   return [...rows].sort(
-    (a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
+    (a, b) => Number(b.kind==='barbarian-retaliation')-Number(a.kind==='barbarian-retaliation') || a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
   )[0].id;
 }
 
@@ -265,6 +268,7 @@ export async function reactionOpportunitiesForCombat(
   // Pendências antigas podiam ser unknown só porque havia uma parede distante.
   // A leitura refina apenas fatos livres comprovados; não escreve pelo GET.
   const rows = storedRows.map(row => {
+    if (row.kind === 'barbarian-retaliation') return row;
     if (row.visibilityStatus === 'known-not-visible' || row.visibilityConfirmedBy) return row;
     const reactor = combat.combatants.find(unit => unit.id === row.reactorCombatantId);
     const mover = combat.combatants.find(unit => unit.id === row.moverCombatantId);
@@ -276,6 +280,7 @@ export async function reactionOpportunitiesForCombat(
 
   const pendingByReactor = rows.map((row) => ({
     id: row.id,
+    kind:row.kind,
     reactorCombatantId: row.reactorCombatantId,
     orderIndex: row.orderIndex,
     visibilityStatus: row.visibilityStatus,
@@ -292,6 +297,8 @@ export async function reactionOpportunitiesForCombat(
   const actionable = actionableIdOf(pendingByReactor);
   const responseFor = (row: typeof rows[number]): ReactionOpportunityDto['responseKind'] => {
     if (row.id !== actionable || row.spellCastId || inspiredOpportunityOperation(row.resolution)) return null;
+    const owner=combat.combatants.find(unit=>unit.id===row.reactorCombatantId);
+    if(row.kind==='barbarian-retaliation'&&(!owner||!combatantCanReact(owner)))return actor.role==='MASTER'?'reaction':null;
     if (actor.role !== 'MASTER') return 'reaction';
     if (row.visibilityStatus === 'unknown') return 'visibility';
     const reactor = combat.combatants.find(unit => unit.id === row.reactorCombatantId);
@@ -310,7 +317,7 @@ export async function reactionOpportunitiesForCombat(
         });
   let movement: MovementPauseDto | null = null;
   if (ownIntent) {
-    const intentRows = rows.filter((row) => row.movementIntentId === ownIntent.id);
+    const intentRows = rows.filter((row) => row.movementIntentId === ownIntent.id||row.kind==='barbarian-retaliation');
     movement = pauseDtoOf(combat, ownIntent, {
       opportunities: intentRows.length,
       // "Aguardando o Mestre" = existe janela que ESTE espectador não resolve:
@@ -339,7 +346,7 @@ export async function reactionOpportunitiesForCombat(
       );
       if (responseFor(row) === 'reaction') {
         const { warCasterOptions } = await import('./war-caster.service.js');
-        const spells = await warCasterOptions(actor, combat, row.reactorCombatantId, row.moverCombatantId);
+        const spells = row.kind === 'barbarian-retaliation' ? [] : await warCasterOptions(actor, combat, row.reactorCombatantId, row.moverCombatantId);
         dto.options.push(...spells);
         if (spells.length) dto.trigger = `${dto.moverName} está saindo do seu alcance. Reagir com ataque ou magia?`;
       }
@@ -353,15 +360,10 @@ export async function reactionOpportunitiesForCombat(
 /* CICLO DE VIDA DO INTENT                                                    */
 /* -------------------------------------------------------------------------- */
 
-async function pendingRowsOf(
-  db: Prisma.TransactionClient,
-  intentId: string,
-): Promise<PendingRow[]> {
-  const rows = await db.reactionOpportunity.findMany({
-    where: { movementIntentId: intentId, status: 'pending' },
-    select: { id: true, reactorCombatantId: true, orderIndex: true, visibilityStatus: true },
-  });
-  return rows;
+async function pendingRowsOf(db:Prisma.TransactionClient,intentId:string,combatId?:string):Promise<PendingRow[]>{
+ const scope=combatId??(intentId?(await db.movementIntent.findUnique({where:{id:intentId},select:{combatId:true}}))?.combatId:undefined);
+ if(!scope)return [];
+ return db.reactionOpportunity.findMany({where:{status:'pending',OR:[...(intentId?[{movementIntentId:intentId}]:[]),{combatId:scope,kind:'barbarian-retaliation'}]},select:{id:true,kind:true,reactorCombatantId:true,orderIndex:true,visibilityStatus:true}});
 }
 
 /** Cancela janelas pendentes do intent (nunca deixa a mesa travada). */
@@ -683,12 +685,19 @@ export async function assertOpportunityActionable(
     );
   }
   requireReactionAuthority(actor, reactor);
-  if (!combatantsAreHostile(reactor, mover)) throw new HttpError('A relação mudou: esta criatura não é mais hostil ao alvo.', 409, 'OPPORTUNITY_RELATION_CHANGED');
+  if (row.kind !== 'barbarian-retaliation' && !combatantsAreHostile(reactor, mover)) throw new HttpError('A relação mudou: esta criatura não é mais hostil ao alvo.', 409, 'OPPORTUNITY_RELATION_CHANGED');
+  const retaliation = row.kind === 'barbarian-retaliation';
+  if (retaliation) {
+    const profile = reactor.character ? barbarianProfile(reactor.character) : null;
+    if (!profile?.berserker || profile.level < 14) throw new HttpError('Retaliação não está mais disponível.', 409, 'FEATURE_NOT_AVAILABLE');
+    const distance = evaluateEntityDistance(combatSpatialIndex(combat), {kind:'combatant',id:reactor.id}, {kind:'combatant',id:mover.id});
+    if (distance.status === 'known' && distance.distanceFeet > 5) throw new HttpError('Retaliação exige que a origem do dano esteja a até 1,5 m.', 409, 'TARGET_OUT_OF_REACH');
+  }
   const position = parseStoredPosition(mover.spatialPosition);
   const visibilityNow = position ? reactionVisibilityAt(combat, reactor, mover, position,
     effectiveSizeOf((mover.baseSize ?? 'medium') as SpatialSize)) : 'unknown';
-  if (visibilityNow === 'known-not-visible') throw new HttpError('A criatura não consegue mais ver o alvo.', 409, 'OPPORTUNITY_NOT_VISIBLE');
-  if ((row.visibilityStatus === 'unknown' && visibilityNow !== 'known-visible') || (visibilityNow === 'unknown' && !row.visibilityConfirmedBy)) {
+  if (!retaliation && visibilityNow === 'known-not-visible') throw new HttpError('A criatura não consegue mais ver o alvo.', 409, 'OPPORTUNITY_NOT_VISIBLE');
+  if ((!retaliation && row.visibilityStatus === 'unknown' && visibilityNow !== 'known-visible') || (!retaliation && visibilityNow === 'unknown' && !row.visibilityConfirmedBy) || (retaliation && row.visibilityStatus === 'unknown')) {
     throw new HttpError(
       'O Mestre precisa adjudicar a visão antes desta Reação.',
       409,
@@ -702,7 +711,7 @@ export async function assertOpportunityActionable(
       'OPPORTUNITY_NOT_VISIBLE',
     );
   }
-  const pending = await pendingRowsOf(db, row.movementIntentId ?? '');
+  const pending = await pendingRowsOf(db, row.movementIntentId ?? '', row.combatId);
   if (actionableIdOf(pending) !== row.id) {
     throw new HttpError(
       'Outra Reação deste movimento precisa ser resolvida antes.',
@@ -782,12 +791,13 @@ export async function settleOpportunityAttack(
       db,
       latest,
       reactor,
-      `Ataque de Oportunidade contra ${mover?.name ?? 'o alvo'} — ${hit ? (critical ? 'ACERTO CRÍTICO' : 'acerto') : 'erro'} (${damageRolled} de dano).`,
+      `${row.kind==='barbarian-retaliation'?'Retaliação':'Ataque de Oportunidade'} contra ${mover?.name ?? 'o alvo'} — ${hit ? (critical ? 'ACERTO CRÍTICO' : 'acerto') : 'erro'} (${damageRolled} de dano).`,
       'opportunity-attack',
     );
   }
-  const outcome = row.movementIntentId
-    ? await continueOrPause(db, latest, row.movementIntentId, (segment) => {
+  const resumeId=row.movementIntentId??(row.kind==='barbarian-retaliation'?(await db.movementIntent.findFirst({where:{combatId,status:'pending-reaction'},select:{id:true}}))?.id:null);
+  const outcome = resumeId
+    ? await continueOrPause(db, latest, resumeId, (segment) => {
         onSegment?.(segment);
       })
     : { pending: null, defeated: false };
@@ -829,7 +839,7 @@ export async function resolveOpportunityAttack(
       attackId: input.attackId,
     },
     {
-      operationType: 'opportunity-attack',
+      operationType: row.kind === 'barbarian-retaliation' ? 'barbarian-retaliation' : 'opportunity-attack',
       roll:options.roll,
       // Consome a REAÇÃO, nunca Ação/Ação Bônus; fora do próprio turno é válido.
       forcedReaction: true,
@@ -1032,7 +1042,7 @@ export async function declineOpportunity(
       requireReactionAuthority(actor, reactor);
       const master = actor.role === 'MASTER' && reactor?.ownerUserId !== actor.userId;
       if (!master) {
-        const pending = await pendingRowsOf(db, row.movementIntentId ?? '');
+        const pending = await pendingRowsOf(db, row.movementIntentId ?? '', row.combatId);
         if (actionableIdOf(pending) !== row.id) {
           throw new HttpError(
             'Outra Reação deste movimento precisa ser resolvida antes.',
@@ -1061,8 +1071,9 @@ export async function declineOpportunity(
           'opportunity-declined',
         );
       }
-      const outcome = row.movementIntentId
-        ? await continueOrPause(db, combat, row.movementIntentId, onSegment)
+      const resumeId=row.movementIntentId??(row.kind==='barbarian-retaliation'?(await db.movementIntent.findFirst({where:{combatId,status:'pending-reaction'},select:{id:true}}))?.id:null);
+      const outcome = resumeId
+        ? await continueOrPause(db, combat, resumeId, onSegment)
         : { pending: null, defeated: false };
       return {
         combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),
@@ -1108,7 +1119,11 @@ export async function confirmOpportunityVisibility(
       const position = mover ? parseStoredPosition(mover.spatialPosition) : null;
       const currentVisibility = reactor && mover && position ? reactionVisibilityAt(combat, reactor, mover, position,
         effectiveSizeOf((mover.baseSize ?? 'medium') as SpatialSize)) : 'unknown';
-      if (input.visible && currentVisibility === 'known-not-visible')
+      if (row.kind === 'barbarian-retaliation' && input.visible && reactor && mover) {
+        const distance = evaluateEntityDistance(combatSpatialIndex(combat), {kind:'combatant',id:reactor.id}, {kind:'combatant',id:mover.id});
+        if (distance.status === 'known' && distance.distanceFeet > 5) throw new HttpError('A origem do dano está fora de 1,5 m.',409,'TARGET_OUT_OF_REACH');
+      }
+      if (row.kind !== 'barbarian-retaliation' && input.visible && currentVisibility === 'known-not-visible')
         throw new HttpError('Um bloqueio autoritativo impede ver o alvo.', 409, 'OPPORTUNITY_NOT_VISIBLE');
       if (!canConfirmOpportunityVisibility(visibilityOf(row.visibilityStatus)) && !(row.visibilityStatus === 'known-visible' && !row.visibilityConfirmedBy && currentVisibility === 'unknown')) {
         throw new HttpError(
@@ -1130,7 +1145,7 @@ export async function confirmOpportunityVisibility(
             db,
             combat,
             reactor,
-            `Mestre ${actor.username} confirmou que ${reactor.name} VÊ o alvo que está saindo do alcance.`,
+            row.kind === 'barbarian-retaliation' ? `Mestre ${actor.username} confirmou origem do dano e alcance de 1,5 m para Retaliação, autorizando a identificação do alvo.` : `Mestre ${actor.username} confirmou que ${reactor.name} VÊ o alvo que está saindo do alcance.`,
             'opportunity-visibility',
           );
         }
@@ -1160,8 +1175,9 @@ export async function confirmOpportunityVisibility(
           'opportunity-visibility',
         );
       }
-      const outcome = row.movementIntentId
-        ? await continueOrPause(db, combat, row.movementIntentId, onSegment)
+      const resumeId=row.movementIntentId??(row.kind==='barbarian-retaliation'?(await db.movementIntent.findFirst({where:{combatId,status:'pending-reaction'},select:{id:true}}))?.id:null);
+      const outcome = resumeId
+        ? await continueOrPause(db, combat, resumeId, onSegment)
         : { pending: null, defeated: false };
       return {
         combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),

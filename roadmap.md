@@ -135,6 +135,17 @@ A **sequência abaixo é direcional**, não autorização para antecipar fases. 
 
 ### Prioridade atual — Retomar o motor jogável (27/11/2026)
 
+**Execução por classe — Bárbaro PHB 2014 (02/12/2026):** implementação de níveis
+1–20, Berserker e Guerreiro Totêmico, validada em ambiente isolado e integrada em commit próprio.
+Inclui ações/recursos na ficha e Hotbar, Fúria e Frenesi, surpresa/Instinto Selvagem,
+Fúria Implacável, Presença Intimidante, Retaliação, escolhas totêmicas independentes,
+rituais assistidos e fogo periférico no token/avatar. Servidor conserva custos,
+versão, idempotência e resolvedores existentes. Decisões sensoriais/tempo de
+exploração, voo/pouso e exceções narrativas continuam com o Mestre.
+146 verificações isoladas e Chromium aprovados; publicação específica e aceite
+manual pendentes. Escopo, decisões e limites em `docs/barbaro-phb2014.md`.
+Não avançar para outra classe antes da revisão deste conjunto.
+
 **Publicação em 01/12/2026:** conjunto do motor até o SHA funcional
 `4ee59088927a7e53f9459ada692fdf56045a2d61` ativado com autorização, incluindo
 magias, recursos e Hotbar descritos abaixo. Frontend/backend publicados em

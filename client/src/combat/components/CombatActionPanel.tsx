@@ -162,8 +162,10 @@ interface CombatActionPanelProps {
   confirm?: { nonce: number; mode?: CombatRollMode } | null;
   /** Prontidão de execução sobe para o grid habilitar/desabilitar o menu. */
   onReadyChange?: (ready: boolean) => void;
+  barbarianBonusAttack?: boolean;
   busy: boolean;
   onAttack: (input: {
+    barbarianBonusAttack?: boolean;
     prepared?: boolean;
     attackActionId?: string;
     multiattackId?: string;
@@ -194,6 +196,7 @@ export function CombatActionPanel({
   sneakAttack,
   sneakAttackFor,
   inventory,
+  barbarianBonusAttack = false,
   variant = 'default',
   preset = null,
   targetCombatantId,
@@ -334,7 +337,7 @@ export function CombatActionPanel({
   const executingPrepared = prepared && hasReady;
   const available = executingPrepared
     ? Boolean(economy?.ready && economy.reactionAvailable && !offhand)
-    : combat.currentCombatantId === attacker?.id && Boolean(economy && (offhand ? !economy.bonusActionUsed : multiattack || continuation || economy.actionsUsed < economy.actionsGranted));
+    : combat.currentCombatantId === attacker?.id && Boolean(economy && (barbarianBonusAttack ? !economy.bonusActionUsed && !selectedAttack?.ranged && attackId !== 'unarmed' && !offhand : offhand ? !economy.bonusActionUsed : multiattack || continuation || economy.actionsUsed < economy.actionsGranted));
   const ready = Boolean(attacker && selectedAttack && targetId) && !ammoMissing && available && Boolean(attacker?.conditionEffects.canAct);
 
   /**
@@ -347,7 +350,7 @@ export function CombatActionPanel({
     if (!ready || busy) return;
     onAttack({
       attackId,
-      ...(executingPrepared ? { prepared: true } : multiattack ? {multiattackId:multiattack.id} : !offhand && continuation ? { attackActionId: continuation } : {}),
+      ...(barbarianBonusAttack ? { barbarianBonusAttack: true } : executingPrepared ? { prepared: true } : multiattack ? {multiattackId:multiattack.id} : !offhand && continuation ? { attackActionId: continuation } : {}),
       targetCombatantId: targetId,
       advantage: mode === 'advantage',
       disadvantage: mode === 'disadvantage',
@@ -755,6 +758,7 @@ export function CombatActionPanel({
 
 interface ManualHpPanelProps {
   combatants: CombatantDto[];
+  barbarianBonusAttack?: boolean;
   busy: boolean;
   onApply: (input: { combatantId: string; amount: number; mode: 'damage' | 'heal' }) => void;
 }

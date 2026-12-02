@@ -57,7 +57,7 @@ export interface ClassFeatureResource {
    * Quando o contador volta ao máximo. ATENÇÃO à regra do projeto (5.3D.1): uma
    * característica do PHB descrita como "uma vez por dia" NÃO vira `long`
    * automaticamente — só quando houver DECISÃO EXPLÍCITA do projeto. A
-   * Recuperação Arcana é a ÚNICA confirmada (1 uso / Descanso Longo, como
+   * Recuperação Arcana e Andarilho Espiritual têm decisão explícita (1 uso / Descanso Longo, como
    * aproximação operacional; não há calendário/contador de dia). Qualquer outro
    * "once per day" fica PENDENTE e pede confirmação antes de virar descanso.
    */

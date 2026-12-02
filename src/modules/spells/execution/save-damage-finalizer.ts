@@ -337,7 +337,7 @@ export async function finalizeSaveDamageCast(
 
     const damage = await resolveDamage(db, {
       eventId,
-      source: sourceKind==='spell'?{ kind: 'spell', spellCastId: cast.id, label: execution.spellId }:{kind:'feature',label:cast.label},
+      source: sourceKind==='spell'?{ kind: 'spell', spellCastId: cast.id, label: execution.spellId, entity: entityOf(cast.casterEntityKind,cast.casterEntityId) }:{kind:'feature',label:cast.label,entity:entityOf(cast.casterEntityKind,cast.casterEntityId)},
       target: await damageTargetOf(db, loaded.entity),
       components: adjusted.map((component) => ({
         type: component.type,

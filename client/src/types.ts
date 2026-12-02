@@ -807,6 +807,9 @@ export interface DeathPending {
 
 /** Oferta pendente da Resistência Implacável (Meio-Orc). */
 export interface RelentlessOffer {
+  options?:('relentless-endurance'|'relentless-rage')[];
+  savePendingId?:string;
+  dc?:number;
   id: string;
   resourceId: string;
   createdAt: string;
@@ -2436,6 +2439,7 @@ export interface SceneDeletedPayload {
 }
 
 export interface CombatantDto {
+  raging?:boolean;
   legendary?: import('../../src/modules/shared/legendary-actions').LegendaryPoolDto | null;
   hostileToIds?: string[];
   tokenDimmed?: boolean;
@@ -2986,6 +2990,8 @@ export interface DeathSavePresentation {
 }
 
 export interface DiceRollDto {
+  /** Piso derivado: aplicado após todos os bônus, inclusive Inspiração posterior. */
+  minimumTotal?: { value:number; baseTotal:number; label:string };
   /** D20 provisório: aguarda decisão antes de concluir o teste. */
   inspirationPending?: boolean;
   modifierView?: import('../../src/modules/shared/roll-modifier-view').RollModifierView;
@@ -3181,6 +3187,9 @@ export interface ConcentrationSave {
 
 export interface Affliction { visibility?: 'public' | 'private'; id: string; kind: 'poison' | 'disease'; label: string; appliedAt: string; appliedBy: string }
 export interface MechanicalState {
+  surprise?: { combatId: string; surprised: boolean; firstTurnEnded: boolean; feralEscape: boolean };
+  fearImmunity?:'immune'|'not-immune'|'unknown';
+  barbarian?:import('../../src/modules/shared/barbarian').BarbarianState;
   afflictions?: Affliction[];
   conditions: ConditionInstance[]; exhaustionLevel: number;
   /** Meio confiável de enxergar o invisível (ex.: Ver o Invisível). */
@@ -3231,6 +3240,8 @@ export interface SpellcastingSourceDto {
 }
 
 export interface PendingEffectSaveDto {
+  dangerSenseVisible?: boolean;
+  dangerSenseRequired?: boolean;
   id: string;
   definitionId: string;
   label: string;

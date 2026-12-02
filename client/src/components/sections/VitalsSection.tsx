@@ -124,6 +124,7 @@ export function VitalsSection({
   // deslocamento são construção (e a CA manual é privilégio do mestre).
   const { readOnly, lockedConstruction, masterView } = useSheetAccess();
   const { derived, classAdjustments } = character;
+  const visibleToggles=classAdjustments.toggles.filter(toggle=>!['rage','reckless-attack'].includes(toggle.id));
   const armorClass: ArmorClassDetail = derived.armorClass;
 
   // O destaque é do valor, não do card: só o HP entra em estado crítico. O
@@ -182,7 +183,7 @@ export function VitalsSection({
 
   const kiResource = classAdjustments.resources.find((resource) => resource.id === 'ki');
   const hasClassPanel =
-    classAdjustments.toggles.length > 0 ||
+    visibleToggles.length > 0 ||
     classAdjustments.unarmoredDefense ||
     classAdjustments.speedBonus > 0 ||
     classAdjustments.critExtraDice > 0 ||
@@ -483,11 +484,11 @@ export function VitalsSection({
            * (5.3E.2); aqui ficam só as características com TOGGLE (Ativar/
            * Encerrar) e os ajustes derivados delas.
            */}
-          {classAdjustments.toggles.length > 0 ? (
+          {visibleToggles.length > 0 ? (
             <>
               <h3 className="subsection-title">Características Ativas</h3>
               <ul className="class-resources">
-              {classAdjustments.toggles.map((toggle) => {
+              {visibleToggles.map((toggle) => {
                 const resource = classAdjustments.resources.find(
                   (item) => item.id === toggle.resourceId,
                 );

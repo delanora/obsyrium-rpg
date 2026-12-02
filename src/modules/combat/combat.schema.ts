@@ -46,6 +46,7 @@ export const combatOperationSchema = z.object({
 });
 
 export const attackSchema = combatOperationSchema.extend({
+  barbarianBonusAttack:z.boolean().optional(),
   attackActionId: z.string().min(1).optional(),
   multiattackId: z.string().min(1).max(100).optional(),
   prepared: z.boolean().optional(),

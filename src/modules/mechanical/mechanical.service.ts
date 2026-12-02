@@ -1,3 +1,5 @@
+import { barbarianUnconsciousPatch } from '../characters/barbarian.service.js';
+import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
 import { registerAffliction, removeAffliction } from './afflictions.js';
 import { getMulticlassFeatures, normalizeClassEntries } from '../shared/classes.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -39,7 +41,7 @@ export async function loadEntity(entity: MechanicalEntity, db: Prisma.Transactio
     const row = await db.character.findUnique({ where: { id: entity.id } });
     if (!row) throw new HttpError('Personagem não encontrado.', 404);
     const participant = await db.combatant.findFirst({ where: { characterId: row.id, combat: { status: { in: ['ACTIVE', 'PENDING_INITIATIVE'] } } }, include: { combat: true } });
-    return { entity, name: row.name, version: row.version, ownerUserId: row.userId, state: mechanicalStateOf(row.mechanicalState), baseSpeed: row.speed, baseMaxHp: characterBaseMaxHp(row), hpCurrent: row.hpCurrent,
+    return { entity, name: row.name, version: row.version, ownerUserId: row.userId, state: projectBarbarianState(row,mechanicalStateOf(row.mechanicalState)), baseSpeed: barbarianWalkingSpeed(row), baseMaxHp: characterBaseMaxHp(row), hpCurrent: row.hpCurrent,
       combat: participant ? { id: participant.combat.id, version: participant.combat.version, status: participant.combat.status, combatantId: participant.id, turnSequence: participant.combat.turnSequence } : null };
   }
   if (entity.kind === 'creature') {
@@ -83,7 +85,7 @@ function protectedInstanceIds(state: MechanicalState): string[] {
  * `effectiveSpeed` já aplica multiplicadores e o zero override por último.
  */
 function dto(entity: LoadedEntity, effectSpeedBonus = 0) {
-  const state = entity.state;
+  const state = publicBarbarianState(entity.state);
   return { entity: entity.entity, name: entity.name, version: entity.version, state,
     effects: deriveConditionEffects(state), effectiveSpeed: effectiveSpeed(entity.baseSpeed, state, effectSpeedBonus),
     effectiveMaxHp: effectiveMaxHp(entity.baseMaxHp, state), hpCurrent: entity.hpCurrent,
@@ -183,6 +185,17 @@ export async function mutateMechanicalState(actor: CombatActor, input: Mechanica
         if (input.condition === 'unconscious') {
           log(state, actor, `${loaded.name} cai e larga o que estiver segurando. Colocação/manuseio dos objetos devem ser resolvidos manualmente pelo Mestre; inventário não foi movido.`);
         }
+      } else if (input.action === 'surprise') {
+        if (!loaded.combat) throw new HttpError('Surpresa exige participante de combate.', 409, 'SURPRISE_COMBAT_REQUIRED');
+        const combat = await db.combat.findUniqueOrThrow({ where: { id: loaded.combat.id } });
+        const participant = await db.combatant.findUniqueOrThrow({ where: { id: loaded.combat.combatantId } });
+        const economy = economyOf(participant.turnEconomy);
+        if (combat.round > 1 || state.surprise?.combatId === combat.id && state.surprise.firstTurnEnded || economy.actionsUsed > 0 || economy.bonusActionUsed || economy.movementUsed > 0) {
+          throw new HttpError('Marque surpresa antes de o participante agir no primeiro turno.', 409, 'SURPRISE_TOO_LATE');
+        }
+        state.surprise = { combatId: combat.id, surprised: input.surprised!, firstTurnEnded: false, feralEscape: false };
+        log(state, actor, input.surprised ? 'Surpreendido até o fim do primeiro turno.' : 'Surpresa desmarcada pelo Mestre.');
+      } else if(input.action==='fear-immunity'){state.fearImmunity=input.fearImmunity;log(state,actor,'Imunidade a Amedrontado adjudicada pelo Mestre.');
       } else if (input.action === 'remove') {
         const instance = state.conditions.find(item => item.id === input.instanceId);
         if (!instance) throw new HttpError('Instância de condição não encontrada.', 404);
@@ -296,7 +309,8 @@ export async function mutateMechanicalState(actor: CombatActor, input: Mechanica
       // Validação integral antes da escrita: limita fontes e valida estrutura.
       mechanicalStateOf(state);
       const hpCurrent = Math.min(loaded.hpCurrent, effectiveMaxHp(loaded.baseMaxHp, state));
-      const data = { mechanicalState: state as unknown as Prisma.InputJsonValue, hpCurrent };
+      const end=loaded.entity.kind==='character'?await barbarianUnconsciousPatch(db,loaded.entity.id,state):{state};
+      const data = { mechanicalState: end.state as unknown as Prisma.InputJsonValue, hpCurrent,...('classState' in end?{classState:end.classState as unknown as Prisma.InputJsonValue}:{}) };
       const changed = loaded.entity.kind === 'character'
         ? await db.character.updateMany({ where: { id: loaded.entity.id, version: input.expectedVersion }, data: { ...data, version: { increment: 1 } } })
         : loaded.entity.kind === 'creature'
@@ -308,7 +322,7 @@ export async function mutateMechanicalState(actor: CombatActor, input: Mechanica
       // automaticamente; a Exaustão continua no nível 6 até o Mestre mexer.
       // Regra OPCIONAL da mesa (hotfix de Exaustão): com a regra DESLIGADA, o
       // nível 6 continua salvo, mas NÃO abre a decisão de morte.
-      if (input.action === 'exhaustion' && deriveConditionEffects(state).fatalByExhaustion) {
+      if ((input.action === 'exhaustion' || end.state.exhaustionLevel > state.exhaustionLevel) && deriveConditionEffects(end.state).fatalByExhaustion) {
         await registerFatalExhaustion(input.entity, actor.username, db);
       }
       const response = dto(await loadEntity(input.entity, db), (await effectModifierSetFor(input.entity, db)).speedBonus);

@@ -1,3 +1,5 @@
+import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
+import { adjustBarbarianPassives, barbarianClassStateForArmor, barbarianProfile } from '../shared/barbarian.js';
 import { effectiveMaxHp, effectiveSpeed, mechanicalStateOf, deriveConditionEffects } from '../shared/conditions.js';
 import {
   effectArmorClassBonuses,
@@ -904,6 +906,7 @@ export function toCharacterDto(
           ]
         : [],
   });
+  if(barbarianProfile(character).aspect==='bear')derived.carryingCapacity*=2;
 
   const deathState = deathStateOf(character.deathState);
 
@@ -946,13 +949,13 @@ export function toCharacterDto(
     hpCurrent: character.hpCurrent,
     hpMax: character.hpMax,
     hpTemp: character.hpTemp,
-    mechanicalState: mechanicalStateOf(character.mechanicalState),
-    conditionEffects: deriveConditionEffects(character.mechanicalState),
+    mechanicalState: publicBarbarianState(projectBarbarianState(character,mechanicalStateOf(character.mechanicalState))),
+    conditionEffects: deriveConditionEffects(projectBarbarianState(character,mechanicalStateOf(character.mechanicalState))),
     deathState,
     deathBlocksActions: deathBlocksActions(deathState),
     effectiveMaxHp: characterMaxHp(character),
     effectiveSpeed: effectiveSpeed(
-      character.speed,
+      barbarianWalkingSpeed(character),
       character.mechanicalState,
       effectModifiers?.speedBonus ?? 0,
     ),
@@ -1006,8 +1009,8 @@ export function characterClassAdjustments(character: Character): ClassAdjustment
   };
   const features = parseJson<FeatureDto[]>(featureListSchema, character.features, []);
 
-  return mergeAdjustments(
-    computeMulticlassAdjustments(classEntries, normalizeClassState(character.classState), abilities),
+  return adjustBarbarianPassives(character, mergeAdjustments(
+    computeMulticlassAdjustments(classEntries, barbarianClassStateForArmor(character, normalizeClassState(character.classState)), abilities),
     computeFeatAdjustments(
       features
         .filter((feature) => feature.source === 'feat')
@@ -1019,7 +1022,7 @@ export function characterClassAdjustments(character: Character): ClassAdjustment
       totalCharacterLevel(classEntries),
       abilities,
     ),
-  );
+  ));
 }
 
 /**

@@ -1,3 +1,4 @@
+import { barbarianStateSchema } from './barbarian.js';
 import { z } from 'zod';
 import type { AbilityKey } from './dnd5e.js';
 import { concentrationSaveSchema, concentrationStateSchema } from './concentration.js';
@@ -32,6 +33,9 @@ export const afflictionSchema = z.object({
 });
 export type Affliction = z.infer<typeof afflictionSchema>;
 export const mechanicalStateSchema = z.object({
+  barbarian: barbarianStateSchema.optional(),
+  surprise: z.object({ combatId: z.string(), surprised: z.boolean(), firstTurnEnded: z.boolean(), feralEscape: z.boolean().default(false) }).optional(),
+  fearImmunity:z.enum(['immune','not-immune','unknown']).optional(),
   conditions: z.array(conditionInstanceSchema).max(200).default([]),
   /** Opcional para preservar o formato legado até existir um registro explícito. */
   afflictions: z.array(afflictionSchema).max(50).optional(),
@@ -76,7 +80,8 @@ export function resolveRollMode(advantages: readonly unknown[], disadvantages: r
 /** Efeitos equivalentes são derivados: Paralyzed não grava Incapacitated extra. */
 export function deriveConditionEffects(value: unknown) {
   const state = mechanicalStateOf(value);
-  const active = new Set(state.conditions.map(instance => instance.condition));
+  const effectiveConditions = state.conditions.filter(instance=>!(state.barbarian?.rage?.suppressCharmFear&&['charmed','frightened'].includes(instance.condition))&&!(state.fearImmunity==='immune'&&instance.condition==='frightened'));
+  const active = new Set(effectiveConditions.map(instance => instance.condition));
   const petrified = active.has('petrified');
   const incapacitated = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'].some(condition => active.has(condition as Condition));
   const prone = active.has('prone') || active.has('unconscious');
@@ -84,7 +89,9 @@ export function deriveConditionEffects(value: unknown) {
   // Regra OPCIONAL da mesa: desligada, o nível salvo é INERTE em todo o domínio.
   const exhaustionEnabled = exhaustionRuleEnabled();
   const exhaustionLevel = exhaustionEnabled ? state.exhaustionLevel : 0;
-  const speedZero = ['grappled', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'].some(condition => active.has(condition as Condition)) || exhaustionLevel >= 5;
+  const surprised = !!state.surprise?.surprised && !state.surprise.firstTurnEnded;
+  const surpriseBlocksAction = surprised && !state.surprise?.feralEscape;
+  const speedZero = surpriseBlocksAction || ['grappled', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'].some(condition => active.has(condition as Condition)) || exhaustionLevel >= 5;
   return {
     /** Falso quando a mesa não usa a regra de Exaustão (a UI esconde o status). */
     exhaustionEnabled,
@@ -97,14 +104,14 @@ export function deriveConditionEffects(value: unknown) {
       exhaustionLevel === 6 ? 'Exaustão fatal: morte pela regra; resolução assistida pelo Mestre.' : '',
     ].filter(Boolean),
     assistedNotes: [
-      active.has('frightened') ? 'Amedrontado: linha de visão da fonte e aproximação são resolvidas pelo Mestre; não há posição/visibilidade modeladas.' : '',
+      active.has('frightened') ? 'Amedrontado: o grid aplica linha de visão e aproximação comprováveis; o Mestre adjudica fontes ou sentidos desconhecidos.' : '',
       prone ? 'Caído: a vantagem/desvantagem contra o alvo usa o MODO do ataque (corpo a corpo × à distância), aproximação deliberada até existir geometria real.' : '',
       active.has('paralyzed') || active.has('unconscious') ? 'Modificadores que dependem de distância de 1,5 m (5 pés) aguardam distância confiável.' : '',
       active.has('unconscious') ? 'Inconsciente: larga objetos segurados; colocação/manuseio no chão são resolvidos manualmente pelo Mestre. O inventário não é movido.' : '',
       active.has('charmed') && !state.conditions.some(instance => instance.condition === 'charmed' && instance.sourceEntity) ? 'Enfeitiçado: origem não vinculada; restrição contra o enfeitiçador permanece assistida.' : '',
     ].filter(Boolean),
-    labels: CONDITION_LABELS, active: [...active], incapacitated, canAct: !incapacitated, canReact: !incapacitated,
-    canBonusAct: !incapacitated, speedZero, speedMultiplier: exhaustionLevel >= 2 ? 0.5 : 1,
+    labels: CONDITION_LABELS, active: [...active], incapacitated, surprised, canAct: !incapacitated && !surpriseBlocksAction, canReact: !incapacitated && !surprised,
+    canBonusAct: !incapacitated && !surpriseBlocksAction, speedZero, speedMultiplier: exhaustionLevel >= 2 ? 0.5 : 1,
     prone, movementCostMultiplier: prone ? 2 : 1,
     attackAdvantages: active.has('invisible') ? ['invisible'] : [],
     attackDisadvantages: [active.has('blinded') ? 'blinded' : '', poisoned ? 'poisoned' : '', prone ? 'prone' : '', active.has('restrained') ? 'restrained' : '', exhaustionLevel >= 3 ? 'exhaustion' : ''].filter(Boolean),
@@ -115,15 +122,15 @@ export function deriveConditionEffects(value: unknown) {
      * `conditionAttackMode` (aprovação temporária: corpo a corpo = 1,5 m;
      * à distância = fora).
      */
-    attacksAgainstAdvantages: ['blinded', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'].filter(condition => active.has(condition as Condition)),
+    attacksAgainstAdvantages: [...(state.barbarian?.reckless?['reckless']:[]),...['blinded', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'].filter(condition => active.has(condition as Condition))],
     attacksAgainstDisadvantages: active.has('invisible') ? ['invisible'] : [],
     autoFailSaves: ['paralyzed', 'petrified', 'stunned', 'unconscious'].some(condition => active.has(condition as Condition)) ? ['strength', 'dexterity'] as AbilityKey[] : [],
     dexSaveDisadvantage: active.has('restrained'), saveDisadvantage: exhaustionLevel >= 3,
     checkDisadvantage: poisoned || exhaustionLevel >= 1,
     sightChecksAutoFail: active.has('blinded'), hearingChecksAutoFail: active.has('deafened'),
-    socialAdvantageSources: state.conditions.filter(instance => instance.condition === 'charmed').flatMap(instance => instance.sourceEntity ? [instance.sourceEntity] : []),
-    charmers: state.conditions.filter(instance => instance.condition === 'charmed').flatMap(instance => instance.sourceEntity ? [instance.sourceEntity] : []),
-    fearSources: state.conditions.filter(instance => instance.condition === 'frightened').map(instance => ({ source: instance.sourceEntity, label: instance.sourceLabel })),
+    socialAdvantageSources: effectiveConditions.filter(instance => instance.condition === 'charmed').flatMap(instance => instance.sourceEntity ? [instance.sourceEntity] : []),
+    charmers: effectiveConditions.filter(instance => instance.condition === 'charmed').flatMap(instance => instance.sourceEntity ? [instance.sourceEntity] : []),
+    fearSources: effectiveConditions.filter(instance => instance.condition === 'frightened').map(instance => ({ source: instance.sourceEntity, label: instance.sourceLabel })),
     fearRequiresLineOfSight: active.has('frightened'), fearPreventsApproaching: active.has('frightened'),
     proximityCritical: active.has('paralyzed') || active.has('unconscious'), proneTargetRequiresDistance: prone,
     allDamageResistance: petrified, poisonImmune: petrified, diseaseImmune: petrified,
@@ -224,7 +231,7 @@ export function deriveSaveEffects(
   return {
     autoFail: effects.autoFailSaves.includes(ability),
     ...resolveRollMode(
-      [...advantages, ...dodge, ...(options.effects?.advantage ?? [])],
+      [...advantages, ...dodge, ...(ability==='strength'&&mechanicalStateOf(value).barbarian?.rage?.strengthBenefits?['rage']:[]), ...(options.effects?.advantage ?? [])],
       [
         ...disadvantages,
         ...(effects.saveDisadvantage || (ability === 'dexterity' && effects.dexSaveDisadvantage) ? ['conditions'] : []),

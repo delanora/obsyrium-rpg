@@ -58,6 +58,7 @@ export const deathMutationSchema = z.object({
 export const deathRelentlessSchema = z.object({
   ...base,
   answer: z.enum(['use', 'decline']),
+  resourceId:z.enum(['relentless-endurance','relentless-rage']).optional(),
 });
 
 export type DeathResolveInput = z.infer<typeof deathResolveSchema>;

@@ -5,7 +5,7 @@ import { HttpError } from '../../lib/http-error.js';
 import { creatureAbilitiesOf } from '../shared/creature-abilities.js';
 import { legendaryStateOf, legendaryWindowOf } from '../shared/legendary-actions.js';
 import { deathBlocksActions } from '../shared/death.js';
-import { deriveConditionEffects } from '../shared/conditions.js';
+import { deriveConditionEffects, mechanicalStateOf } from '../shared/conditions.js';
 import { combatantDeathState, combatantMechanicalState, toCombatDto, type CombatSourced, type CombatantSourced } from './combat.dto.js';
 import { appendEconomyLog, loadCombatById, resolveAttack, runCombatOperation, replayCombatOperation, type CombatActor } from './combat.service.js';
 import type { legendaryUseSchema, legendaryPassSchema, legendarySurpriseSchema } from './combat.schema.js';
@@ -83,7 +83,9 @@ export async function setLegendarySurprise(actor:CombatActor,input:z.infer<typeo
   if(!unit)throw new HttpError('Criatura não encontrada.',404,'NOT_FOUND');
   const state=legendaryStateOf(unit.legendaryState);
   if(state.firstTurnEnded)throw new HttpError('O primeiro turno desta criatura já terminou.',409,'CONFLICT');
-  await db.combatant.update({where:{id:unit.id},data:{legendaryState:{...state,surprised:input.surprised}}});
+  const mechanical=mechanicalStateOf(unit.mechanicalState);
+  mechanical.surprise={combatId:combat.id,surprised:input.surprised,firstTurnEnded:false,feralEscape:false};
+  await db.combatant.update({where:{id:unit.id},data:{legendaryState:{...state,surprised:input.surprised},mechanicalState:mechanical as unknown as Prisma.InputJsonValue,mechanicalVersion:{increment:1}}});
   return {combat:toCombatDto(await loadCombatById(combat.id,db),'MASTER')};
  });
 }

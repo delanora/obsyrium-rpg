@@ -166,7 +166,8 @@ export type MovementBlockerCode =
   | 'MOVEMENT_WALL_BLOCKED'
   | 'MOVEMENT_DESTINATION_OCCUPIED'
   | 'MOVEMENT_INSUFFICIENT_REMAINING'
-  | 'MOVEMENT_SPEED_ZERO';
+  | 'MOVEMENT_SPEED_ZERO'
+  | 'MOVEMENT_FRIGHTENED_APPROACH';
 
 export type MovementDifficultSource = 'creature-space' | 'environmental';
 

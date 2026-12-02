@@ -1,3 +1,5 @@
+import { barbarianChampionHpBonus } from '../shared/barbarian.js';
+import { barbarianRestPatch, checkBarbarianFatalExhaustion } from './barbarian.service.js';
 import { effectiveExhaustionLevel } from '../shared/conditions.js';
 import {
   clearDeathLifecycle,
@@ -1005,6 +1007,8 @@ async function applyLevelUp(
     at: new Date().toISOString(),
   };
 
+  const championHpDelta=barbarianChampionHpBonus({...character,...data,classes:nextEntries})-barbarianChampionHpBonus(character);
+
   const result = await tx.character.updateMany({
     where: {
       userId: actor.userId,
@@ -1022,8 +1026,8 @@ async function applyLevelUp(
       // O PV ganho vale tanto para o máximo quanto para o PV atual.
       hpMax: character.hpMax + hpGained + conDelta,
       hpCurrent: effectiveExhaustionLevel(character.mechanicalState) >= 4
-        ? Math.min(Math.max(0, character.hpCurrent + hpGained + conDelta), characterMaxHp({ ...character, ...data, classes: nextEntries as unknown as Prisma.JsonValue, hpMax: character.hpMax + hpGained + conDelta } as Character))
-        : Math.max(0, character.hpCurrent + hpGained + conDelta),
+        ? Math.min(Math.max(0, character.hpCurrent + hpGained + conDelta + championHpDelta), characterMaxHp({ ...character, ...data, classes: nextEntries as unknown as Prisma.JsonValue, hpMax: character.hpMax + hpGained + conDelta } as Character))
+        : Math.max(0, character.hpCurrent + hpGained + conDelta + championHpDelta),
       lastLevelUpRelease: options.consumeRelease
         ? config.levelUpRelease
         : character.lastLevelUpRelease,
@@ -1309,6 +1313,7 @@ export async function levelDownCharacter(
   );
 
   const nextHpMax = Math.max(1, target.hpMax - hpLost);
+  const championHpDelta=barbarianChampionHpBonus({...target,...abilityData,classes:nextEntries})-barbarianChampionHpBonus(target);
 
   const data: Record<string, unknown> = {
     classes: nextEntries,
@@ -1316,7 +1321,7 @@ export async function levelDownCharacter(
     // enxerga o nível anterior).
     levelHistory: record ? history.filter((_, at) => at !== recordIndex) : history,
     hpMax: nextHpMax,
-    hpCurrent: Math.min(nextHpMax, Math.max(0, target.hpCurrent - hpLost)),
+    hpCurrent: Math.min(nextHpMax, Math.max(0, target.hpCurrent - hpLost + championHpDelta)),
     saves,
     skills,
     proficiencies,
@@ -2032,6 +2037,7 @@ export async function toggleFeature(
   actor: Actor,
   input: ToggleFeatureInput,
 ): Promise<ToggleFeatureResult> {
+  if(['rage','reckless-attack'].includes(input.toggleId))throw new HttpError('Use o executor de Bárbaro para esta característica.',409,'FEATURE_USE_EXECUTOR');
   const character = await prisma.character.findUnique({ where: { userId: actor.userId } });
   if (!character) throw new HttpError('Esta ficha ainda não foi criada.', 404);
 
@@ -2940,6 +2946,7 @@ export async function completeShortRest(
         where: { id: character.id, version: input.expectedVersion },
         data: {
           classState: nextState as unknown as Prisma.InputJsonValue,
+        ...barbarianRestPatch(character),
           racialState: nextRacialState as unknown as Prisma.InputJsonValue,
           spells: nextSpells as unknown as Prisma.InputJsonValue,
           version: { increment: 1 },
@@ -2949,6 +2956,7 @@ export async function completeShortRest(
         throw new HttpError('A ficha mudou durante o descanso; tente novamente.', 409);
       }
 
+      await checkBarbarianFatalExhaustion(tx,character.id);
       const updated = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
       const refreshed = await tx.shortRestSession.findUniqueOrThrow({ where: { id: session.id } });
       const spent = await countHitDiceSpent(tx, session.id);

@@ -1,3 +1,7 @@
+import { deriveConditionEffects } from '../shared/conditions.js';
+import { barbarianProfile } from '../shared/barbarian.js';
+import { PRESENCE_ID,presenceSaveSucceeded } from '../characters/barbarian-presence.js';
+import { completeRelentlessRageSave } from '../death/death.service.js';
 import { randomUUID } from 'node:crypto';
 import type { PendingEffectSave, Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
@@ -136,9 +140,11 @@ export async function listPendingEffectSaves(
     },
     orderBy: { createdAt: 'asc' },
   });
+  const character=loaded.entity.kind==='character'?await prisma.character.findUnique({where:{id:loaded.entity.id}}):null;
+  const dangerSense=!!character&&barbarianProfile(character).level>=2&&!deriveConditionEffects(loaded.state).incapacitated&&!deriveConditionEffects(loaded.state).sightChecksAutoFail&&!deriveConditionEffects(loaded.state).hearingChecksAutoFail;
   return rows
     .filter((row) => actor.role === 'MASTER' || row.visibility === 'public')
-    .map(toPendingEffectSaveDto);
+    .map(row=>({...toPendingEffectSaveDto(row),dangerSenseRequired:dangerSense&&row.ability==='dexterity'}));
 }
 
 /**
@@ -164,6 +170,7 @@ export async function cancelPendingEffectSave(
       where: { id: pendingId, status: 'pending' },
       data: { status: 'cancelled', resolvedAt: new Date() },
     });
+    if(row.definitionId==='feature.barbarian.relentless-rage'&&row.status==='pending')await completeRelentlessRageSave(db,row.id,{kind:row.targetEntityKind as MechanicalEntity['kind'],id:row.targetEntityId},false,actor.username);
     if (row.spellCastId) {
       await db.pendingEffectSave.updateMany({
         where: { spellCastId: row.spellCastId, status: 'pending' },
@@ -252,8 +259,8 @@ async function finalizeStandalonePending(
       groupId,
       definitionId: effect.definitionId,
       label: effect.label,
-      sourceType: 'spell',
-      sourceId: HOLD_PERSON_SPELL_ID,
+      sourceType: row.definitionId.startsWith('feature.')?'feature':'spell',
+      sourceId: row.definitionId.startsWith('feature.')?row.id:HOLD_PERSON_SPELL_ID,
       sourceEntityKind: caster.entity.kind,
       sourceEntityId: caster.entity.id,
       sourceLabel: caster.name,
@@ -266,6 +273,7 @@ async function finalizeStandalonePending(
       createdBy: row.createdBy ?? null,
     },
   });
+  if(effect.requiresConcentration){
   const fresh = await loadEntity(caster.entity, db);
   fresh.state.concentration = {
     id: randomUUID(),
@@ -278,6 +286,7 @@ async function finalizeStandalonePending(
   };
   fresh.state.pendingConcentrationSaves = [];
   await saveMechanicalState(fresh, fresh.state, db);
+  }
   await applyEffectConditions(effectRow, target, db);
   await db.pendingEffectSave.update({
     where: { id: row.id },
@@ -344,7 +353,9 @@ export async function resolvePendingEffectSave(
       let affectedTargets: MechanicalEntity[] = [target.entity];
       let castTargets: MechanicalEntity[] = [target.entity];
 
-      if (row.phase === 'ongoing') {
+      if(row.definitionId==='feature.barbarian.relentless-rage'){
+        await completeRelentlessRageSave(db,row.id,target.entity,success,actorName);
+      } else if (row.phase === 'ongoing') {
         // 6.6H: salvaguarda de efeito CONTÍNUO. Não reabre o SpellCast e não
         // passa pela resolution barrier: sucesso encerra SOMENTE esta instância
         // (o lifecycle remove o Paralyzed da própria fonte e, se o grupo ficou
@@ -365,6 +376,8 @@ export async function resolvePendingEffectSave(
             item.targetEntityId === target.entity.id,
         );
         effect = own ? toEffectDto(own) : null;
+      } else if(row.definitionId===PRESENCE_ID&&success){
+        await presenceSaveSucceeded(db,row);
       } else if (!success) {
         await finalizeStandalonePending(db, row, caster, target.entity);
         failedTargets = [target.entity];

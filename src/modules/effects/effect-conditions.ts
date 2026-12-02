@@ -1,3 +1,4 @@
+import { barbarianUnconsciousPatch,checkBarbarianFatalExhaustion } from '../characters/barbarian.service.js';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
@@ -81,7 +82,8 @@ export async function saveMechanicalState(
   state: MechanicalState,
   db: Prisma.TransactionClient | typeof prisma,
 ): Promise<void> {
-  const data = { mechanicalState: state as unknown as Prisma.InputJsonValue };
+  const end=loaded.entity.kind==='character'?await barbarianUnconsciousPatch(db,loaded.entity.id,state):{state};
+  const data = { mechanicalState: end.state as unknown as Prisma.InputJsonValue,...('classState' in end?{classState:end.classState as unknown as Prisma.InputJsonValue}:{}) };
   if (loaded.entity.kind === 'character') {
     await db.character.update({
       where: { id: loaded.entity.id },
@@ -98,6 +100,7 @@ export async function saveMechanicalState(
       data: { ...data, mechanicalVersion: { increment: 1 } },
     });
   }
+  if(loaded.entity.kind==='character'&&end.state.exhaustionLevel>state.exhaustionLevel)await checkBarbarianFatalExhaustion(db,loaded.entity.id);
   // Mudança de estado no meio de um combate também move a versão do combate:
   // sem isso o tabuleiro/painel ficaria com o snapshot anterior.
   if (loaded.combat) {

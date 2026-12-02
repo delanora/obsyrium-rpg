@@ -88,7 +88,7 @@ const BARBARIAN_FEATURES: ClassFeatureDefinition[] = [
     name: 'Senso de Perigo',
     level: 2,
     description:
-      'Você tem vantagem em testes de resistência de Destreza contra efeitos que possa ver (como armadilhas e magias).',
+      'Vantagem em salvaguardas de Destreza contra efeitos que possa ver, desde que não esteja cego, surdo ou incapacitado.',
   },
   {
     id: 'extra-attack',
@@ -109,7 +109,7 @@ const BARBARIAN_FEATURES: ClassFeatureDefinition[] = [
     name: 'Instinto Selvagem',
     level: 7,
     description:
-      'Você tem vantagem em rolagens de iniciativa e não pode ser surpreendido enquanto estiver consciente — a menos que esteja incapacitado.',
+      'Vantagem na iniciativa. Se estiver surpreendido e não incapacitado, pode agir normalmente no primeiro turno somente se entrar em Fúria antes de fazer qualquer outra coisa.',
   },
   {
     id: 'brutal-critical',
@@ -138,7 +138,7 @@ const BARBARIAN_FEATURES: ClassFeatureDefinition[] = [
     name: 'Fúria Persistente',
     level: 15,
     description:
-      'Sua fúria só termina quando você ficar inconsciente ou escolher encerrá-la (não precisa atacar nem sofrer dano a cada turno).',
+      'Sua Fúria ainda dura no máximo 1 minuto, mas só termina antecipadamente por inconsciência ou escolha sua; não depende de atacar ou sofrer dano.',
   },
   {
     id: 'indomitable-might',
@@ -162,7 +162,7 @@ const BARBARIAN_FEATURES: ClassFeatureDefinition[] = [
 const BARBARIAN_SUBCLASSES: SubclassDefinition[] = [
   {
     id: 'berserker',
-    name: 'Guerreiro Primitivo',
+    name: 'Caminho do Berserker',
     description: 'Bárbaro que transforma a fúria em violência pura.',
     features: [
       {
@@ -170,7 +170,7 @@ const BARBARIAN_SUBCLASSES: SubclassDefinition[] = [
         name: 'Frenesi',
         level: 3,
         description:
-          'Enquanto estiver em fúria, você pode usar uma ação bônus a cada turno para fazer um ataque corpo a corpo com arma. Ao término da fúria, sofre um nível de exaustão.',
+          'Ao entrar em Fúria, pode escolher Frenesi. A partir dos turnos seguintes, pode gastar uma Ação Bônus para um ataque corpo a corpo com arma. Quando essa Fúria termina, recebe um nível de Exaustão.',
       },
       {
         id: 'mindless-rage',
@@ -184,7 +184,7 @@ const BARBARIAN_SUBCLASSES: SubclassDefinition[] = [
         name: 'Presença Intimidante',
         level: 10,
         description:
-          'Como ação, assuste uma criatura a até 9 m (30 pés) que possa ver ou ouvir você; se ela falhar num teste de resistência de Sabedoria, fica amedrontada por 1 minuto.',
+          'Como Ação, escolha uma criatura visível a até 9 m que possa ver ou ouvir você. Ela faz salvaguarda de Sabedoria, CD 8 + proficiência + Carisma, ou fica amedrontada até o fim do seu próximo turno. Outra Ação estende até o fim do turno seguinte. O efeito termina se encerrar o turno sem enxergar você ou a mais de 18 m. Ao passar no teste, fica imune a esta sua habilidade por 24 horas.',
       },
       {
         id: 'retaliation',
@@ -201,33 +201,38 @@ const BARBARIAN_SUBCLASSES: SubclassDefinition[] = [
     description:
       'Bárbaro que trilha a comunhão com um Espírito Totêmico (Urso, Águia ou Lobo).',
     features: [
+      { id: 'spirit-seeker', name: 'Buscador Espiritual', level: 3, description: 'Pode conjurar Falar com Animais e Sentido Bestial somente como rituais. A exploração e a percepção pelos sentidos da fera são resolvidas com o Mestre.' },
       {
         id: 'totem-spirit',
+        choice: { count: 1, prompt: 'Espírito Totêmico', options: [{ key: 'bear', name: 'Urso' }, { key: 'eagle', name: 'Águia' }, { key: 'wolf', name: 'Lobo' }] },
         name: 'Espírito Totêmico',
         level: 3,
         description:
-          'Escolha um totem em fúria: Urso (resistência a todo dano exceto psíquico), Águia (Desengajar como ação bônus e ataques de oportunidade contra você têm desvantagem) ou Lobo (aliados têm vantagem contra inimigos a até 1,5 m de você).',
+          'Escolha um totem em fúria: Urso (resistência a todo dano exceto psíquico), Águia (Disparada como ação bônus e ataques de oportunidade contra você têm desvantagem) ou Lobo (aliados têm vantagem contra inimigos a até 1,5 m de você).',
       },
       {
         id: 'aspect-of-the-beast',
+        choice: { count: 1, prompt: 'Aspecto da Fera', options: [{ key: 'bear', name: 'Urso' }, { key: 'eagle', name: 'Águia' }, { key: 'wolf', name: 'Lobo' }] },
         name: 'Aspecto da Fera',
         level: 6,
         description:
-          'Ganha um benefício passivo conforme o totem: Urso (capacidade de carga dobrada), Águia (enxerga a até 1,6 km) ou Lobo (rastreia a passo rápido sem dificuldade).',
+          'Ganha um benefício passivo conforme o totem: Urso (carga dobrada e vantagem para empurrar, puxar, levantar ou quebrar objetos), Águia (detalhes a até 1,6 km como a 30 m; penumbra não prejudica Percepção visual) ou Lobo (rastrear viajando rápido e furtividade viajando em ritmo normal). A escolha é independente do 3º nível.',
       },
       {
         id: 'spirit-walker',
+        effect: { type: 'resource', resource: { name: 'Comunhão com a Natureza', max: 1, recharge: 'long' } },
         name: 'Andarilho Espiritual',
         level: 10,
         description:
-          'Você pode lançar Fala com Animais e Sentido Feral como rituais, comunicando-se com os espíritos da natureza.',
+          'Pode conjurar Comunhão com a Natureza como ritual, uma vez por Descanso Longo (aproximação de dia escolhida para o Obsyrium). O espírito de um dos seus totens responde pelo Mestre.',
       },
       {
         id: 'totemic-attunement',
+        choice: { count: 1, prompt: 'Sintonia Totêmica', options: [{ key: 'bear', name: 'Urso' }, { key: 'eagle', name: 'Águia' }, { key: 'wolf', name: 'Lobo' }] },
         name: 'Sintonia Totêmica',
         level: 14,
         description:
-          'Em fúria, ganha um efeito adicional do totem: Urso (inimigos a até 1,5 m têm desvantagem em ataques contra outros alvos), Águia (deslocamento de voo igual ao de caminhada) ou Lobo (derruba criaturas Grandes ou menores que você acertar).',
+          'Em fúria, ganha um efeito adicional do totem: Urso (inimigos próximos têm desvantagem contra outros alvos, exceto outro portador desta habilidade; inimigos imunes a medo ou que não possam ver/ouvir você não são afetados), Águia (voo durante o turno, caindo se terminar no ar sem outro apoio) ou Lobo (Ação Bônus para derrubar alvo Grande ou menor após acertá-lo com ataque corpo a corpo com arma). A escolha é independente das anteriores.',
       },
     ],
   },

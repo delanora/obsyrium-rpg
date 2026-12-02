@@ -1,3 +1,4 @@
+import { frightenedApproachStep } from '../frightened-spatial.js';
 import { assertLegendaryTurnOpen } from '../../shared/legendary-actions.js';
 import { elevationAfterMovement, elevationDecisionRequired, surfaceElevation } from './elevation.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -154,6 +155,7 @@ const MOVEMENT_ERRORS: Record<
   MovementBlockerCode,
   { message: string; status: number }
 > = {
+  MOVEMENT_FRIGHTENED_APPROACH: { message: 'Amedrontado: não é possível se aproximar voluntariamente da fonte do medo.', status: 409 },
   MOVEMENT_NOT_ASSESSED: {
     message: 'A cena não está em modo grid-2d: o movimento espacial não é avaliado.',
     status: 409,
@@ -244,7 +246,7 @@ export function evaluateMovementForState(
       sideKey: null,
     } satisfies MovementParticipant);
   const economy = movementEconomyOf(combatant);
-  return evaluateMovementPath({
+  const evaluation = evaluateMovementPath({
     scene: effectiveSceneConfigOf(combat),
     mover,
     others: participants.filter((item) => item.combatantId !== combatant.id),
@@ -259,6 +261,9 @@ export function evaluateMovementForState(
     obstacles: (combat.scene?.obstacles ?? []).map(obstacleDtoOf),
     revealBlockers,
   });
+  const fearStep=evaluation.legal?frightenedApproachStep(combat,combatant,path):null;
+  if(fearStep!==null)return {...evaluation,status:'blocked',legal:false,affordable:false,reason:'Amedrontado: aproximação voluntária da fonte.',blocker:{code:'MOVEMENT_FRIGHTENED_APPROACH',stepIndex:fearStep,combatantId:null,combatantName:null}};
+  return evaluation;
 }
 
 function requireMoveAuthority(actor: CombatActor, combatant: CombatantSourced): void {

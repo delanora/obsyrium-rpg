@@ -27,6 +27,7 @@ const attackActionSchema = z.object({
   attacksAllowed: z.number().int().positive(),
 });
 export const turnEconomySchema = z.object({
+  attacksAttempted: z.number().int().nonnegative().default(0),
   actionsGranted: z.number().int().nonnegative().default(0),
   /** PHB 2014: no máximo um Surto por turno; reinicia em onTurnStart. */
   actionSurgeUsed: z.boolean().default(false),

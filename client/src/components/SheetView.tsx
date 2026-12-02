@@ -1,3 +1,4 @@
+import { BarbarianPanel } from './BarbarianPanel';
 import { MechanicalPanel } from './MechanicalPanel';
 import { useState } from 'react';
 import { DeathPanel } from '../death/DeathPanel';
@@ -58,6 +59,7 @@ interface SheetViewProps {
    * Uso de um recurso RACIAL limitado (5.3E.1): o servidor deriva a posse, o
    * máximo e a recarga. NÃO executa dano/save/magia nesta fase.
    */
+  onBarbarianUpdated?: (character:Character)=>void;
   onBardicInspirationUpdated?: (character: Character) => void;
   onLayOnHandsUpdated?: (character: Character) => void;
   onActionSurge?: (expectedVersion: number) => void | Promise<void>;
@@ -85,7 +87,7 @@ interface SheetViewProps {
   /** Adota a ficha devolvida por uma ação de moedas (gastar/trocar/transferir). */
   onCoinsChange?: (character: Character) => void;
   /** Abre a janela de dados com 1d20 + bônus da perícia/salvaguarda. */
-  onRollSkill?: (input: { kind: 'skill' | 'save'; label: string; bonus: number; ability?: import('../types').AbilityKey; entity?: import('../types').MechanicalEntity }) => void;
+  onRollSkill?: (input: { kind: 'skill' | 'save'; label: string; bonus: number; ability?: import('../types').AbilityKey; pendingEffectSaveId?: string; entity?: import('../types').MechanicalEntity }) => void;
   /**
    * Level Up do jogador: vive no círculo de nível do cabeçalho. A visão do
    * mestre não passa nada, e o círculo fica só de leitura.
@@ -120,7 +122,7 @@ function renderTab(
   key: TabKey,
   character: Character,
   update: (patch: CharacterPatch) => void,
-  onRoll?: (input: { kind: 'skill' | 'save'; label: string; bonus: number; ability?: import('../types').AbilityKey; entity?: import('../types').MechanicalEntity }) => void,
+  onRoll?: (input: { kind: 'skill' | 'save'; label: string; bonus: number; ability?: import('../types').AbilityKey; pendingEffectSaveId?: string; entity?: import('../types').MechanicalEntity }) => void,
   onEldritchMaster?: (expectedVersion: number) => void | Promise<void>,
   onRacialUse?: (resourceId: string, expectedVersion: number) => void | Promise<void>,
 ) {
@@ -163,6 +165,7 @@ export function SheetView({
   onSecondWind,
   onActionSurge,
   onLayOnHandsUpdated,
+  onBarbarianUpdated,
   onBardicInspirationUpdated,
   extraCoins = false,
   exhaustionEnabled = true,
@@ -221,6 +224,7 @@ export function SheetView({
          * Defesa. Os toggles de feature continuam dentro de Vida e Defesa.
          */}
         <div className="sheet-resources">
+          {character.classes.some(entry=>entry.classKey==='barbarian')?<BarbarianPanel character={character} onUpdated={onBarbarianUpdated} master={masterView} refreshKey={deathRefreshKey}/>:null}
           <ResourcesSection
             character={character}
             update={update}
@@ -236,6 +240,7 @@ export function SheetView({
             character={character}
             refreshKey={deathRefreshKey}
             onRollDeathSave={onRollDeathSave}
+            onRollPendingSave={onRollSkill}
           />
         </div>
 

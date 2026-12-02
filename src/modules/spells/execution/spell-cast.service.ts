@@ -1,3 +1,6 @@
+import { loadCombatById } from '../../combat/combat-load.js';
+import { barbarianAttackAuras } from '../../combat/barbarian-auras.js';
+import { barbarianProfile } from '../../shared/barbarian.js';
 import { selfAreaSpatialProvider } from './self-area-spatial.service.js';
 import { obstacleCoverProvider } from '../../combat/spatial/obstacle-cover.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -337,6 +340,8 @@ export async function validateSpellCast(
     );
   }
   const caster = await loadEntity(input.caster, db);
+  if (!deriveConditionEffects(caster.state).canAct) throw new HttpError('O conjurador não pode agir neste momento.', 409, 'SPELL_CANNOT_ACT');
+  if(caster.state.barbarian?.rage || caster.entity.kind==='character'&&barbarianProfile(await db.character.findUniqueOrThrow({where:{id:caster.entity.id}})).rage)throw new HttpError('Não é possível conjurar durante a Fúria.',409,'SPELL_RAGING');
   // A confirmação só preenche cobertura que o provider espacial não conhece.
   const coverConfirmations = input.coverConfirmation ?? options.coverConfirmations ?? [];
   const coverConfirmationFor = (entity: MechanicalEntity) =>
@@ -397,6 +402,10 @@ export async function validateSpellCast(
     }
     seen.add(key);
     targets.push(loaded);
+  }
+  if(execution.resolution.kind==='attack-damage'&&caster.combat?.status==='ACTIVE'){
+    const combat=await loadCombatById(caster.combat.id,db),source=combat.combatants.find(unit=>unit.id===caster.combat!.combatantId);
+    for(const target of targets){const unit=combat.combatants.find(unit=>unit.id===target.combat?.combatantId);if(source&&unit){const auras=barbarianAttackAuras(combat,source,unit,execution.resolution.attack.kind==='ranged');if(auras.unknown.length)throw new HttpError('O Mestre precisa adjudicar a aura totêmica antes da conjuração.',409,'BARBARIAN_AURA_UNKNOWN');}}
   }
   // Divergência entre assignments e a quantidade da definição recusa ANTES de
   // qualquer custo — nunca "executar o que der".

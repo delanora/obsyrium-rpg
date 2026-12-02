@@ -297,6 +297,15 @@ export function MechanicalPanel({ entity, refreshVersion, effectsRefresh = 0, so
      * Condition/Effect existe antes do resultado.
      */}
     {pendingControls}
+    {isMaster ? <label className="field-hint">Imunidade a Amedrontado
+      <select aria-label="Imunidade a Amedrontado" disabled={busy} value={current.state.fearImmunity??'unknown'} onChange={event=>void execute({action:'fear-immunity',fearImmunity:event.target.value as 'immune'|'not-immune'|'unknown'})}>
+        <option value="unknown">Não adjudicada</option><option value="immune">Imune</option><option value="not-immune">Não imune</option>
+      </select>
+    </label> : null}
+    {isMaster && current.combat ? <div className="hp-controls">
+      <button className="btn btn-small" disabled={busy} onClick={() => void execute({ action: 'surprise', surprised: true })}>Marcar surpreendido</button>
+      <button className="btn btn-small" disabled={busy} onClick={() => void execute({ action: 'surprise', surprised: false })}>Desmarcar surpresa</button>
+    </div> : null}
     {/* No painel do retrato o Levantar-se continua com UMA entrada (o
         ActionMenu da dock, que mostra custo e motivo): nada de segunda regra. */}
     {variant !== 'dock' && current.effects.prone ? <button className="btn btn-small" disabled={busy || current.effectiveSpeed <= 0} onClick={() => void execute({ action: 'stand' })}>Levantar (Movimento; fora de combate sem orçamento)</button> : null}
@@ -342,6 +351,15 @@ export function MechanicalPanel({ entity, refreshVersion, effectsRefresh = 0, so
       {error ? <p className="error" role="alert">{error}</p> : null}
       {conditionControls}
       {pendingControls}
+    {isMaster ? <label className="field-hint">Imunidade a Amedrontado
+      <select aria-label="Imunidade a Amedrontado" disabled={busy} value={current.state.fearImmunity??'unknown'} onChange={event=>void execute({action:'fear-immunity',fearImmunity:event.target.value as 'immune'|'not-immune'|'unknown'})}>
+        <option value="unknown">Não adjudicada</option><option value="immune">Imune</option><option value="not-immune">Não imune</option>
+      </select>
+    </label> : null}
+    {isMaster && current.combat ? <div className="hp-controls">
+      <button className="btn btn-small" disabled={busy} onClick={() => void execute({ action: 'surprise', surprised: true })}>Marcar surpreendido</button>
+      <button className="btn btn-small" disabled={busy} onClick={() => void execute({ action: 'surprise', surprised: false })}>Desmarcar surpresa</button>
+    </div> : null}
       {current.effects.prone ? <button className="btn btn-small" disabled={busy || current.effectiveSpeed <= 0}
         onClick={() => void execute({ action: 'stand' })}>Levantar-se</button> : null}
       {current.effects.assistedNotes.map(text => <p key={text} className="field-hint">{text}</p>)}

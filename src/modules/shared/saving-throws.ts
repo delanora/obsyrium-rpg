@@ -1,3 +1,4 @@
+import { effectiveAbilitiesOf } from '../characters/armor-class.js';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { HttpError } from '../../lib/http-error.js';
@@ -36,7 +37,7 @@ export async function savingThrowBonus(
     ];
     const proficient = normalizeSaves(row.saves)[ability] || locked.includes(ability);
     return (
-      abilityModifier(row[ability]) +
+      abilityModifier(effectiveAbilitiesOf(row,adjustments)[ability]) +
       (proficient ? proficiencyBonus(totalCharacterLevel(entries)) : 0) +
       adjustments.saveBonus
     );

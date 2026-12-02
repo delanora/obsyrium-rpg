@@ -1,3 +1,4 @@
+import { barbarianRestPatch, checkBarbarianFatalExhaustion } from '../characters/barbarian.service.js';
 import type { Character, Prisma } from '@prisma/client';
 import { HttpError } from '../../lib/http-error.js';
 import { ServerEvents } from '../../realtime/events.js';
@@ -255,6 +256,7 @@ export async function completeCollectiveShortRest(
       data: {
         hpCurrent: hpAfter,
         classState: nextState as unknown as Prisma.InputJsonValue,
+        ...barbarianRestPatch(character),
         racialState: nextRacialState as unknown as Prisma.InputJsonValue,
         spells: nextSpells as unknown as Prisma.InputJsonValue,
         version: { increment: 1 },
@@ -263,7 +265,8 @@ export async function completeCollectiveShortRest(
     if (written.count === 0) {
       throw new HttpError('Uma ficha mudou durante a conclusão do descanso; tente novamente.', 409);
     }
-    const updated = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
+    await checkBarbarianFatalExhaustion(tx,character.id);
+      const updated = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
 
     // ACTIVE → COMPLETED (transição condicional).
     const closed = await tx.shortRestSession.updateMany({

@@ -120,6 +120,10 @@ export async function toggleFeature(
   active: boolean,
   expectedVersion: number,
 ): Promise<FeatureToggleResult> {
+  if(['rage','reckless-attack'].includes(toggleId)){
+    const result=await api<{character:Character}>('/api/characters/me/features/barbarian',{method:'POST',body:{expectedVersion,operationId:newId(),action:toggleId==='rage'?(active?'rage':'end-rage'):'reckless'}});
+    return {character:result.character,toggleId,active,cost:0,resourceId:toggleId==='rage'?'rage':null,changed:true};
+  }
   return api<FeatureToggleResult>('/api/characters/me/features/toggle', {
     method: 'POST',
     body: { toggleId, active, expectedVersion },

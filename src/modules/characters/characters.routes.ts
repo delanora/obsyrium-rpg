@@ -1,3 +1,4 @@
+import { barbarianFeatureSchema, useBarbarianFeature,barbarianOptions } from './barbarian.service.js';
 import { bardicInspirationSchema, bardicInspirationOptions, grantBardicInspiration } from './bardic-inspiration.service.js';
 import { layOnHandsSchema, layOnHandsPurifySchema, layOnHandsOptions, useLayOnHands, purifyWithLayOnHands } from './lay-on-hands.service.js';
 import { actionSurgeSchema, useActionSurge } from './action-surge.service.js';
@@ -753,3 +754,9 @@ charactersRouter.delete('/:id', authenticate, requireRole('MASTER'), async (req,
   await deleteCharacter(String(req.params.id), actorFrom(req));
   res.status(204).end();
 });
+
+charactersRouter.post('/me/features/barbarian', authenticate, async(req,res)=>{const parsed=barbarianFeatureSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.flatten()});return;}res.json(await useBarbarianFeature({...actorFrom(req),role:req.user!.role},parsed.data));});
+charactersRouter.post('/:id/features/barbarian', authenticate, requireRole('MASTER'), async(req,res)=>{const parsed=barbarianFeatureSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.flatten()});return;}res.json(await useBarbarianFeature({...actorFrom(req),role:req.user!.role},parsed.data,String(req.params.id)));});
+
+charactersRouter.get('/me/features/barbarian/options',authenticate,async(req,res)=>res.json(await barbarianOptions({...actorFrom(req),role:req.user!.role})));
+charactersRouter.get('/:id/features/barbarian/options',authenticate,requireRole('MASTER'),async(req,res)=>res.json(await barbarianOptions({...actorFrom(req),role:req.user!.role},String(req.params.id))));

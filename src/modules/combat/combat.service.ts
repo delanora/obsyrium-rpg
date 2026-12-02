@@ -1,3 +1,10 @@
+import { endSurpriseTurn } from './surprise.service.js';
+import { frightenedVisibleSource } from './frightened-spatial.js';
+import { barbarianAttackAuras } from './barbarian-auras.js';
+import { presenceTurnEnd } from '../characters/barbarian-presence.js';
+import { combatantsAreHostile } from './hostility.js';
+import { barbarianTurnBoundary, noteBarbarianAttack } from '../characters/barbarian.service.js';
+import { barbarianProfile,barbarianStateOf } from '../shared/barbarian.js';
 import { rangedCloseQuartersDisadvantage } from './ranged-close-quarters.js';
 import { assertNoPendingWeapon, activeWeaponInspiration, weaponTargetHash, type WeaponInspirationCheckpoint } from './weapon-inspiration.js';
 import { canComposeAbility } from '../shared/creature-abilities.js';
@@ -537,6 +544,7 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       if (changed.count !== 1) throw new HttpError('Combate mudou ou não está ativo. Atualize e tente novamente.', 409, 'CONFLICT');
       const combat = await loadCombatById(input.combatId, db);
       if (!['weapon-inspiration-decision','magic-inspiration-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
+      if(!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
       if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
@@ -1040,11 +1048,14 @@ async function finalizeInitiative(combatId: string, viewer: Role): Promise<Comba
     if (!changed.count) return;
     const first = ordered[startIndex];
     if (first) await rechargeAtTurnStart(db, combat, first);
+    if(first?.characterId)await barbarianTurnBoundary(db,first.characterId,'start',combat.id);
     if (first) await db.combatant.update({
       where: { id: first.id }, data: { turnEconomy: onTurnStart(combatantSpeed(first)), sneakAttackUsedThisTurn: false },
     });
   });
 
+  const firstCharacter=ordered[startIndex]?.characterId;
+  if(firstCharacter)await publishCharacter(firstCharacter);
   const active = await loadCombatById(combatId);
   const dto = toCombatDto(active, 'MASTER');
   emitCombat(ServerEvents.COMBAT_UPDATED, dto);
@@ -1062,9 +1073,9 @@ async function finalizeInitiative(combatId: string, viewer: Role): Promise<Comba
  * e por jogadores ausentes.
  */
 /** Um único rolador de iniciativa atende preparação e reforços. */
-function initiativeDice(disadvantage: boolean) {
-  const first = rollD20(), second = disadvantage ? rollD20() : null;
-  return { first, second, roll: second === null ? first : Math.min(first, second) };
+function initiativeDice(disadvantage: boolean, advantage = false) {
+  const first = rollD20(), second = disadvantage !== advantage ? rollD20() : null;
+  return { first, second, roll: second === null ? first : advantage ? Math.max(first, second) : Math.min(first, second) };
 }
 
 export async function rollInitiative(actor: CombatActor, combatantId?: string): Promise<CombatDto> {
@@ -1082,7 +1093,8 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
     if (actor.role !== 'MASTER' && combatant.ownerUserId !== actor.userId) throw new HttpError('Você só pode rolar a sua própria iniciativa.', 403);
     if (combatant.initiative !== null) throw new HttpError(`${combatant.name} já rolou a iniciativa.`, 409);
     const disadvantage = deriveConditionEffects(combatantMechanicalState(combatant)).checkDisadvantage;
-    const { first, second, roll } = initiativeDice(disadvantage);
+    const feral = !!combatant.character && barbarianProfile(combatant.character).level >= 7;
+    const { first, second, roll } = initiativeDice(disadvantage, feral);
     const total = roll + combatant.dexterityMod;
     await db.combatant.update({ where: { id: combatant.id }, data: { initiative: total, initiativeRoll: roll } });
     if (combat.status === 'ACTIVE') {
@@ -1092,7 +1104,7 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
       await preserveCurrentDeathKey(db, combat, current, index, updatedCharacters);
       await db.combat.update({ where: { id: combat.id }, data: { currentIndex: index } });
     }
-    return { kind: 'initiative' as const, actorName: combatant.name, expression: disadvantage ? '1d20 (desvantagem)' : '1d20', rolls: second === null ? [roll] : [first, second], sides: 20, modifier: combatant.dexterityMod, total, crit: roll === 20, at: new Date().toISOString() };
+    return { kind: 'initiative' as const, actorName: combatant.name, expression: disadvantage !== feral ? (feral ? '1d20 (vantagem)' : '1d20 (desvantagem)') : '1d20', rolls: second === null ? [roll] : [first, second], sides: 20, modifier: combatant.dexterityMod, total, crit: roll === 20, at: new Date().toISOString() };
   });
   for (const id of updatedCharacters) await publishCharacter(id);
   const initiativeCombat = await loadCombatById(selectedCombat.id);
@@ -1117,6 +1129,7 @@ import { openEndOfTurnTriggers } from '../effects/turn-trigger.service.js';
 import { processDurationExpirations } from '../spells/execution/effect-duration.service.js';
 
 export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promise<CombatDto> {
+  const barbarianCharacters=new Set<string>();
   if (input.extraCombatantId) requireMaster(actor);
   const pending = await prisma.combat.findUnique({ where: { id: input.combatId }, select: { status: true, legendaryWindow: true } });
   if (pending?.status === 'PENDING_INITIATIVE' && actor.role !== 'MASTER') throw new HttpError('Só o mestre ou o dono do turno atual pode encerrar o turno.', 403);
@@ -1182,6 +1195,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
   // Alvos cujas visões derivadas mudaram por expiração de duração (6.6H).
   const expiredTargets: Parameters<typeof publishEffects>[0][number][] = [];
   const response = await runCombatOperation(actor, input, 'next-turn', async (db, combat) => {
+    if (await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}})) throw new HttpError('Resolva ou recuse a Retaliação antes de avançar o turno.',409,'BARBARIAN_REACTION_PENDING');
     const ordered = orderCombatants(combat.combatants);
     const window=legendaryWindowOf(combat.legendaryWindow);
     if(window && actor.role!=='MASTER')throw new HttpError('Aguarde o Mestre concluir o fim do turno.',409,'LEGENDARY_WINDOW_PENDING');
@@ -1194,6 +1208,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     // espelha). O Mestre pode avançar, mas com confirmação explícita
     // (`skipDeathSave`), e o override fica registrado, sem inventar resultado.
     const currentKey = turnKey(combat.id, combat.round, combat.currentIndex);
+    if(outgoing.character&&barbarianProfile(outgoing.character).execution.flight?.awaitingLanding)throw new HttpError('O Mestre precisa confirmar o pouso, apoio ou a queda da Águia antes de encerrar o turno.',409,'BARBARIAN_LANDING_PENDING');
     const mustRollBeforeEnding = deathSaveRequiredThisTurn(combatantDeathState(outgoing), currentKey);
     if (mustRollBeforeEnding && !window) {
       if (actor.role !== 'MASTER') {
@@ -1251,6 +1266,9 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     const skipped = plan.skipped.map((position) => ordered[position]).filter(c => c.initiative !== null);
     const incoming = ordered[index];
 
+    if(await endSurpriseTurn(db,outgoing,combat.id)&&outgoing.characterId)barbarianCharacters.add(outgoing.characterId);
+    await presenceTurnEnd(db,combat,outgoing);
+    if(outgoing.characterId&&await barbarianTurnBoundary(db,outgoing.characterId,'end',combat.id))barbarianCharacters.add(outgoing.characterId);
     const pendingLegendary=window ? legendaryCandidates(combat,window.outgoingId).filter(unit=>window.candidateIds.includes(unit.id)&&!window.decidedIds.includes(unit.id)) : legendaryCandidates(combat,outgoing.id);
     if(window && input.skipLegendary!==true && pendingLegendary.length) return {combat:toCombatDto(combat,actor.role),advanced:false};
     if(!window && pendingLegendary.length) {
@@ -1264,6 +1282,8 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     for (const candidate of skipped) {
       if (candidate.initiative !== null && autoSkippedAtZero(candidate)) {
         await onTurnStartDeath(deathEntityOf(candidate), db);
+        if(await endSurpriseTurn(db,candidate,combat.id)&&candidate.characterId)barbarianCharacters.add(candidate.characterId);
+        if(candidate.characterId&&await barbarianTurnBoundary(db,candidate.characterId,'end',combat.id))barbarianCharacters.add(candidate.characterId);
       }
     }
     await db.combatant.update({ where: { id: outgoing.id }, data: { turnEconomy: onTurnEnd(economyOf(outgoing.turnEconomy)),...(outgoing.creature?{legendaryState:{...legendaryStateOf(outgoing.legendaryState),firstTurnEnded:true}}:{}) } });
@@ -1293,6 +1313,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     // O Teste contra a Morte é liberado no INÍCIO do próprio turno (1 por turno).
     await onTurnStartDeath(deathEntityOf(incoming), db);
     await rechargeAtTurnStart(db, combat, incoming);
+    if(incoming.characterId&&await barbarianTurnBoundary(db,incoming.characterId,'start',combat.id))barbarianCharacters.add(incoming.characterId);
     // O motivo do pulo é informativo e PRIVADO quando envolve criatura/NPC.
     if (skipped.length > 0) {
       const names = skipped.map((item) => item.name).join(', ');
@@ -1316,6 +1337,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
   });
   if (expiredTargets.length > 0) await publishEffects(expiredTargets);
   if (!response.replayed && response.advanced!==false) emitTurn(response.combat);
+  for(const characterId of barbarianCharacters)await publishCharacter(characterId);
   return response.combat;
 }
 
@@ -1713,6 +1735,7 @@ export async function resolveAttack<TReaction = never>(
       );
     }
     const longRangeDisadvantage = rangeInfo.status === 'long-range';
+    if(input.barbarianBonusAttack&&(options.forcedReaction||options.legendaryAction||input.prepared))throw new HttpError('Frenesi não é Reação nem ataque preparado.',409,'BARBARIAN_FRENZY_ATTACK_INVALID');
     if (input.multiattackId && (options.forcedReaction || options.legendaryAction || input.prepared || attacker.character || attack.id.startsWith('offhand:') || input.attackActionId))
       throw new HttpError('Ataques Múltiplos não é Reação, ação preparada ou Attack Action.',400,'MULTIATTACK_INVALID_CONTEXT');
     if (continuation) {
@@ -1732,7 +1755,12 @@ export async function resolveAttack<TReaction = never>(
       await appendEconomyLog(db, combat, attacker, 'Executou ataque preparado usando Reação; gatilho confirmado manualmente.', 'prepared-attack');
     } else {
       requireOwnTurn(combat, attacker);
-      if (input.multiattackId) {
+      if(input.barbarianBonusAttack){
+        if(!attacker.character||attack.ranged||attack.id==='unarmed'||input.attackActionId||input.prepared||input.multiattackId)throw new HttpError('Frenesi permite somente um ataque corpo a corpo com arma.',409,'BARBARIAN_FRENZY_ATTACK_INVALID');
+        const profile=barbarianProfile(attacker.character);
+        if(!profile.berserker||profile.level<3||!profile.rage||!profile.execution.rage?.frenzy||profile.execution.rage.combatId!==combat.id||profile.execution.rage.startSequence===combat.turnSequence)throw new HttpError('O ataque de Frenesi só fica disponível nos turnos seguintes à ativação.',409,'BARBARIAN_FRENZY_NOT_READY');
+        spendEconomy(economy,'bonus-action');
+      }else if (input.multiattackId) {
         recordMultiattack(economy,input.multiattackId,attack.id);
       } else if (attack.id.startsWith('offhand:')) {
         if (input.attackActionId) throw new HttpError('Mão secundária não integra o contador da Attack Action.', 400);
@@ -1746,7 +1774,10 @@ export async function resolveAttack<TReaction = never>(
         }
       }
     }
+    if (!continuation) economy.attacksAttempted++;
     await db.combatant.update({ where: { id: attacker.id }, data: { turnEconomy: economy } });
+
+    if(!continuation&&attacker.character&&combatantsAreHostile(attacker,target)){await noteBarbarianAttack(db,attacker.character.id);publications.add(attacker.character.id);}
 
     // Munição: só para PERSONAGENS e só quando o ataque aponta para uma arma do
     // inventário. A arma precisa estar EQUIPADA numa das mãos; se ela exigir
@@ -1802,13 +1833,15 @@ export async function resolveAttack<TReaction = never>(
 
     // Vantagem e desvantagem são mutuamente exclusivas (se vierem as duas, nenhuma
     // vale) — mesmo critério da janela de dados.
+    const barbarianAuras=barbarianAttackAuras(combat,attacker,target,attack.ranged,options.operationType==='opportunity-attack');
+    if(barbarianAuras.unknown.length)throw new HttpError('O Mestre precisa adjudicar as condições da aura totêmica nos recursos do Bárbaro: '+barbarianAuras.unknown.join('; '),409,'BARBARIAN_AURA_UNKNOWN');
     const { advantage, disadvantage } = conditionAttackMode(
       combatantMechanicalState(attacker),
       combatantMechanicalState(target),
-      Boolean(input.advantage),
+      Boolean(input.advantage) || !!attacker.character && !attack.ranged && attack.ability==='strength' && !!barbarianProfile(attacker.character).execution.reckless,
       // Long range (6.6L.2) é desvantagem e compõe com a engine central: se o
       // atacante também tiver vantagem, os dois lados se CANCELAM.
-      Boolean(input.disadvantage) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
+      Boolean(input.disadvantage) || frightenedVisibleSource(combat,attacker) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
       // A Esquiva do alvo só vale se ele CONSEGUIR ver o atacante (ver `canSeeAttacker`)
       // E se o benefício estiver ativo: Incapacitado ou deslocamento efetivo 0
       // suspendem a Esquiva sem apagar o estado (PHB 2014).
@@ -1824,8 +1857,8 @@ export async function resolveAttack<TReaction = never>(
         attackRanged: attack.ranged,
         // Vantagem/desvantagem de EFEITOS no atacante: mesmas regras das
         // Conditions (qualquer uma de cada lado cancela o outro).
-        effectAdvantages: attackerEffectMods.advantage,
-        effectDisadvantages: attackerEffectMods.disadvantage,
+        effectAdvantages: [...attackerEffectMods.advantage,...barbarianAuras.advantages],
+        effectDisadvantages: [...attackerEffectMods.disadvantage,...barbarianAuras.disadvantages],
       },
     );
     // 6.6I.4 — ROLAGEM DE ATAQUE pelo resolver COMPARTILHADO (o mesmo dos
@@ -1908,7 +1941,7 @@ export async function resolveAttack<TReaction = never>(
       // Bônus de dano corpo a corpo (Fúria): só na parcela FÍSICA — não bonifica
       // (nem reduz) uma parcela de outro tipo, como o fogo de uma arma flamejante.
       const meleeBonus =
-        !attack.ranged && attackerAdjustments && attackerAdjustments.meleeDamageBonus > 0
+        !attack.ranged && attack.ability === 'strength' && attackerAdjustments && attackerAdjustments.meleeDamageBonus > 0
           ? attackerAdjustments.meleeDamageBonus
           : 0;
 
@@ -1971,7 +2004,7 @@ export async function resolveAttack<TReaction = never>(
         // Crítico Brutal: dados de arma extras no crítico (só corpo a corpo),
         // somados à parcela FÍSICA.
         if (
-          isPhysical &&
+          isPrimary && !attack.ranged &&
           critical &&
           attackerAdjustments &&
           attackerAdjustments.critExtraDice > 0 &&
@@ -1979,7 +2012,7 @@ export async function resolveAttack<TReaction = never>(
           spec.sides > 0
         ) {
           const extra = rollDice(
-            `${spec.count * attackerAdjustments.critExtraDice}d${spec.sides}`,
+            `${attackerAdjustments.critExtraDice}d${spec.sides}`,
             { crit: false },
           );
           if (extra && extra.total > 0) {
@@ -2090,7 +2123,7 @@ export async function resolveAttack<TReaction = never>(
       // de morte e UM teste de Concentração (quando > 0).
       const damage = await resolveDamage(db, {
         eventId: input.operationId,
-        source: { kind: 'weapon-attack' },
+        source: { kind: 'weapon-attack', entity: attacker.characterId ? { kind: 'character', id: attacker.characterId } : { kind: 'combatant', id: attacker.id } },
         target,
         components: pendingComponents,
         publications,
@@ -2177,6 +2210,17 @@ export async function resolveAttack<TReaction = never>(
           if (concentration.changed) concentrationTargets.push(entity);
           effectTargets.push(...concentration.endedEffectTargets);
         }
+      }
+    }
+
+    if(hit&&!attack.ranged&&attacker.character){
+      const row=await db.character.findUniqueOrThrow({where:{id:attacker.character.id}});
+      const profile=barbarianProfile(row);
+      if(profile.rage&&profile.attunement==='wolf'){
+        const state=mechanicalStateOf(row.mechanicalState),barbarian=barbarianStateOf(state.barbarian);
+        barbarian.wolfHits=[...barbarian.wolfHits.filter(hit=>hit.combatId===combat.id&&hit.turnSequence===combat.turnSequence),{combatId:combat.id,turnSequence:combat.turnSequence??0,targetId:target.id}].slice(-40);
+        state.barbarian=barbarian;
+        await db.character.update({where:{id:row.id},data:{mechanicalState:state as unknown as Prisma.InputJsonValue,version:{increment:1}}});publications.add(row.id);
       }
     }
 
@@ -2611,6 +2655,19 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
       where: { id: combat.id },
       data: { status: 'ENDED', legendaryWindow: Prisma.DbNull, endedAt: new Date(), version: { increment: 1 } },
     });
+    for (const unit of combat.combatants) {
+      if (!unit.characterId) continue;
+      const row = await db.character.findUniqueOrThrow({ where: { id: unit.characterId } });
+      const state = mechanicalStateOf(row.mechanicalState);
+      delete state.surprise;
+      if (state.barbarian) {
+        state.barbarian.reckless = null;
+        if (state.barbarian.rage?.combatId === combat.id) state.barbarian.rage.combatId = null;
+      }
+      const classes = normalizeClassState(row.classState);
+      classes.active = classes.active.filter(id => id !== 'reckless-attack');
+      await db.character.update({ where: { id: row.id }, data: { mechanicalState: state as unknown as Prisma.InputJsonValue, classState: classes as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
+    }
     await db.combatDuel.updateMany({ where: { combatId: combat.id, status: { in: ['pending', 'active'] } }, data: { status: 'ended' } });
     await db.combatHostilityPrompt.updateMany({ where: { combatId: combat.id, status: 'pending' }, data: { status: 'cancelled' } });
     // 6.6L.3.1 — nenhuma janela de Reação sobrevive ao fim do combate: o
@@ -2638,6 +2695,7 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     if(awaiting.length){const ended=hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER'));for(const pending of awaiting)await db.combatOperation.update({where:{id:pending.id},data:{snapshot:{combat:ended,result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});}
   });
 
+  for (const unit of combat.combatants) if (unit.characterId) await publishCharacter(unit.characterId);
   emit(ServerEvents.COMBAT_ENDED, { combatId: combat.id });
 
   return { combatId: combat.id };
@@ -2934,6 +2992,7 @@ export async function removeCombatParticipant(
             await onTurnStartDeath(deathEntityOf(skipped), db);
           await onTurnStartDeath(deathEntityOf(incoming), db);
           await rechargeAtTurnStart(db, combat, incoming);
+    if(incoming.characterId&&await barbarianTurnBoundary(db,incoming.characterId,'start',combat.id))affected.push({kind:'character',id:incoming.characterId});
           affected.push(
             ...(await processDurationExpirations(db, combat.id)).targets,
           );

@@ -1223,6 +1223,7 @@ Somente os seguintes casos têm conversão explicitamente aprovada para Descanso
 Longo (Long Rest):
 
 - Recuperação Arcana (Arcane Recovery).
+- Andarilho Espiritual (Guerreiro Totêmico): Comunhão com a Natureza, por autorização expressa do responsável na entrega do Bárbaro.
 - Usos diários de Legado Infernal do tiefling (Tiefling Infernal Legacy).
 - Usos diários de Magia Drow (Drow Magic).
 

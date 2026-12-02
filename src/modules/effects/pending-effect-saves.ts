@@ -1,3 +1,4 @@
+import { findEffectDefinition } from './definitions/registry.js';
 import type { PendingEffectSave, Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { getBroadcaster } from '../../realtime/hub.js';
@@ -24,6 +25,8 @@ export type PendingEffectSaveStatus = 'pending' | 'resolved' | 'cancelled' | 'de
 export type PendingEffectSaveResult = 'success' | 'failure';
 
 export interface PendingEffectSaveDto {
+  dangerSenseVisible?: boolean;
+  dangerSenseRequired?: boolean;
   id: string;
   definitionId: string;
   /** Rótulo humano da definição (nunca decide regra). */
@@ -76,7 +79,7 @@ export function definitionLabel(definitionId: string): string {
     const spell = allSpells().find((item) => item.id === spellId);
     if (spell) return spell.namePt;
   }
-  return 'Efeito';
+  return findEffectDefinition(definitionId)?.label??'Efeito';
 }
 
 function entityOf(kind: string, id: string): MechanicalEntity {
@@ -108,6 +111,7 @@ export function toPendingEffectSaveDto(row: PendingEffectSave): PendingEffectSav
   const result =
     row.result === 'success' || row.result === 'failure' ? (row.result as PendingEffectSaveResult) : null;
   return {
+    ...((row.resolutionSnapshot as {dangerSenseVisible?:unknown}|null)?.dangerSenseVisible !== undefined ? {dangerSenseVisible:(row.resolutionSnapshot as {dangerSenseVisible:boolean}).dangerSenseVisible}:{}),
     id: row.id,
     definitionId: row.definitionId,
     label: row.sourceLabel ?? definitionLabel(row.definitionId),

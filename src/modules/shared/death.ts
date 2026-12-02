@@ -60,6 +60,9 @@ export type DeathPending = z.infer<typeof deathPendingSchema>;
 
 /** Oferta pendente da Resistência Implacável (Meio-Orc, PHB 2014 p. 41). */
 export const relentlessOfferSchema = z.object({
+  options:z.array(z.enum(['relentless-endurance','relentless-rage'])).optional(),
+  savePendingId:z.string().optional(),
+  dc:z.number().int().positive().optional(),
   id: z.string().min(1),
   resourceId: z.string().min(1),
   createdAt: z.string(),

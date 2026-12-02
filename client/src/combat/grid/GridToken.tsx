@@ -1,3 +1,4 @@
+import { RageFlames } from '../../components/RageFlames';
 import { feetToMeters } from '../../sceneUnits';
 import { Icon } from '../../components/Icon';
 import type { CSSProperties, PointerEvent } from 'react';
@@ -6,7 +7,7 @@ import { ROLL_MODE_LABELS, gridRollModeClass, type CombatRollMode } from '../gri
 import { SIZE_LABELS, renderRect, tokenArtSize } from './gridMath';
 
 /** Dados mínimos de um combatente para o grid (subset do DTO real). */
-export type GridUnit = Pick<
+export type GridUnit = {raging?:boolean} & Pick<
   CombatantDto,
   'id' | 'name' | 'spatial' | 'spatialVisibility'
 > & {
@@ -209,6 +210,7 @@ export function GridToken({
       onMouseEnter={interactive && onHover ? () => onHover(combatant.id) : undefined}
       onMouseLeave={interactive && onHover ? () => onHover(null) : undefined}
     >
+      {combatant.raging?<RageFlames/>:null}
       {relation !== 'unknown' && !framedAvatar ? <span className="grid-token-relation-ring" aria-hidden="true" /> : null}
       <span className="grid-token-art">
         {combatant.spatial.tokenImageRef ? (

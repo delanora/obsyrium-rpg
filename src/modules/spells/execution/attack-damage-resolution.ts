@@ -1,3 +1,6 @@
+import { frightenedVisibleSource } from '../../combat/frightened-spatial.js';
+import { economyOf } from '../../shared/action-economy.js';
+import { barbarianAttackAuras } from '../../combat/barbarian-auras.js';
 import { rangedCloseQuartersDisadvantage } from '../../combat/ranged-close-quarters.js';
 import { loadCombatById } from '../../combat/combat.service.js';
 import { activeWeaponInspiration } from '../../combat/weapon-inspiration.js';
@@ -275,20 +278,28 @@ export async function resolveAttackDamageSpell(
     // Esquiva/Caído/visão: MESMA derivação dos ataques de arma, com o estado
     // atualizado do alvo NESTA jogada.
     const defense = await targetDefenseContextOf(db, currentTarget, targetSet.speedBonus);
-    const combatContext=fresh.combatId && resolution.attack.kind==='ranged' ? await loadCombatById(fresh.combatId,db) : null;
+    const combatContext=fresh.combatId ? await loadCombatById(fresh.combatId,db) : null;
     const casterUnit=combatContext?.combatants.find(unit=>unit.id===currentCaster.combat?.combatantId);
-    const closeQuarters=!!combatContext && !!casterUnit && rangedCloseQuartersDisadvantage(combatContext,casterUnit);
+    const targetUnit=combatContext?.combatants.find(unit=>unit.id===currentTarget.combat?.combatantId);
+    const totemAuras=combatContext&&casterUnit&&targetUnit?barbarianAttackAuras(combatContext,casterUnit,targetUnit,resolution.attack.kind==='ranged'):{advantages:[],disadvantages:[],unknown:[]};
+    if(totemAuras.unknown.length)throw new HttpError('O Mestre precisa adjudicar a aura totêmica.',409,'BARBARIAN_AURA_UNKNOWN');
+    if (!continuation && casterUnit) {
+      const unit=await db.combatant.findUniqueOrThrow({where:{id:casterUnit.id}});
+      const economy=economyOf(unit.turnEconomy);economy.attacksAttempted++;
+      await db.combatant.update({where:{id:unit.id},data:{turnEconomy:economy}});
+    }
+    const closeQuarters=resolution.attack.kind==='ranged' && !!combatContext && !!casterUnit && rangedCloseQuartersDisadvantage(combatContext,casterUnit);
     const { advantage, disadvantage } = conditionAttackMode(
       currentCaster.state,
       currentTarget.state,
       false,
-      closeQuarters,
+      closeQuarters || !!combatContext&&!!casterUnit&&frightenedVisibleSource(combatContext,casterUnit),
       {
         targetDodging: defense.targetDodging,
         targetSpeed: defense.targetSpeed,
         attackRanged: resolution.attack.kind === 'ranged',
-        effectAdvantages: attackerMods.advantage,
-        effectDisadvantages: attackerMods.disadvantage,
+        effectAdvantages: [...attackerMods.advantage,...totemAuras.advantages],
+        effectDisadvantages: [...attackerMods.disadvantage,...totemAuras.disadvantages],
       },
     );
 
@@ -368,7 +379,7 @@ export async function resolveAttackDamageSpell(
       );
       const damage = await resolveDamage(db, {
         eventId,
-        source: { kind: 'spell', spellCastId: fresh.id, label: execution.spellId },
+        source: { kind: 'spell', spellCastId: fresh.id, label: execution.spellId, entity: currentCaster.entity },
         target: await damageTargetOf(db, currentTarget.entity),
         components: rolled.map((component) => ({
           type: component.type,
