@@ -1,3 +1,4 @@
+import {publicBardState} from './bard-state.js';
 import { z } from 'zod';
 import { armorPiecesFrom, type EquippedItemLike } from './armor-class.js';
 import type { ClassAdjustments } from './classes/index.js';
@@ -99,5 +100,5 @@ export function barbarianChampionHpBonus(character: BarbarianCharacter) { const 
 
 /** Evidências e acertos podem referenciar NPCs ocultos; só os executores usam esses IDs. */
 export function publicBarbarianState<T extends {barbarian?:BarbarianState}>(state:T):T {
- return state.barbarian?{...state,barbarian:{...state.barbarian,wolfHits:[],auraConfirmations:[]}}:state;
+ return publicBardState(state.barbarian?{...state,barbarian:{...state.barbarian,wolfHits:[],auraConfirmations:[]}}:state);
 }

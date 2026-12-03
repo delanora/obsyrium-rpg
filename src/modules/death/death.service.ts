@@ -271,6 +271,7 @@ async function writeTarget(
     const ended=finishBarbarianRage({classState:target.character.classState,mechanicalState:patch.mechanical});
     if(ended.changed){patch.mechanical=ended.state;data.classState=ended.classState;}
   }
+  if(patch.mechanical)await (await import('../characters/bard-performance.service.js')).interruptBardPerformance(db,target.entity,patch.mechanical);
   if (patch.death) data.deathState = patch.death as unknown as Prisma.InputJsonValue;
   if (patch.mechanical) data.mechanicalState = patch.mechanical as unknown as Prisma.InputJsonValue;
   if (patch.hpCurrent !== undefined) data.hpCurrent = Math.max(0, patch.hpCurrent);

@@ -110,8 +110,8 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
       },
     },
   },
-  // PENDENTE (Fase 5): o Contra-encanto é uma ação com concentração que dá
-  // vantagem contra ser enfeitiçado/amedrontado aos aliados a até 9 m.
+  // Apresentação com Ação, sem Concentração; audição incerta é confirmada pelo Mestre.
+  // A vantagem entra no resolvedor canônico de efeitos de encanto/medo.
   {
     id: 'countercharm',
     name: 'Contra-encanto',

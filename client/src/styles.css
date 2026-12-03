@@ -18114,3 +18114,9 @@ body:has(.app-shell.has-ongoing-combat) .roll-log-fab:is(:hover, :focus-visible)
 
 .rage-flames i::before { border-radius: 0; clip-path: polygon(60% 0,69% 30%,95% 54%,83% 88%,55% 100%,20% 90%,8% 66%,33% 37%,39% 64%,51% 34%); background: linear-gradient(0deg,#ffce70e6,#e87929cb 45%,#b53b1f65 78%,transparent); }
 .rage-flames i::after { content:''; position:absolute; inset:40% 25% 4%; border-radius:70% 25% 50% 50%; background:linear-gradient(0deg,#ffe2a7aa,transparent); filter:blur(1px); }
+
+/* Apresentações do Bardo: mesma linguagem dos recursos de classe. */
+.bard-performance-panel {padding:1rem;border:1px solid var(--border);border-radius:4px;background:var(--surface);margin-bottom:1rem;}
+.bard-performance-panel h4 {margin-top:1rem;margin-bottom:.35rem;}
+.bard-performance-panel .btn {margin:.25rem .4rem .25rem 0;}
+.bard-performance-panel label {display:block;margin-top:.5rem;}

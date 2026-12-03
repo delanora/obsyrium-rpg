@@ -1,3 +1,4 @@
+import {BardPerformanceDialog} from '../components/BardPerformanceDialog';
 import { BarbarianDialog } from '../components/BarbarianDialog';
 import { BardicInspirationDialog } from '../components/BardicInspirationDialog';
 import { LayOnHandsDialog } from '../components/LayOnHandsDialog';
@@ -327,6 +328,7 @@ export function CombatTracker({
   const [hotbarSaving, setHotbarSaving] = useState(false);
   const [hotbarError, setHotbarError] = useState<string | null>(null);
 
+  const [bardPerformanceOpen,setBardPerformanceOpen]=useState(false);
   const [bardicInspirationOpen, setBardicInspirationOpen] = useState(false);
   const [frenzyAttack, setFrenzyAttack] = useState(false);
   useEffect(() => setFrenzyAttack(false), [combat.id, combat.currentCombatantId, combat.round]);
@@ -336,7 +338,7 @@ export function CombatTracker({
   const resourceInFlight = useRef(false);
   const [breathHotbarRequest, setBreathHotbarRequest] = useState<(BreathOptions & { requestId: number }) | null>(null);
   const breathRequestSequence = useRef(0);
-  useEffect(() => { setBreathHotbarRequest(null); setBarbarianOpen(false); setLayOnHandsOpen(false); setBardicInspirationOpen(false); }, [combat.id]);
+  useEffect(() => { setBreathHotbarRequest(null); setBardPerformanceOpen(false); setBarbarianOpen(false); setLayOnHandsOpen(false); setBardicInspirationOpen(false); }, [combat.id]);
   async function activateResource(sourceId: string) {
     if (resourceInFlight.current || !resourceCharacter || isMaster) return;
     setHotbarPick(null);
@@ -346,6 +348,7 @@ export function CombatTracker({
     setResourceBusy(true);
     try {
       const result = await executeHotbarResource(sourceId, resourceCharacter.version, combat.id);
+      if(result.bardPerformance)setBardPerformanceOpen(true);
       if (result.bardicInspiration) setBardicInspirationOpen(true);
       if (result.barbarian) setBarbarianOpen(true);
       if (result.layOnHands) setLayOnHandsOpen(true);
@@ -1473,6 +1476,7 @@ export function CombatTracker({
   if (combat.status === 'PENDING_INITIATIVE') {
     return (
       <section className="combat-panel">
+      {bardPerformanceOpen&&resourceCharacter?<BardPerformanceDialog character={resourceCharacter} refreshKey={combat.version} onClose={()=>setBardPerformanceOpen(false)} onCharacter={value=>onResourceCharacterUpdated?.(value)}/>:null}
       {bardicInspirationOpen ? <BardicInspirationDialog onClose={() => setBardicInspirationOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       {barbarianOpen && resourceCharacter ? <BarbarianDialog character={resourceCharacter} refreshKey={combat.version} onFrenzyAttack={() => { setFrenzyAttack(true); setBarbarianOpen(false); }} onClose={() => setBarbarianOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       {layOnHandsOpen ? <LayOnHandsDialog onClose={() => setLayOnHandsOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
@@ -1585,6 +1589,7 @@ export function CombatTracker({
   // --- Combate ativo ----------------------------------------------------------
   return (
     <section className="combat-panel">
+      {bardPerformanceOpen&&resourceCharacter?<BardPerformanceDialog character={resourceCharacter} refreshKey={combat.version} onClose={()=>setBardPerformanceOpen(false)} onCharacter={value=>onResourceCharacterUpdated?.(value)}/>:null}
       {bardicInspirationOpen ? <BardicInspirationDialog onClose={() => setBardicInspirationOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       {barbarianOpen && resourceCharacter ? <BarbarianDialog character={resourceCharacter} refreshKey={combat.version} onFrenzyAttack={() => { setFrenzyAttack(true); setBarbarianOpen(false); }} onClose={() => setBarbarianOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       {layOnHandsOpen ? <LayOnHandsDialog onClose={() => setLayOnHandsOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}

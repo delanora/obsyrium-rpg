@@ -1,3 +1,4 @@
+import {BardPerformancePanel} from './BardPerformancePanel';
 import { BarbarianPanel } from './BarbarianPanel';
 import { MechanicalPanel } from './MechanicalPanel';
 import { useState } from 'react';
@@ -224,6 +225,7 @@ export function SheetView({
          * Defesa. Os toggles de feature continuam dentro de Vida e Defesa.
          */}
         <div className="sheet-resources">
+          {character.classes.some(entry=>entry.classKey==='bard')?<BardPerformancePanel character={character} onUpdated={onBardicInspirationUpdated} master={masterView} refreshKey={deathRefreshKey}/>:null}
           {character.classes.some(entry=>entry.classKey==='barbarian')?<BarbarianPanel character={character} onUpdated={onBarbarianUpdated} master={masterView} refreshKey={deathRefreshKey}/>:null}
           <ResourcesSection
             character={character}

@@ -21,7 +21,7 @@ interface ExplanationContext {
   mods: EffectRollModifiers; mode: { advantage: boolean; disadvantage: boolean; autoFail: boolean };
   state: unknown; selected?: string[]; skillKey?: string; toolKey?: string;
   cover?: number; dodge?: boolean; warCaster?: boolean; manualAdvantage?: boolean; manualDisadvantage?: boolean;
-  includeOptions?: boolean;
+  includeOptions?: boolean; countercharm?: boolean;
 }
 
 /** Decompõe somente um total que confere com a ficha; nunca inventa a origem de um ajuste manual. */
@@ -84,6 +84,7 @@ export async function describeRollModifiers(input: ExplanationContext): Promise<
     if (selected && option.kind === 'roll-flat') optionalBonus += option.value ?? 0;
   }
   const addMode = (kind: 'advantage' | 'disadvantage', label: string, detail = 'Automática') => cards.push({ kind, label, detail, applied: true });
+  if(input.countercharm)addMode('advantage','Contra-encanto','Aliado a até 9 m capaz de ouvir a apresentação');
   if (input.manualAdvantage) addMode('advantage', 'Escolha na bandeja', 'Vantagem manual');
   if (input.manualDisadvantage) addMode('disadvantage', 'Escolha na bandeja', 'Desvantagem manual');
   if (input.dodge && input.ability === 'dexterity') addMode('advantage', 'Esquiva');

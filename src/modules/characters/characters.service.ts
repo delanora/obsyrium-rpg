@@ -1,3 +1,5 @@
+import {bardRestPatch} from './bard-performance.service.js';
+import {songDieForListener,assertSongDecision} from './bard-performance.service.js';
 import { barbarianChampionHpBonus } from '../shared/barbarian.js';
 import { barbarianRestPatch, checkBarbarianFatalExhaustion } from './barbarian.service.js';
 import { effectiveExhaustionLevel } from '../shared/conditions.js';
@@ -24,6 +26,7 @@ import {
   forgetRollsFrom,
   recordHealingRoll,
   recordRestHitDieRoll,
+  recordRestSongOfRestRoll,
   rollItemEffect,
 } from '../dice/dice.service.js';
 import type { DiceRollDto } from '../dice/dice.dto.js';
@@ -1823,6 +1826,7 @@ export interface ShortRestStartResult extends ShortRestStartSnapshot {
 
 /** Snapshot da conclusão de uma sessão. */
 interface ShortRestCompleteSnapshot {
+  songOfRest?: {die:number;value:number;actualHealed:number}|null;
   session: ShortRestSessionDto;
   character: CharacterDto;
   /** Efeitos ativos encerrados pelo lifecycle no descanso (5.3D.2). */
@@ -2845,15 +2849,7 @@ export async function completeShortRest(
     throw new HttpError('A ficha mudou durante o descanso; recarregue e tente novamente.', 409);
   }
 
-  // Canção de Descanso (Song of Rest): NÃO é aplicada neste endpoint INDIVIDUAL.
-  // A cura extra exige um descanso COLETIVO (participantes ACCEPTED do mesmo
-  // ShortRestRequest com um Bardo elegível) e é aplicada na conclusão coletiva
-  // — ver `src/modules/rest/collective-completion.ts`. Aqui só se conclui a
-  // sessão individual (que nunca faz parte de um request coletivo: esse caso é
-  // bloqueado acima com SHORT_REST_COLLECTIVE_COMPLETION_REQUIRED).
-  //
-  // Recursos DERIVADOS ATUAIS (respeitam o nível/recarga de cada característica)
-  // e o estado com os de recarga curta restaurados.
+  // A confirmação do Mestre vincula a Canção a esta sessão, coletiva ou individual.
   const classState = normalizeClassState(character.classState);
   const classAdjustments = characterClassAdjustments(character);
   // Auditoria (5.3E.2): nomes dos recursos de classe que tinham uso gasto — o
@@ -2912,6 +2908,7 @@ export async function completeShortRest(
   const racialResourcesRestored = racialRestored.map((resource) => resource.name);
 
   let committed!: {
+    songOfRest: {die:number;value:number;actualHealed:number}|null;
     updated: Character;
     session: ShortRestSessionDto;
     character: CharacterDto;
@@ -2932,6 +2929,16 @@ export async function completeShortRest(
         },
       });
 
+      await tx.$queryRaw`SELECT id FROM characters WHERE id = ${character.id} FOR UPDATE`;
+      const current=await tx.character.findUniqueOrThrow({where:{id:character.id}});
+      if(current.version!==input.expectedVersion)throw new HttpError('A ficha mudou durante o descanso.',409,'CONFLICT');
+      const spentNow=await countHitDiceSpent(tx,session.id);
+      if(spentNow>0)await assertSongDecision(tx,current,session.id);
+      const songDie=spentNow>0?await songDieForListener(tx,current,session.id):null;
+      const songValue=songDie?rollDie(songDie):0;
+      const hpAfter=Math.max(current.hpCurrent,Math.min(characterMaxHp(current),current.hpCurrent+songValue));
+      const songOfRest=songDie?{die:songDie,value:songValue,actualHealed:hpAfter-current.hpCurrent}:null;
+
       // Transição ACTIVE → COMPLETED: só uma requisição vence.
       const closed = await tx.shortRestSession.updateMany({
         where: { id: session.id, status: 'ACTIVE' },
@@ -2945,8 +2952,9 @@ export async function completeShortRest(
       const written = await tx.character.updateMany({
         where: { id: character.id, version: input.expectedVersion },
         data: {
+          hpCurrent:hpAfter,
           classState: nextState as unknown as Prisma.InputJsonValue,
-        ...barbarianRestPatch(character),
+        ...(await bardRestPatch(tx,character,barbarianRestPatch(character))),
           racialState: nextRacialState as unknown as Prisma.InputJsonValue,
           spells: nextSpells as unknown as Prisma.InputJsonValue,
           version: { increment: 1 },
@@ -2968,6 +2976,7 @@ export async function completeShortRest(
         },
         data: {
           result: {
+            songOfRest,
             session: sessionDto,
             character: characterDto,
             activeEffectsEnded: cleanup.ended,
@@ -2978,6 +2987,7 @@ export async function completeShortRest(
       });
 
       return {
+        songOfRest,
         updated,
         session: sessionDto,
         character: characterDto,
@@ -3003,7 +3013,9 @@ export async function completeShortRest(
     throw error;
   }
 
+  if(committed.songOfRest)recordRestSongOfRestRoll(actor,committed.updated.name||actor.displayName,committed.songOfRest);
   await publishChange(actor, committed.updated, {
+    hpCurrent:committed.updated.hpCurrent,
     classState: nextState,
     racialState: nextRacialState,
     spells: nextSpells,
@@ -3012,6 +3024,7 @@ export async function completeShortRest(
 
   return {
     replayed: false,
+    songOfRest:committed.songOfRest,
     session: committed.session,
     character: committed.character,
     activeEffectsEnded: committed.activeEffectsEnded,

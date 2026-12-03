@@ -1,3 +1,4 @@
+import { bardStateSchema } from './bard-state.js';
 import { barbarianStateSchema } from './barbarian.js';
 import { z } from 'zod';
 import type { AbilityKey } from './dnd5e.js';
@@ -34,6 +35,7 @@ export const afflictionSchema = z.object({
 export type Affliction = z.infer<typeof afflictionSchema>;
 export const mechanicalStateSchema = z.object({
   barbarian: barbarianStateSchema.optional(),
+  bard: bardStateSchema.optional(),
   surprise: z.object({ combatId: z.string(), surprised: z.boolean(), firstTurnEnded: z.boolean(), feralEscape: z.boolean().default(false) }).optional(),
   fearImmunity:z.enum(['immune','not-immune','unknown']).optional(),
   conditions: z.array(conditionInstanceSchema).max(200).default([]),

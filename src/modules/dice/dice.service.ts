@@ -1,3 +1,4 @@
+import {countercharmSaveAdvantage} from '../characters/bard-performance.service.js';
 import { frightenedVisibleSource } from '../combat/frightened-spatial.js';
 import { indomitableMightTotal, barbarianProfile } from '../shared/barbarian.js';
 import { rollInspiredEffectSave } from '../effects/save-inspiration.js';
@@ -647,7 +648,8 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
   const barbarian=ability==='dexterity'&&targetEntity.kind==='character'?await prisma.character.findUnique({where:{id:targetEntity.id}}):null;
   const dangerSense=!!barbarian&&barbarianProfile(barbarian).level>=2&&!senses.incapacitated&&!senses.sightChecksAutoFail&&!senses.hearingChecksAutoFail;
   if(dangerSense&&pending.dangerSenseVisible===undefined)throw new HttpError('Senso de Perigo: o Mestre precisa confirmar se você consegue ver o efeito antes da salvaguarda.',409,'DANGER_SENSE_UNKNOWN');
-  const mode = deriveSaveEffects(loaded.state, ability, dangerSense&&pending.dangerSenseVisible?['danger-sense']:[], [], {
+  const countercharm = await countercharmSaveAdvantage(prisma,targetEntity,pending.definitionId);
+  const mode = deriveSaveEffects(loaded.state, ability, [...(dangerSense&&pending.dangerSenseVisible?['danger-sense']:[]),...(countercharm?['countercharm']:[])], [], {
     dodge,
     effects: { advantage: effectMods.advantage, disadvantage: effectMods.disadvantage },
   });
@@ -694,7 +696,7 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
   const total = mode.autoFail ? 0 : kept + bonus + effectDiceTotal;
 
   const roll: DiceRollDto = {
-    modifierView: await describeRollModifiers({ entity: targetEntity, ability, kind: 'save', baseBonus, mods: effectMods, mode, state: loaded.state, selected: input.selectedEffectModifiers, cover: coverBonus, dodge }),
+    modifierView: await describeRollModifiers({ entity: targetEntity, ability, kind: 'save', baseBonus, mods: effectMods, mode, state: loaded.state, selected: input.selectedEffectModifiers, cover: coverBonus, dodge,countercharm }),
     id: randomUUID(),
     actorUserId: actor.userId,
     clientId: input.clientId ?? null,

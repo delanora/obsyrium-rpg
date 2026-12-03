@@ -1,3 +1,4 @@
+import {bardPerformanceSchema,bardPerformanceOptions,useBardPerformance} from './bard-performance.service.js';
 import { barbarianFeatureSchema, useBarbarianFeature,barbarianOptions } from './barbarian.service.js';
 import { bardicInspirationSchema, bardicInspirationOptions, grantBardicInspiration } from './bardic-inspiration.service.js';
 import { layOnHandsSchema, layOnHandsPurifySchema, layOnHandsOptions, useLayOnHands, purifyWithLayOnHands } from './lay-on-hands.service.js';
@@ -332,15 +333,24 @@ charactersRouter.post('/me/breath-weapon/use', authenticate, async (req, res) =>
   res.json(await useBreath({ ...actorFrom(req), role: req.user!.role }, parsed.data));
 });
 
+/** Controles compartilhados do Bardo; confirmações pertencem ao Mestre. */
+for(const path of ['/me/features/bard','/:characterId/features/bard']){
+ charactersRouter.get(path+'/options',authenticate,async(req,res)=>{res.json(await bardPerformanceOptions({...actorFrom(req),role:req.user!.role},req.params.characterId?String(req.params.characterId):undefined));});
+ charactersRouter.post(path,authenticate,async(req,res)=>{const parsed=bardPerformanceSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.flatten()});return;}res.json(await useBardPerformance({...actorFrom(req),role:req.user!.role},parsed.data,req.params.characterId?String(req.params.characterId):undefined));});
+}
+
 /** Concessão da Inspiração: custo e efeito confirmados juntos. */
 charactersRouter.get('/me/features/bardic-inspiration/options', authenticate, async (req, res) => {
-  res.json(await bardicInspirationOptions(actorFrom(req)));
+  res.json(await bardicInspirationOptions({...actorFrom(req),role:req.user!.role}));
 });
 charactersRouter.post('/me/features/bardic-inspiration/grant', authenticate, async (req, res) => {
   const parsed = bardicInspirationSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten() }); return; }
-  res.json(await grantBardicInspiration(actorFrom(req), parsed.data));
+  res.json(await grantBardicInspiration({...actorFrom(req),role:req.user!.role}, parsed.data));
 });
+
+charactersRouter.get('/:characterId/features/bardic-inspiration/options',authenticate,requireRole('MASTER'),async(req,res)=>{res.json(await bardicInspirationOptions({...actorFrom(req),role:req.user!.role},String(req.params.characterId)));});
+charactersRouter.post('/:characterId/features/bardic-inspiration/grant',authenticate,requireRole('MASTER'),async(req,res)=>{const parsed=bardicInspirationSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.flatten()});return;}res.json(await grantBardicInspiration({...actorFrom(req),role:req.user!.role},parsed.data,String(req.params.characterId)));});
 
 /** Cura variável e reserva são confirmadas pelo servidor. */
 charactersRouter.get('/me/features/lay-on-hands/options', authenticate, async (req, res) => {

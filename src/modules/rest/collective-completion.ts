@@ -1,3 +1,5 @@
+import {bardRestPatch} from '../characters/bard-performance.service.js';
+import {songDieForListener,assertSongDecision} from '../characters/bard-performance.service.js';
 import { barbarianRestPatch, checkBarbarianFatalExhaustion } from '../characters/barbarian.service.js';
 import type { Character, Prisma } from '@prisma/client';
 import { HttpError } from '../../lib/http-error.js';
@@ -23,8 +25,6 @@ import { parseJson } from '../shared/json.js';
 import { publishChange, type SheetOwner } from '../characters/characters.service.js';
 import { recordRestSongOfRestRoll } from '../dice/dice.service.js';
 import {
-  bardLevel,
-  bestSongOfRestDie,
   classResourcesRestoredByRest,
   cleanupActiveEffectsForRest,
   normalizeClassEntries,
@@ -46,7 +46,7 @@ import type { ShortRestCompletionDto, ShortRestSongRollDto } from './short-rest-
  * Roda dentro da transação de quem a dispara (ready do último participante ou
  * force-complete do mestre). Numa operação lógica única:
  *   1. valida TODOS os ACCEPTED com sessão ACTIVE;
- *   2. determina o melhor dado da Canção de Descanso (só Bardos ACCEPTED);
+ *   2. confere a apresentação indicada e os ouvintes confirmados pelo Mestre;
  *   3. rola INDIVIDUALMENTE para cada personagem que gastou ≥ 1 Dado de Vida;
  *   4. aplica a cura (respeitando o PV máximo efetivo);
  *   5. restaura os recursos de recarga CURTA;
@@ -137,11 +137,7 @@ export async function completeCollectiveShortRest(
     }
   }
 
-  // Melhor dado considerando SÓ os Bardos ACCEPTED (não acumula).
-  const bestDie = bestSongOfRestDie(
-    accepted.map((participant) => bardLevel(normalizeClassEntries(participant.character.classes))),
-  );
-
+  // As apresentações e os ouvintes são confirmados pelo Mestre; não presumir audição.
   const now = new Date();
   const rolls: ShortRestSongRollDto[] = [];
   const diceToRecord: PendingSongRoll[] = [];
@@ -230,12 +226,14 @@ export async function completeCollectiveShortRest(
 
     const hpBefore = character.hpCurrent;
     let hpAfter = hpBefore;
-    if (bestDie !== null && hitDiceSpent > 0) {
-      const value = rollDie(bestDie);
-      hpAfter = Math.min(characterMaxHp(character), hpBefore + value);
+    if(hitDiceSpent>0)await assertSongDecision(tx,character,session.id);
+    const confirmedDie = await songDieForListener(tx,character,session.id);
+    if (confirmedDie !== null && hitDiceSpent > 0) {
+      const value = rollDie(confirmedDie);
+      hpAfter = Math.max(hpBefore, Math.min(characterMaxHp(character), hpBefore + value));
       rolls.push({
         characterId: participant.characterId,
-        die: bestDie,
+        die: confirmedDie,
         value,
         hpBefore,
         hpAfter,
@@ -244,7 +242,7 @@ export async function completeCollectiveShortRest(
       diceToRecord.push({
         actorUserId: participant.userId,
         actorName: character.name?.trim() || participant.user.username,
-        die: bestDie,
+        die: confirmedDie,
         value,
       });
     }
@@ -256,7 +254,7 @@ export async function completeCollectiveShortRest(
       data: {
         hpCurrent: hpAfter,
         classState: nextState as unknown as Prisma.InputJsonValue,
-        ...barbarianRestPatch(character),
+        ...(await bardRestPatch(tx,character,barbarianRestPatch(character))),
         racialState: nextRacialState as unknown as Prisma.InputJsonValue,
         spells: nextSpells as unknown as Prisma.InputJsonValue,
         version: { increment: 1 },
@@ -319,7 +317,7 @@ export async function completeCollectiveShortRest(
   }
 
   return {
-    completion: { songOfRest: { die: bestDie, rolls }, sessions: completedSessions },
+    completion: { songOfRest: { die: rolls.length?Math.max(...rolls.map(roll=>roll.die)) as 6|8|10|12:null, rolls }, sessions: completedSessions },
     diceToRecord,
     sheets,
   };

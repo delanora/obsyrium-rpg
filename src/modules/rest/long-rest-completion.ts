@@ -1,3 +1,4 @@
+import {bardRestPatch} from '../characters/bard-performance.service.js';
 import { barbarianRestPatch, checkBarbarianFatalExhaustion } from '../characters/barbarian.service.js';
 import type { Character, Prisma, Role } from '@prisma/client';
 import { HttpError } from '../../lib/http-error.js';
@@ -578,7 +579,7 @@ export async function completeLongRest(
         hitDice: hitDiceAfter as unknown as Prisma.InputJsonValue,
         spells: nextSpells as unknown as Prisma.InputJsonValue,
         classState: nextClassState as unknown as Prisma.InputJsonValue,
-        ...barbarianRestPatch(character),
+        ...(await bardRestPatch(tx,character,barbarianRestPatch(character))),
         racialState: nextRacialState as unknown as Prisma.InputJsonValue,
         ...(nextInventory
           ? { inventory: nextInventory as unknown as Prisma.InputJsonValue }

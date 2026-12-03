@@ -82,6 +82,7 @@ export async function saveMechanicalState(
   state: MechanicalState,
   db: Prisma.TransactionClient | typeof prisma,
 ): Promise<void> {
+  await (await import('../characters/bard-performance.service.js')).interruptBardPerformance(db,loaded.entity,state);
   const end=loaded.entity.kind==='character'?await barbarianUnconsciousPatch(db,loaded.entity.id,state):{state};
   const data = { mechanicalState: end.state as unknown as Prisma.InputJsonValue,...('classState' in end?{classState:end.classState as unknown as Prisma.InputJsonValue}:{}) };
   if (loaded.entity.kind === 'character') {

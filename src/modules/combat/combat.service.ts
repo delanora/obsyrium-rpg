@@ -1,3 +1,4 @@
+import { bardTurnEnd } from '../characters/bard-performance.service.js';
 import { superiorBardicInspirationState } from '../shared/bard.js';
 import { endSurpriseTurn } from './surprise.service.js';
 import { frightenedVisibleSource } from './frightened-spatial.js';
@@ -1282,6 +1283,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
 
     if(await endSurpriseTurn(db,outgoing,combat.id)&&outgoing.characterId)barbarianCharacters.add(outgoing.characterId);
     await presenceTurnEnd(db,combat,outgoing);
+    if(outgoing.characterId&&await bardTurnEnd(db,outgoing.characterId,combat.id))barbarianCharacters.add(outgoing.characterId);
     if(outgoing.characterId&&await barbarianTurnBoundary(db,outgoing.characterId,'end',combat.id))barbarianCharacters.add(outgoing.characterId);
     const pendingLegendary=window ? legendaryCandidates(combat,window.outgoingId).filter(unit=>window.candidateIds.includes(unit.id)&&!window.decidedIds.includes(unit.id)) : legendaryCandidates(combat,outgoing.id);
     if(window && input.skipLegendary!==true && pendingLegendary.length) return {combat:toCombatDto(combat,actor.role),advanced:false};
@@ -1297,6 +1299,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
       if (candidate.initiative !== null && autoSkippedAtZero(candidate)) {
         await onTurnStartDeath(deathEntityOf(candidate), db);
         if(await endSurpriseTurn(db,candidate,combat.id)&&candidate.characterId)barbarianCharacters.add(candidate.characterId);
+        if(candidate.characterId&&await bardTurnEnd(db,candidate.characterId,combat.id))barbarianCharacters.add(candidate.characterId);
         if(candidate.characterId&&await barbarianTurnBoundary(db,candidate.characterId,'end',combat.id))barbarianCharacters.add(candidate.characterId);
       }
     }

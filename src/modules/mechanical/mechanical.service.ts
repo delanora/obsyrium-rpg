@@ -310,6 +310,7 @@ export async function mutateMechanicalState(actor: CombatActor, input: Mechanica
       mechanicalStateOf(state);
       const hpCurrent = Math.min(loaded.hpCurrent, effectiveMaxHp(loaded.baseMaxHp, state));
       const end=loaded.entity.kind==='character'?await barbarianUnconsciousPatch(db,loaded.entity.id,state):{state};
+      await (await import('../characters/bard-performance.service.js')).interruptBardPerformance(db,loaded.entity,end.state);
       const data = { mechanicalState: end.state as unknown as Prisma.InputJsonValue, hpCurrent,...('classState' in end?{classState:end.classState as unknown as Prisma.InputJsonValue}:{}) };
       const changed = loaded.entity.kind === 'character'
         ? await db.character.updateMany({ where: { id: loaded.entity.id, version: input.expectedVersion }, data: { ...data, version: { increment: 1 } } })

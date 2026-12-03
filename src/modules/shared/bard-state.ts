@@ -1,0 +1,55 @@
+import { z } from "zod";
+export const bardStateSchema = z.object({
+  soundBlocked: z.boolean().default(false),
+  songPerformance: z
+    .object({ sessionId: z.string(), id: z.string() })
+    .nullable()
+    .default(null),
+  songListener: z
+    .object({
+      sessionId: z.string(),
+      performerId: z.string(),
+      performerSessionId: z.string(),
+      performanceId: z.string().nullable(),
+      applies: z.boolean(),
+    })
+    .nullable()
+    .default(null),
+  countercharm: z
+    .object({
+      effectId: z.string(),
+      combatId: z.string().nullable(),
+      remainingEnds: z.number().int().min(0).max(2),
+      lastSequence: z.number().int().default(-1),
+    })
+    .nullable()
+    .default(null),
+  counterListeners: z
+    .array(
+      z.object({
+        kind: z.enum(["character", "creature", "combatant"]),
+        id: z.string(),
+        applies: z.boolean(),
+        signature: z.string(),
+      }),
+    )
+    .max(100)
+    .default([]),
+});
+export const bardStateOf = (value: unknown) =>
+  bardStateSchema.parse(value ?? {});
+/** Evidências do Mestre não revelam alvos privados nos DTOs públicos. */
+export function publicBardState<T extends object>(state: T): T {
+  const bard = (state as { bard?: z.infer<typeof bardStateSchema> }).bard;
+  return bard
+    ? {
+        ...state,
+        bard: {
+          ...bard,
+          counterListeners: [],
+          songPerformance: null,
+          songListener: null,
+        },
+      }
+    : state;
+}

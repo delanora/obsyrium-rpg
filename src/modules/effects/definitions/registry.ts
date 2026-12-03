@@ -44,6 +44,7 @@ export interface EffectDefinition {
 
 export const EFFECT_DEFINITIONS: Record<string, EffectDefinition> = {
   ...BARDIC_INSPIRATION_DEFINITIONS,
+  'feature.bard.countercharm':{definitionId:'feature.bard.countercharm',label:'Contra-encanto',requiresConcentration:false,maxTargets:1,modifiers:()=>[],conditions:()=>[],turnTriggers:()=>[]},
   'feature.barbarian.intimidating-presence':{definitionId:'feature.barbarian.intimidating-presence',label:'Presença Intimidante',requiresConcentration:false,maxTargets:1,modifiers:()=>[],conditions:()=>['frightened'],turnTriggers:()=>[]},
   'feature.barbarian.relentless-rage':{definitionId:'feature.barbarian.relentless-rage',label:'Fúria Implacável',requiresConcentration:false,maxTargets:1,modifiers:()=>[],conditions:()=>[],turnTriggers:()=>[]},
   [BLESS_DEFINITION_ID]: {

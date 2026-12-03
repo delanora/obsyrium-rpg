@@ -2,7 +2,7 @@
 
 Início em 02/12/2026, após a publicação autorizada do Bárbaro. Escopo da classe:
 níveis 1–20, Colégios do Conhecimento e da Bravura, combate e exploração.
-Este documento distingue o primeiro bloco validado dos recursos ainda pendentes;
+Este documento distingue os blocos validados dos recursos ainda pendentes;
 não declara a classe inteira concluída ou publicada.
 
 Referência principal: [Classes das Regras Básicas 2014, seção Bardo](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#Bard).
@@ -14,6 +14,9 @@ Segredos Mágicos permitirá escolher de todo o catálogo PHB 2014. Magias ainda
 sem execução automática deverão ser claramente marcadas para resolução assistida
 pelo Mestre, sem ocultar opções legítimas. A automação será ampliada por lotes.
 Essa escolha não autoriza apresentar magia assistida como execução automática.
+
+Canção de Descanso: o Bardo indica a apresentação e o Mestre confirma os ouvintes,
+inclusive em descansos individuais. Não presumir que todo participante ouviu.
 
 ## Primeiro bloco — base e iniciativa
 
@@ -43,8 +46,8 @@ A ficha é republicada após a atualização e os controles existentes recebem o
 | Fonte de Inspiração | Recurso e recarga por descanso derivados do catálogo; manter regressões. |
 | Pau para Toda Obra | Ficha/testes possuíam a base; a iniciativa real do combate ignorava esse cálculo e foi conectada neste bloco. |
 | Especialização | Escolha dinâmica podia reintroduzir ferramentas; corrigida para novas escolhas do Bardo. Questões do Ladino ficam na frente própria. |
-| Canção de Descanso | Pendente: integrar ao gasto real de Dados de Vida, uma cura adicional elegível por descanso, sem cura gratuita ou duplicada. |
-| Contra-encanto | Pendente: apresentação com Ação, audição/alcance e encerramento. Não é magia de concentração; o comentário legado não constitui regra. |
+| Canção de Descanso | Segundo bloco: apresentação indicada, ouvintes confirmados pelo Mestre e cura única ao concluir descanso individual/coletivo com gasto real de Dado de Vida. |
+| Contra-encanto | Segundo bloco: Ação, duração por turno, encerramento e vantagem em salvaguardas canônicas de efeitos de encanto/medo. Contextos sem definição tipada seguem assistidos. |
 | Segredos Mágicos | Pendente: escolhas no nível correto, lista de qualquer classe e fonte de Bardo. As escolhas normais contam no limite de conhecidas; as adicionais do Conhecimento não contam. |
 | Palavras de Interrupção | Pendente: Reação e uso de Inspiração após a rolagem e antes do veredito/dano, com alcance, audição, visão e imunidade a encanto. |
 | Perícia Inigualável | Pendente: dado próprio em teste de habilidade após o d20, usando os mesmos checkpoints. |
@@ -68,3 +71,66 @@ as mudanças usam os controles existentes e as opções derivadas do servidor.
 Fonte e testes integrados em commit próprio. A publicação desta base do
 Bardo depende de autorização específica e fica separada do Bárbaro já ativo.
 Sem migrations, geração Prisma, alteração de dados reais ou novo restart.
+
+
+## Segundo bloco — apresentações e exploração
+
+Implementado nos fontes, ainda sem publicação. Nenhuma migration ou geração
+Prisma: o estado usa MechanicalState validado por Zod e o lifecycle de Effects.
+
+### Como usar
+
+Na ficha do Bardo, em recursos, abra **Arte do Bardo**. No combate, o
+Contra-encanto também abre esses mesmos controles pela Hotbar; não existe uma
+segunda regra no cliente.
+
+1. **Canção de Descanso:** inicie o Descanso Curto e indique a apresentação.
+   O Mestre abre a ficha do Bardo em edição e confirma cada ouvinte ou indica
+   que não recebe a Canção nesta pausa. Uma apresentação confirmada é suficiente;
+   várias não acumulam. O personagem precisa gastar ao menos um Dado de Vida.
+   A cura adicional é rolada no servidor ao concluir a pausa, uma única vez,
+   limitada aos PV máximos sem reduzir PV que já estejam acima desse máximo.
+2. Se existe apresentação indicada e falta decisão do Mestre, a conclusão de
+   quem gastou Dado de Vida aguarda essa decisão. Após confirmar, tente concluir
+   novamente (ou marcar pronto no coletivo). Retry não repete cura. O Bardo pode
+   concluir a própria pausa antes de outro ouvinte; cancelar ou declarar nova
+   apresentação invalida a confirmação anterior.
+3. **Contra-encanto:** a partir do nível 6, iniciar consome Ação em combate.
+   Dura até o fim do próximo turno do Bardo. Pode encerrar sem Ação; incapacidade,
+   silêncio confirmado ou descanso encerram o efeito. Não ocupa Concentração.
+   Na exploração, o Mestre acompanha o tempo e encerra quando terminar.
+4. O Mestre confirma aliado, alcance de 9 m e audição. Distância comprovada fora
+   do alcance ou surdez não podem ser sobrescritas. Mudança de posição/estado ou
+   turno exige nova confirmação. O próprio Bardo recebe o benefício se puder ouvir.
+   A vantagem entra no resolvedor existente de salvaguardas de efeitos que aplicam
+   encanto ou medo, com explicação no registro; não vale automaticamente para todo
+   teste de Sabedoria. Decisão incerta bloqueia essa resolução até o Mestre confirmar.
+5. **Inspiração na exploração:** o Mestre administra a ficha do Bardo e confirma
+   alvo a até 18 m e audição. O executor existente gasta um uso, cria o mesmo dado
+   no alvo e impede acúmulo/repetição. Em combate mantém o custo de Ação Bônus.
+   Não concede gratuitamente de fora do combate para um alvo que já participa dele.
+
+Os controles de confirmação são exclusivos do Mestre em edição. DTOs públicos
+omitem decisões de audiência e IDs privados. `operationId` e versões protegem
+custos, cliques repetidos e concorrência; dados continuam no servidor.
+
+### Validação e limites deste bloco
+
+- 55 verificações novas em cluster PostgreSQL próprio descartável: Canção
+  individual/coletiva, audiência, surdez, retry, custos, duração, silêncio,
+  incapacidade, privacidade e vantagem em salvaguarda real de medo.
+- 33 verificações da fundação, 55 da Inspiração anterior e 146 do Bárbaro aprovadas.
+- Chromium com API simulada: apresentação, audiência, versões, clique duplo,
+  Contra-encanto, somente leitura e largura de celular; capturas conferidas.
+- Typechecks, build integral isolado e 51 guardas de build aprovados.
+  `test:operation-id` aprovado. A suíte ampla de UI conserva as duas falhas já
+  documentadas, CB138 (assertiva de targeting) e SC14 (geografia); não é uma
+  suíte inteiramente aprovada e este bloco não altera essas frentes.
+
+Limites explícitos: Inspiração ainda concede somente a personagens; NPCs e
+consumo em testes livres sem checkpoint pós-d20 permanecem assistidos. A duração
+na exploração depende do Mestre. Contra-encanto não cobre saves manuais sem
+contexto tipado de encanto/medo. Não foram concluídos Segredos Mágicos, Palavras
+de Interrupção, Perícia Inigualável, Inspiração de Combate ou Magia de Batalha.
+A classe inteira continua em implementação; nenhum novo restart foi autorizado
+ou executado neste bloco.
