@@ -1,3 +1,5 @@
+import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
+import { SPELL_SCHOOL_LABELS } from '../shared/spells/index.js';
 import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
 import { adjustBarbarianPassives, barbarianClassStateForArmor, barbarianProfile } from '../shared/barbarian.js';
 import { effectiveMaxHp, effectiveSpeed, mechanicalStateOf, deriveConditionEffects } from '../shared/conditions.js';
@@ -185,6 +187,8 @@ export interface ClassEntryDto {
     cantripsKnown: number;
     /** Magias conhecidas; `null` para quem prepara (Clérigo/Druida/Paladino/Mago). */
     spellsKnown: number | null;
+    /** Teto de magias comuns, descontando os Segredos Mágicos normais. */
+    ordinarySpellsKnown?: number | null;
     /** Nível máximo de magia conjurável nesta classe (0 = ainda não conjura). */
     maxSpellLevel: number;
     /** Tamanho do grimório (só Mago); `null` nas demais. */
@@ -734,7 +738,7 @@ export function toCharacterDto(
     });
   const spellsForDisplay: SpellsStateDto = {
     ...spells,
-    list: [...spells.list, ...oathSpellList, ...raceSpellList],
+    list: [...spells.list.filter(s=>!s.magicalSecret&&(s.classKey!=='bard'||!bardMagicalSecrets(character.classes,character.classState).some(g=>g.spell.id===s.id))), ...oathSpellList, ...raceSpellList,...bardMagicalSecrets(character.classes,character.classState).map(({spell})=>({id:spell.id,name:spell.namePt,level:spell.level,school:SPELL_SCHOOL_LABELS[spell.school],prepared:true,description:spell.description.slice(0,2000),classKey:'bard',magicalSecret:true}))],
   };
 
   // Proficiências de arma = as GRAVADAS na ficha. A raça escreve os ids
@@ -808,6 +812,7 @@ export function toCharacterDto(
           : null,
       cantripsKnown: limits?.cantripsKnown ?? 0,
       spellsKnown: limits?.spellsKnown ?? null,
+      ordinarySpellsKnown: limits?.spellsKnown==null?null:Math.max(0,limits.spellsKnown-(entry.classKey==='bard'?bardMagicalSecrets(character.classes,character.classState).filter(s=>!s.additional).length:0)),
       maxSpellLevel: limits?.maxSpellLevel ?? 0,
       grimoireSize: limits?.grimoireSize ?? null,
     };

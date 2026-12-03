@@ -48,7 +48,7 @@ A ficha é republicada após a atualização e os controles existentes recebem o
 | Especialização | Escolha dinâmica podia reintroduzir ferramentas; corrigida para novas escolhas do Bardo. Questões do Ladino ficam na frente própria. |
 | Canção de Descanso | Segundo bloco: apresentação indicada, ouvintes confirmados pelo Mestre e cura única ao concluir descanso individual/coletivo com gasto real de Dado de Vida. |
 | Contra-encanto | Segundo bloco: Ação, duração por turno, encerramento e vantagem em salvaguardas canônicas de efeitos de encanto/medo. Contextos sem definição tipada seguem assistidos. |
-| Segredos Mágicos | Pendente: escolhas no nível correto, lista de qualquer classe e fonte de Bardo. As escolhas normais contam no limite de conhecidas; as adicionais do Conhecimento não contam. |
+| Segredos Mágicos | Terceiro bloco: escolhas por concessão (Conhecimento 6; todos 10/14/18), catálogo completo até o nível permitido, fonte Bardo e limites separados. |
 | Palavras de Interrupção | Pendente: Reação e uso de Inspiração após a rolagem e antes do veredito/dano, com alcance, audição, visão e imunidade a encanto. |
 | Perícia Inigualável | Pendente: dado próprio em teste de habilidade após o d20, usando os mesmos checkpoints. |
 | Inspiração de Combate | Pendente: alternativas de dano e CA do beneficiário, com a Reação correta para CA. Não cobrar Ação Bônus novamente. |
@@ -130,7 +130,62 @@ custos, cliques repetidos e concorrência; dados continuam no servidor.
 Limites explícitos: Inspiração ainda concede somente a personagens; NPCs e
 consumo em testes livres sem checkpoint pós-d20 permanecem assistidos. A duração
 na exploração depende do Mestre. Contra-encanto não cobre saves manuais sem
-contexto tipado de encanto/medo. Não foram concluídos Segredos Mágicos, Palavras
+contexto tipado de encanto/medo. Naquele bloco ainda não estavam concluídos Segredos Mágicos, Palavras
 de Interrupção, Perícia Inigualável, Inspiração de Combate ou Magia de Batalha.
 A classe inteira continua em implementação; nenhum novo restart foi autorizado
 ou executado neste bloco.
+
+
+## Terceiro bloco — Segredos Mágicos
+
+Implementado nos fontes, ainda sem publicação. As regras seguem a
+[classe Bardo das Regras Básicas 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes#Bard),
+com o catálogo PHB 2014 já existente, sem conteúdo de 2024.
+
+### Escolhas e uso
+
+- No Level Up de **Conhecimento 6**, escolha dois truques/magias de qualquer
+  classe até o 3º nível. Eles não ocupam o limite normal de magias conhecidas.
+- Nos níveis de **Bardo 10, 14 e 18**, escolha mais dois, respectivamente até
+  5º, 7º e 9º nível (ou truques). Essas concessões ocupam o limite de conhecidas,
+  inclusive se a escolha for um truque. Os truques comuns mantêm seu próprio teto.
+- O novo seletor oferece busca, duas escolhas sem repetição e descrição de cada
+  magia. Informa se há execução registrada no motor ou se a resolução depende
+  do Mestre. O selo não promete automação de todas as exceções da magia: os
+  requisitos continuam conferidos pelo executor ao conjurar.
+- Ao concluir o nível, a ficha mostra o selo **Segredo Mágico**. A magia aparece
+  no repertório da fonte **Bardo**, usa Carisma, CD/ataque derivados e os mesmos
+  espaços, componentes, economia e targeting existentes. Uma magia assistida
+  continua disponível no catálogo, sem criar um executor fictício para ela.
+
+As escolhas ficam em `classState.choices` pelos IDs das quatro concessões; o
+histórico do Level Up guarda o que foi adquirido. As linhas de Segredos são
+DERIVADAS no DTO/repertório, sem copiar a mesma verdade para `spells.list`.
+Salvar o livro comum preserva os Segredos e os espaços já gastos. O teto comum
+é derivado no servidor descontando apenas os Segredos normais; os adicionais
+não o reduzem. O salvamento legado do livro agora também incrementa a versão
+com CAS para não sobrescrever uma ficha alterada durante a transação.
+
+Reduzir nível ou perder o Colégio do Conhecimento remove o acesso à concessão
+inativa, mesmo que uma cópia antiga do DTO tenha sido gravada na lista. O limite
+é o da classe **na concessão**, não o maior espaço multiclasse nem o nível atual
+mais alto. A escolha do nível 6 não vira uma escolha de 9º nível retroativamente.
+A progressão normal não libera a troca das escolhas anteriores. Correções de
+fichas legadas sem essas escolhas cabem ao Mestre; não houve migração nem
+preenchimento automático de personagens existentes.
+
+### Validação
+
+38 verificações novas em cluster PostgreSQL próprio descartável: listas completas,
+níveis de cada concessão, truques, duplicatas, erros sem alteração, Level Up real,
+limites, fonte/Carisma, salvamento do livro, slots preservados e redução de nível,
+inclusive clones do DTO. Mais 289 regressões de Bardo/Bárbaro aprovadas.
+Chromium com API simulada validou o seletor real em desktop/celular, busca sem
+perder seleção, opções repetidas desabilitadas e as indicações de suporte.
+Typechecks e build integral isolado aprovados, incluindo as 51 guardas de build.
+Nenhum teste usou dados reais da campanha.
+
+Este bloco não inclui Palavras de Interrupção, Perícia Inigualável, Inspiração
+de Combate ou Magia de Batalha. Esses recursos continuam pendentes, assim como
+a conclusão da classe e sua publicação. O Grimório com páginas animadas segue
+na frente de UI já combinada.

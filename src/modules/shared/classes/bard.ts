@@ -1,3 +1,4 @@
+import { magicalSecretChoice } from '../spells/magical-secrets.js';
 import type {
   ClassDefinition,
   ClassFeatureDefinition,
@@ -119,10 +120,10 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
     description:
       'Como ação, você inicia uma apresentação que dura até o fim do seu próximo turno: os aliados a até 9 m (30 pés) que puderem ouvir você têm vantagem nos testes de resistência contra ser enfeitiçados ou amedrontados.',
   },
-  // PENDENTE (Fase 4): os Segredos Mágicos escolhem magias de QUALQUER classe
-  // (2 no 10º nível, 2 no 14º e 2 no 18º) — depende do catálogo de magias.
+  // Escolhas do catálogo PHB por concessão; a fonte continua sendo Bardo.
   {
     id: 'magical-secrets',
+    choice: magicalSecretChoice(10),
     name: 'Segredos Mágicos',
     level: 10,
     description:
@@ -130,12 +131,14 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
   },
   {
     id: 'magical-secrets-14',
+    choice: magicalSecretChoice(14),
     name: 'Segredos Mágicos',
     level: 14,
     description: 'Aprenda mais duas magias de qualquer classe (de um nível que você possa lançar).',
   },
   {
     id: 'magical-secrets-18',
+    choice: magicalSecretChoice(18),
     name: 'Segredos Mágicos',
     level: 18,
     description: 'Aprenda mais duas magias de qualquer classe (de um nível que você possa lançar).',
@@ -155,8 +158,7 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
 //
 // PENDENTE (Fase 5): Palavras de Interrupção, Inspiração de Combate e Magia de
 // Batalha acontecem em combate (reação, dano extra, magia + ataque).
-// PENDENTE (Fase 4): Segredos Mágicos Adicionais escolhem magias de qualquer
-// classe — depende do catálogo de magias.
+// Segredos Mágicos Adicionais usam o catálogo PHB e o mesmo fluxo do Level Up.
 // ---------------------------------------------------------------------------
 
 const BARD_SUBCLASSES: SubclassDefinition[] = [
@@ -188,6 +190,7 @@ const BARD_SUBCLASSES: SubclassDefinition[] = [
       },
       {
         id: 'additional-magical-secrets',
+    choice: magicalSecretChoice(6),
         name: 'Segredos Mágicos Adicionais',
         level: 6,
         description:

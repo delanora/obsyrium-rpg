@@ -1,3 +1,4 @@
+import { bardMagicalSecrets } from '../../shared/spells/magical-secrets.js';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma.js';
 import { HttpError } from '../../../lib/http-error.js';
@@ -93,6 +94,7 @@ export interface RepertoireSnapshot {
     id: string;
     classes: unknown;
     spells: unknown;
+    classState: unknown;
     strength: number;
     dexterity: number;
     constitution: number;
@@ -167,9 +169,11 @@ function characterViews(row: RepertoireSnapshot['character'] & object): SourceRe
       level: entry.level,
     });
 
+    const secrets=classKey==='bard'?bardMagicalSecrets(row.classes,row.classState):[];
+    const secretIds=new Set(secrets.map(s=>s.spell.id));
     const rows: RepertoireSpellView[] = [];
     for (const spell of list) {
-      if (spell.classKey !== classKey) continue;
+      if (spell.classKey !== classKey || spell.magicalSecret) continue;
       const resolved = getSpell(spell.id);
       // Linha de magia fora do catálogo é ignorada pelo repertório (texto livre
       // não é conjurável pela engine).
@@ -183,7 +187,7 @@ function characterViews(row: RepertoireSnapshot['character'] & object): SourceRe
         // persistida em fonte que não lista a magia não autoriza conjuração
         // (a autorização também reconfere — ver `resolveSpellAuthorization`).
         onSourceList:
-          granted ||
+          granted || secretIds.has(resolved.id) ||
           (definition.spellListKey
             ? spellOnList(resolved.id, definition.spellListKey)
             : false),
@@ -215,6 +219,8 @@ function characterViews(row: RepertoireSnapshot['character'] & object): SourceRe
         alwaysPrepared: true,
       });
     }
+
+    for(const {spell} of secrets){if(!rows.some(r=>r.spellId===spell.id))rows.push({spellId:spell.id,name:spell.namePt,level:spell.level,onSourceList:true,known:true,recorded:true,preparedActive:true,preparedPlanned:true,planDefined:false,alwaysPrepared:false});}
 
     const hasPlan = rows.some((row) => row.planDefined);
     views.push({

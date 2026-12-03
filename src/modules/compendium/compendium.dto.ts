@@ -83,6 +83,7 @@ export interface CompendiumBackgroundDto {
  * mecânica estruturada (dano/cura) em texto pronto para exibição.
  */
 export interface CompendiumSpellDto {
+  executionAvailable: boolean;
   key: string;
   name: string;
   /** Nome em inglês (referência do livro). */

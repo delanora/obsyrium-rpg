@@ -237,6 +237,7 @@ export interface TransferTarget {
 }
 
 export interface Spell {
+  magicalSecret?: boolean;
   id: string;
   name: string;
   level: number;
@@ -765,6 +766,8 @@ export interface ClassEntry {
     cantripsKnown: number;
     /** Magias conhecidas; `null` para quem prepara. */
     spellsKnown: number | null;
+    /** Teto de magias comuns, descontando os Segredos Mágicos normais. */
+    ordinarySpellsKnown?: number | null;
     /** Nível máximo de magia conjurável nesta classe. */
     maxSpellLevel: number;
     /** Tamanho do grimório (só Mago); `null` nas demais. */
@@ -1250,6 +1253,7 @@ export interface CompendiumBackground {
  * Uma magia do compêndio (catálogo do PHB 2014, somente leitura).
  */
 export interface CompendiumSpell {
+  executionAvailable?: boolean;
   key: string;
   name: string;
   /** Nome em inglês (referência do livro). */

@@ -175,6 +175,8 @@ export const inventoryItemSchema = z.object({
 export const inventoryListSchema = z.array(inventoryItemSchema).max(300);
 
 export const spellSchema = z.object({
+  /** Selo DERIVADO. Não autoriza uma magia sem a concessão válida em classState. */
+  magicalSecret: z.boolean().optional(),
   id: z.string().min(1),
   name: z.string().trim().min(1, 'A magia precisa de um nome.').max(120),
   level: z.number().int().min(0).max(9),

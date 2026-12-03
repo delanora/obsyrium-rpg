@@ -18120,3 +18120,8 @@ body:has(.app-shell.has-ongoing-combat) .roll-log-fab:is(:hover, :focus-visible)
 .bard-performance-panel h4 {margin-top:1rem;margin-bottom:.35rem;}
 .bard-performance-panel .btn {margin:.25rem .4rem .25rem 0;}
 .bard-performance-panel label {display:block;margin-top:.5rem;}
+
+/* Segredos Mágicos: escolhas de progressão sem uma lista interminável de botões. */
+.magical-secrets-choice { min-width: 0; }
+.magical-secrets-choice select, .magical-secrets-choice input { max-width: 100%; }
+.magical-secrets-choice small { display: block; margin-top: .4rem; line-height: 1.5; color: var(--text-muted); }

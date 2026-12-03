@@ -3262,6 +3262,7 @@ export async function setClassSpellbook(
         subclassId: subclassDefinition?.id ?? null,
         classLevel: entry.level,
         preparedCount,
+        classState: character.classState,
       },
       input.entries,
     );
@@ -3297,10 +3298,9 @@ export async function setClassSpellbook(
       list,
     };
 
-    return tx.character.update({
-      where: { userId: actor.userId },
-      data: { spells: nextState as unknown as Prisma.InputJsonValue },
-    });
+    const written=await tx.character.updateMany({where:{id:character.id,version:character.version},data:{spells:nextState as unknown as Prisma.InputJsonValue,version:{increment:1}}});
+    if(written.count!==1)throw new HttpError('A ficha mudou; recarregue o repertório.',409,'CONFLICT');
+    return tx.character.findUniqueOrThrow({where:{id:character.id}});
   });
 
   await publishChange(actor, updated, { spellbook: input });

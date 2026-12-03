@@ -307,9 +307,9 @@ export function SpellsSection({
               <SpellPicker
                 key={entry.classKey}
                 entry={entry}
-                allSpells={catalogSpells}
+                allSpells={catalogSpells.filter(s=>!list.some(grant=>grant.magicalSecret&&grant.classKey===entry.classKey&&grant.id===s.key))}
                 current={list.filter(
-                  (spell) => spell.classKey === entry.classKey && !spell.oath && !spell.race,
+                  (spell) => spell.classKey === entry.classKey && !spell.oath && !spell.race && !spell.magicalSecret,
                 )}
                 onSaved={(saved) => update({ spells: saved.spells })}
               />
@@ -525,13 +525,13 @@ export function SpellsSection({
                 .map((spell) => {
                   // Magias DERIVADAS (juramento ou raça): sempre preparadas, fora
                   // do limite e não editáveis/removíveis.
-                  const derived = Boolean(spell.oath || spell.race);
+                  const derived = Boolean(spell.oath || spell.race || spell.magicalSecret);
                   return (
                     <li
                       className={
                         spell.oath ? 'spell-row oath' : spell.race ? 'spell-row race' : 'spell-row'
                       }
-                      key={spell.id}
+                      key={`${spell.classKey}:${spell.id}`}
                     >
                       <input
                         type="checkbox"
@@ -539,7 +539,8 @@ export function SpellsSection({
                         disabled={lockedConstruction || derived}
                         aria-label={`Preparada: ${spell.name}`}
                         title={
-                          spell.oath
+                          spell.magicalSecret
+                            ? 'Conhecida como magia de Bardo' : spell.oath
                             ? 'Sempre preparada (magia de Juramento)'
                             : spell.race
                               ? 'Magia racial (sempre disponível)'
@@ -583,7 +584,7 @@ export function SpellsSection({
                         ariaLabel="Descrição da magia"
                         onCommit={(value) => patchSpell(spell.id, { description: value })}
                       />
-                      {spell.oath ? (
+                      {spell.magicalSecret ? <span className="spell-oath-badge"><Icon name="sparkle" size={12}/> Segredo Mágico{catalogSpells.find(s=>s.key===spell.id)?.executionAvailable?'':' · Resolução pelo Mestre'}</span> : spell.oath ? (
                         <span
                           className="spell-oath-badge"
                           title="Magia de Juramento: sempre preparada e fora do limite de preparadas"

@@ -13,7 +13,7 @@ export const CreationSpellSelection = forwardRef<CreationSpellSelectionHandle, {
   entry: ClassEntry; mode: 'cantrips' | 'spells'; allSpells: CompendiumSpell[]; current: Spell[];
   disabled: boolean; onSaved: (character: Character) => void; onReadyChange?: (ready: boolean) => void;
 }>(function CreationSpellSelection({ entry, mode, allSpells, current, disabled, onSaved, onReadyChange }, ref) {
-  const initial = () => new Map(current.filter(spell => !spell.oath && !spell.race).map(spell => [spell.id, spell.prepared]));
+  const initial = () => new Map(current.filter(spell => !spell.oath && !spell.race && !spell.magicalSecret).map(spell => [spell.id, spell.prepared]));
   const [selection, setSelection] = useState(initial);
   const selectionRef = useRef(selection); selectionRef.current = selection;
   const savedFingerprint = useRef(JSON.stringify([...initial()].sort()));
@@ -23,10 +23,11 @@ export const CreationSpellSelection = forwardRef<CreationSpellSelectionHandle, {
   const saving = useRef<Promise<boolean> | null>(null);
   const [error, setError] = useState('');
   const limits = entry.spellcasting!;
-  const pool = allSpells.filter(spell => spell.classes.includes(entry.classKey) && (mode === 'cantrips' ? spell.level === 0 : spell.level === 1));
+  const secretIds=new Set(current.filter(s=>s.magicalSecret).map(s=>s.id));
+  const pool = allSpells.filter(spell => !secretIds.has(spell.key) && spell.classes.includes(entry.classKey) && (mode === 'cantrips' ? spell.level === 0 : spell.level === 1));
   const byId = new Map(allSpells.map(spell => [spell.key, spell]));
   const chosen = [...selection.keys()].filter(key => pool.some(spell => spell.key === key));
-  const limit = mode === 'cantrips' ? limits.cantripsKnown : limits.spellsKnown ?? limits.grimoireSize ?? limits.preparedCount ?? 0;
+  const limit = mode === 'cantrips' ? limits.cantripsKnown : limits.ordinarySpellsKnown ?? limits.spellsKnown ?? limits.grimoireSize ?? limits.preparedCount ?? 0;
   const preparesFromList = mode === 'spells' && limits.spellsKnown === null && limits.grimoireSize === null;
   const visible = pool.filter(spell => `${spell.name} ${spell.school}`.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR'))).sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
   const detail = pool.find(spell => spell.key === preview) ?? pool.find(spell => chosen.includes(spell.key)) ?? visible[0];

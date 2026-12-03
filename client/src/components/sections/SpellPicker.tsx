@@ -81,7 +81,7 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
   // Classes de lista fixa limitam o TOTAL de magias (conhecidas ou grimório);
   // quem só PREPARA (Clérigo, Druida, Paladino) não tem teto de lista, apenas
   // de quantas ficam preparadas. O servidor é quem revalida.
-  const totalLimit = limits.spellsKnown ?? limits.grimoireSize ?? null;
+  const totalLimit = limits.ordinarySpellsKnown ?? limits.spellsKnown ?? limits.grimoireSize ?? null;
   const preparedLimit =
     limits.preparedCount !== null && limits.preparedCount > 0 ? limits.preparedCount : null;
 

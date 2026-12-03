@@ -1,3 +1,4 @@
+import { MagicalSecretsChoice } from './MagicalSecretsChoice';
 import { FightingStyleChoice } from './creation/FightingStyleChoice';
 import type { ActiveClassFeature, FeatureChoiceInfo } from '../types';
 
@@ -30,6 +31,8 @@ export function FeatureChoiceField({
     next[index] = next[index] === key ? '' : key;
     onChange(next);
   }
+
+  if (['additional-magical-secrets','magical-secrets','magical-secrets-14','magical-secrets-18'].includes(info.featureId))return <MagicalSecretsChoice info={info} values={values} disabled={disabled} onChange={onChange}/>;
 
   if (info.featureId.endsWith('fighting-style') && info.count === 1) {
     return <FightingStyleChoice options={info.options} control={{ value: values[0] ?? '', disabled, onChange: value => onChange([value]) }} />;

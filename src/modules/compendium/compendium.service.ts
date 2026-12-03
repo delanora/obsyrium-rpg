@@ -1,3 +1,4 @@
+import { spellExecutionDefinition } from '../spells/execution/spell-execution-registry.js';
 import { CLASS_DEFINITIONS } from '../shared/classes/index.js';
 import { BACKGROUND_CATALOG, RACE_CATALOG, type RaceOption } from '../shared/creation.js';
 import { allWeapons } from '../shared/weapons/index.js';
@@ -31,6 +32,7 @@ function spellDamageSummary(spell: Spell): string | null {
 function toSpell(spell: Spell): CompendiumSpellDto {
   return {
     key: spell.id,
+    executionAvailable: spellExecutionDefinition(spell.id)!==null,
     name: spell.namePt,
     nameEn: spell.nameEn,
     level: spell.level,

@@ -1,3 +1,4 @@
+import { bardMagicalSecrets } from './magical-secrets.js';
 import { getSpell, SPELL_SCHOOL_LABELS } from './index.js';
 import { thirdCasterAllowsSpell } from './class-lists.js';
 import {
@@ -44,6 +45,7 @@ export interface SpellbookContext {
   classLevel: number;
   /** Limite de preparadas (de `preparedSpellCountFor`); null = não prepara. */
   preparedCount: number | null;
+  classState?: unknown;
 }
 
 export interface SpellbookResult {
@@ -93,6 +95,7 @@ export function validateSpellbook(
     };
   }
 
+  const authorizedSecrets = context.classKey==='bard' ? new Set(bardMagicalSecrets([{classKey:'bard',level:context.classLevel,subclass:context.subclassId??''}],context.classState).map(s=>s.spell.id)) : new Set<string>();
   const isThirdCaster = context.subclassId !== null && context.subclassId in THIRD_CASTER_IDS;
   const seen = new Set<string>();
   const resolved: ResolvedSpell[] = [];
@@ -109,7 +112,7 @@ export function validateSpellbook(
     }
     seen.add(key);
 
-    if (!classKnowsSpell(context, key)) {
+    if (!classKnowsSpell(context, key) && !authorizedSecrets.has(key)) {
       const listName = isThirdCaster ? 'Mago' : context.className;
       return {
         error: `${spell.namePt} não está na lista de magias de ${listName}.`,
@@ -142,8 +145,11 @@ export function validateSpellbook(
     });
   }
 
-  const cantrips = resolved.filter((spell) => spell.level === 0);
-  const leveled = resolved.filter((spell) => spell.level > 0);
+  const secrets = context.classKey === 'bard' ? bardMagicalSecrets([{classKey:'bard',level:context.classLevel,subclass:context.subclassId??''}],context.classState) : [];
+  const secretIds=new Set(secrets.map(s=>s.spell.id));
+  const ordinary=resolved.filter(s=>!secretIds.has(s.key));
+  const cantrips = ordinary.filter((spell) => spell.level === 0);
+  const leveled = ordinary.filter((spell) => spell.level > 0);
 
   if (cantrips.length > limits.cantripsKnown) {
     return {
@@ -153,7 +159,7 @@ export function validateSpellbook(
   }
 
   // Classes de lista fixa: limite = magias conhecidas.
-  if (limits.spellsKnown !== null && leveled.length > limits.spellsKnown) {
+  if (limits.spellsKnown !== null && leveled.length + secrets.filter(s=>!s.additional).length > limits.spellsKnown) {
     return {
       error: `${context.className} conhece no máximo ${limits.spellsKnown} magia(s) neste nível.`,
       spells: [],
