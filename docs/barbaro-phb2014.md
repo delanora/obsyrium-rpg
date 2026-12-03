@@ -1,7 +1,8 @@
 # Bárbaro PHB 2014 — execução por classe
 
 Estado em 02/12/2026: implementação validada em espelho isolado e integrada em commit próprio.
-Não publicada; não houve migration, geração Prisma ou reinício do serviço ativo.
+Publicada com autorização em 02/12/2026, com reinício controlado de grimorio.service.
+Não houve migration ou geração Prisma. Relatório: `publicacao-barbaro-20261202.md`.
 O catálogo não equivale a automação irrestrita: os limites assistidos abaixo fazem
 parte do contrato acordado com o responsável.
 
@@ -80,7 +81,7 @@ combate, calendário, visão remota, audição, viagem, voo ou queda automático
 Senso de Perigo depende da percepção do perigo confirmada pelo Mestre. Aspectos
 narrativos (visão da Águia, rastreamento/viagem do Lobo e situações específicas
 com objetos do Urso) permanecem descritos para adjudicação. Não se declara o
-PHB completo nem a classe aceita em produção antes da validação do responsável.
+PHB completo nem a classe aceita em produção antes da validação do responsável. O aceite manual desta publicação ainda está pendente.
 
 A publicação exige autorização específica do SHA e do restart necessário,
 com backup, composição operacional preservada e rollback compatível.

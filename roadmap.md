@@ -142,9 +142,13 @@ Fúria Implacável, Presença Intimidante, Retaliação, escolhas totêmicas ind
 rituais assistidos e fogo periférico no token/avatar. Servidor conserva custos,
 versão, idempotência e resolvedores existentes. Decisões sensoriais/tempo de
 exploração, voo/pouso e exceções narrativas continuam com o Mestre.
-146 verificações isoladas e Chromium aprovados; publicação específica e aceite
-manual pendentes. Escopo, decisões e limites em `docs/barbaro-phb2014.md`.
-Não avançar para outra classe antes da revisão deste conjunto.
+Publicado com autorização em 02/12/2026 no SHA `f220c7f`, sem migration/geração
+Prisma; restart somente de `grimorio.service`. 324 verificações isoladas, Chromium,
+integridade HTTP, health e preservação de banco/WIPs aprovados; aceite manual
+pendente. Relatório: `docs/publicacao-barbaro-20261202.md`. Escopo e limites em
+`docs/barbaro-phb2014.md`. Próxima classe autorizada: Bardo (Conhecimento e Bravura).
+Segredos Mágicos permitirá todo o catálogo PHB 2014, com indicação explícita das
+magias que ainda exigem resolução assistida pelo Mestre.
 
 **Publicação em 01/12/2026:** conjunto do motor até o SHA funcional
 `4ee59088927a7e53f9459ada692fdf56045a2d61` ativado com autorização, incluindo
