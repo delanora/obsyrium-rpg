@@ -1,3 +1,4 @@
+import { superiorBardicInspirationState } from '../shared/bard.js';
 import { endSurpriseTurn } from './surprise.service.js';
 import { frightenedVisibleSource } from './frightened-spatial.js';
 import { barbarianAttackAuras } from './barbarian-auras.js';
@@ -74,7 +75,7 @@ import { getBroadcaster } from '../../realtime/hub.js';
 import { characterArmorClass, characterCritThreshold } from '../characters/armor-class.js';
 import { resolveAttackOutcome, selectAttackRoll, type AttackRollSource } from './attack-resolution.js';
 import { toSheetDto } from '../characters/characters.service.js';
-import { characterClassAdjustments } from '../characters/characters.dto.js';
+import { characterClassAdjustments, toCharacterDto } from '../characters/characters.dto.js';
 import {
   availableQuantity,
   reservedQuantities,
@@ -1095,7 +1096,20 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
     const disadvantage = deriveConditionEffects(combatantMechanicalState(combatant)).checkDisadvantage;
     const feral = !!combatant.character && barbarianProfile(combatant.character).level >= 7;
     const { first, second, roll } = initiativeDice(disadvantage, feral);
-    const total = roll + combatant.dexterityMod;
+    // A iniciativa usa o mesmo cálculo da ficha, incluindo Pau para Toda Obra,
+    // atributos efetivos e o bônus explícito. O campo legado do combatente é
+    // preservado para criaturas; não reinterpretar seus dados persistidos.
+    const modifier = combatant.character ? toCharacterDto(combatant.character).derived.initiative : combatant.dexterityMod;
+    const total = roll + modifier;
+    if (combatant.character) {
+      const resource = characterClassAdjustments(combatant.character).resources.find(item => item.id === 'bardic-inspiration');
+      const next = superiorBardicInspirationState(combatant.character.classes, combatant.character.classState, resource);
+      if (next) {
+        const changed = await db.character.updateMany({where:{id:combatant.character.id,version:combatant.character.version},data:{classState:next as unknown as Prisma.InputJsonValue,version:{increment:1}}});
+        if (!changed.count) throw new HttpError('A reserva de Inspiração mudou; confira a ficha.',409,'CONFLICT');
+        updatedCharacters.push(combatant.character.id);
+      }
+    }
     await db.combatant.update({ where: { id: combatant.id }, data: { initiative: total, initiativeRoll: roll } });
     if (combat.status === 'ACTIVE') {
       const current = orderCombatants(combat.combatants)[combat.currentIndex];
@@ -1104,7 +1118,7 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
       await preserveCurrentDeathKey(db, combat, current, index, updatedCharacters);
       await db.combat.update({ where: { id: combat.id }, data: { currentIndex: index } });
     }
-    return { kind: 'initiative' as const, actorName: combatant.name, expression: disadvantage !== feral ? (feral ? '1d20 (vantagem)' : '1d20 (desvantagem)') : '1d20', rolls: second === null ? [roll] : [first, second], sides: 20, modifier: combatant.dexterityMod, total, crit: roll === 20, at: new Date().toISOString() };
+    return { kind: 'initiative' as const, actorName: combatant.name, expression: disadvantage !== feral ? (feral ? '1d20 (vantagem)' : '1d20 (desvantagem)') : '1d20', rolls: second === null ? [roll] : [first, second], sides: 20, modifier, total, crit: roll === 20, at: new Date().toISOString() };
   });
   for (const id of updatedCharacters) await publishCharacter(id);
   const initiativeCombat = await loadCombatById(selectedCombat.id);

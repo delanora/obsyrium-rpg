@@ -317,6 +317,12 @@ export function featureChoiceInfo(
       feature.choice?.options ??
       []
     )
+      // PHB 2014: a Especialização do Bardo dobra apenas perícias. A lista
+      // dinâmica de proficiências não pode reintroduzir ferramentas ou repetir
+      // uma perícia já escolhida na outra concessão de Especialização.
+      .filter((option) => definition.key !== 'bard' || feature.choice?.apply !== 'expertise' ||
+        (SKILL_KEYS.includes(option.key) && !features.some(other => other.id !== feature.id &&
+          other.choice?.apply === 'expertise' && (chosen[other.id] ?? []).includes(option.key))))
       // `excludeChosen`: tira o que já foi aprendido nas OUTRAS características
       // desta classe (a própria característica mantém as suas escolhas).
       .filter((option) => !learnedElsewhere(features, chosen, feature).has(option.key))

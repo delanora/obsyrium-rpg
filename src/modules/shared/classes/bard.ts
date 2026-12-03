@@ -3,7 +3,7 @@ import type {
   ClassFeatureDefinition,
   SubclassDefinition,
 } from './types.js';
-import { EXPERTISE_CHOICE_OPTIONS, SKILL_CHOICE_OPTIONS } from './option-lists.js';
+import { SKILL_CHOICE_OPTIONS } from './option-lists.js';
 
 // ---------------------------------------------------------------------------
 // Bardo (Bard) — PHB 2014
@@ -67,13 +67,13 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
     name: 'Especialização',
     level: 3,
     description:
-      'Escolha duas proficiências (perícias ou ferramentas de ladrão): nelas o bônus de proficiência é dobrado.',
+      'Escolha duas perícias em que já tenha proficiência: nelas o bônus de proficiência é dobrado.',
     effect: { type: 'expertise', value: 2 },
     choice: {
-      prompt: 'Especialização (2 perícias ou ferramentas com proficiência)',
+      prompt: 'Especialização (2 perícias com proficiência)',
       count: 2,
       apply: 'expertise',
-      options: EXPERTISE_CHOICE_OPTIONS,
+      options: SKILL_CHOICE_OPTIONS,
     },
   },
   {
@@ -83,10 +83,10 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
     description: 'Escolha mais duas proficiências para receber Especialização.',
     effect: { type: 'expertise', value: 2 },
     choice: {
-      prompt: 'Especialização aprimorada (mais 2 perícias ou ferramentas)',
+      prompt: 'Especialização aprimorada (mais 2 perícias com proficiência)',
       count: 2,
       apply: 'expertise',
-      options: EXPERTISE_CHOICE_OPTIONS,
+      options: SKILL_CHOICE_OPTIONS,
     },
   },
   {

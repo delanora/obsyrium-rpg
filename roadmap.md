@@ -150,6 +150,14 @@ pendente. Relatório: `docs/publicacao-barbaro-20261202.md`. Escopo e limites em
 Segredos Mágicos permitirá todo o catálogo PHB 2014, com indicação explícita das
 magias que ainda exigem resolução assistida pelo Mestre.
 
+**Bardo — primeiro bloco (02/12/2026):** iniciada a classe seguinte, com correção
+de Especialização (somente perícias proficientes, sem repetir a concessão),
+iniciativa usando o cálculo da ficha e Inspiração Superior no nível 20.
+33 verificações isoladas aprovadas; integração e publicação próprias, sem alterar
+a ativação do Bárbaro. Colégios do Conhecimento/Bravura, Canção de Descanso,
+Contra-encanto, Segredos Mágicos e reações específicas seguem em implementação.
+Escopo, decisão do responsável e pendências em `docs/bardo-phb2014.md`.
+
 **Publicação em 01/12/2026:** conjunto do motor até o SHA funcional
 `4ee59088927a7e53f9459ada692fdf56045a2d61` ativado com autorização, incluindo
 magias, recursos e Hotbar descritos abaixo. Frontend/backend publicados em
