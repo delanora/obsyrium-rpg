@@ -3437,7 +3437,7 @@ export interface CombatResolutionActionDto {
 }
 
 export interface CombatResolutionCardDto {
-  cuttingWords?: {id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;total:number;natural:number;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean;context?:'attack'|'check'};
+  cuttingWords?: {id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;total:number;natural:number;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean;context?:'attack'|'check'|'damage';damageComponents?:{index:number;type:string|null;total:number}[]};
   inspirationDecision?: { magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: 'skill' | 'ability' | 'save'; key: string; dc: number };
   id: string;

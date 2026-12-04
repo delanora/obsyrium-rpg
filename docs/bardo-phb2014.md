@@ -49,7 +49,7 @@ A ficha é republicada após a atualização e os controles existentes recebem o
 | Canção de Descanso | Segundo bloco: apresentação indicada, ouvintes confirmados pelo Mestre e cura única ao concluir descanso individual/coletivo com gasto real de Dado de Vida. |
 | Contra-encanto | Segundo bloco: Ação, duração por turno, encerramento e vantagem em salvaguardas canônicas de efeitos de encanto/medo. Contextos sem definição tipada seguem assistidos. |
 | Segredos Mágicos | Terceiro bloco: escolhas por concessão (Conhecimento 6; todos 10/14/18), catálogo completo até o nível permitido, fonte Bardo e limites separados. |
-| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Quinto bloco acrescenta testes públicos solicitados em combate; sexto bloco acrescenta ataques mágicos únicos de personagens no resolvedor automático. Redução de dano e demais contextos continuam pendentes. |
+| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Quinto bloco acrescenta testes públicos solicitados em combate; sexto bloco acrescenta ataques mágicos únicos de personagens no resolvedor automático. Sétimo bloco acrescenta a redução de dano de ataques comuns; dano mágico e demais contextos continuam pendentes. |
 | Perícia Inigualável | Pendente: dado próprio em teste de habilidade após o d20, usando os mesmos checkpoints. |
 | Inspiração de Combate | Pendente: alternativas de dano e CA do beneficiário, com a Reação correta para CA. Não cobrar Ação Bônus novamente. |
 | Ataque Extra da Bravura | Catálogo já declara nível 6; verificar cobertura no executor e regressões, sem somar ataques de classes distintas. |
@@ -336,3 +336,62 @@ preservar suporte às duas fases deste checkpoint enquanto houver decisões aber
 não restaurar um backend que interprete Palavras como uma escolha de Inspiração.
 Continuam pendentes redução de dano, contextos especiais, Perícia Inigualável,
 Inspiração de Combate e Magia de Batalha.
+
+
+## Sétimo bloco — Palavras de Interrupção no dano de ataques comuns (04/12/2026)
+
+O Bardo do Conhecimento pode guardar sua Reação para o dano. Se recusar reduzir
+um ataque que acerta, recebe outra janela depois da rolagem do dano e antes da
+sua aplicação. Se já gastou a Reação para reduzir o ataque, não recebe a janela
+de dano. Críticos também permitem reduzir o dano, preservando o acerto automático.
+
+O card mostra o dano bruto e suas parcelas. O Mestre confirma os fatos incertos
+de elegibilidade, como nas janelas anteriores. O dono do Bardo escolhe a parcela
+e usa **Palavras de Interrupção**, ou recusa sem custo. O servidor rola o dado do
+nível do Bardo, gasta uma Inspiração e a Reação e retoma a resolução. O mesmo dano
+já rolado é preservado, incluindo crítico, bônus e Ataque Furtivo. Não há outro
+d20, consumo de Ação ou de munição.
+
+### Adjudicação explícita do Obsyrium para dano misto
+
+Por decisão do responsável (04/12/2026), **o Bardo escolhe a parcela antes das
+resistências**. Exemplo: com cortante e fogo, escolher fogo mantém o cortante
+intacto; primeiro se subtrai o dado do fogo, depois se aplica resistência ao fogo.
+A parcela cai até zero. A sobra do dado não migra automaticamente para outro tipo.
+Essa distribuição é uma adjudicação do aplicativo para a lacuna do PHB 2014,
+não uma regra de escolha de parcela explicitamente escrita no livro.
+
+O servidor rejeita parcela inexistente/zerada ou ausência de escolha quando há
+várias parcelas. O jogador não envia o valor do dado nem o dano resultante.
+A fila mantém a ordem da iniciativa e revalida o contexto. Até concluir, PV,
+concentração e morte permanecem intactos. Depois, o dano reduzido passa pelo
+mesmo motor de resistências, PV, concentração e morte utilizado antes.
+
+Falha ao gravar o dano reverte os custos da decisão atual e mantém todas as
+rolagens originais. Retries e concorrência não duplicam custos/dano. Recibos
+intermediários recebem o desfecho final. A resposta pública de retry não inclui
+o checkpoint interno. O Mestre pode cancelar, inclusive se o contexto mudou;
+custos do ataque já comprometidos permanecem gastos. Encerrar o combate cancela
+a fila sem aplicar o dano pendente.
+
+### Escopo e validação
+
+Ataques comuns com arma/golpe desarmado pelo resolvedor atual, incluindo criaturas
+públicas. Dano inteiramente fixo, sem rolagem, não abre esta janela. Sem nova
+automação para dano mágico, áreas, múltiplos alvos/raios, oportunidades, ataques
+preparados, multiataques, lendários, participantes ocultos ou exploração.
+
+43 verificações novas em PostgreSQL próprio descartável e HTTP real: crítico,
+dados preservados, escolha da parcela, resistência posterior, limite em zero,
+permissões, recusa, ambas as janelas, rollback forçado, retry, concorrência,
+privacidade do checkpoint, dois Bardos, criatura pública e fim do combate.
+552 regressões de magias/Bardo/Bárbaro aprovadas. Os testes anteriores de reação
+de ataque agora recusam explicitamente a nova janela de dano quando precisam
+conferir o desfecho final. Chromium com API simulada validou o card real, escolha
+de fogo, bloqueio de uso sem seleção, payload apenas com índice, clique duplo e
+celular. Typechecks, build integral e guardas executados em espelho isolado.
+
+Nenhuma alteração de schema/migration; sem publicação ou restart. Um rollback
+futuro precisa preservar um resolvedor capaz de encerrar os checkpoints de dano,
+sem rerrolar seus dados nem apagar decisões abertas. Bardo continua em implementação;
+dano mágico e os demais recursos/contextos registrados acima permanecem pendentes.

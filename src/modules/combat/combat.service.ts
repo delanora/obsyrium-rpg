@@ -1614,6 +1614,7 @@ export interface AttackResolutionOptions<TReaction>
   forcedReaction?: boolean;
   /** Janela canônica da oportunidade; somente o serviço de Reações fornece. */
   cuttingWordsResolved?: boolean;
+  cuttingWordsDamage?: import('./cutting-words-checkpoint.js').WeaponDamageCheckpoint;
   cuttingWordsReceipts?: string[];
   inspirationOpportunityId?: string;
   onInspirationPending?: (db:Prisma.TransactionClient) => Promise<void>;
@@ -1968,6 +1969,15 @@ export async function resolveAttack<TReaction = never>(
     const components: DamageComponentPayload[] = [];
 
     if (hit) {
+      const pendingComponents: DamageResolutionComponent[] = [];
+      const pendingBreakdowns: DamageBreakdownPayload[] = [];
+      let hasSneak=false;
+      if(options.cuttingWordsDamage){
+        pendingComponents.push(...options.cuttingWordsDamage.components);
+        pendingBreakdowns.push(...options.cuttingWordsDamage.breakdowns);
+        rolls.push(...options.cuttingWordsDamage.rolls);
+        sneakAttackResult=options.cuttingWordsDamage.sneak;hasSneak=!!sneakAttackResult;
+      }else{
       const attackerAdjustments =
         attacker.kind === 'CHARACTER' && attacker.character
           ? characterAdjustments(attacker.character)
@@ -1992,8 +2002,6 @@ export async function resolveAttack<TReaction = never>(
       const sneakRoll = sneak && sneak.total > 0 ? sneak : null;
 
       const specs = attackDamages(attack);
-      const pendingComponents: DamageResolutionComponent[] = [];
-      const pendingBreakdowns: DamageBreakdownPayload[] = [];
       // A Fúria entra UMA vez, na primeira parcela FÍSICA. O Ataque Furtivo
       // acompanha o dano da ARMA, então entra UMA vez na primeira parcela — sem
       // depender do tipo (amarrá-lo à parcela física o descartava em armas sem
@@ -2153,6 +2161,20 @@ export async function resolveAttack<TReaction = never>(
         pendingBreakdowns.push(breakdown);
       }
 
+      hasSneak=!!sneakRoll;
+      }
+      // Dano já rolado, mas ainda sem resistências, PV, concentração ou morte.
+      if(!options.cuttingWordsDamage && target.spatialVisibility!=='master-only'&&!options.forcedReaction&&!options.legendaryAction&&!options.onResolved&&!input.multiattackId&&!input.prepared && pendingComponents.some(c=>c.rawAmount>0)&&rolls.some(r=>r.kind==='damage'&&r.rolls.length>0)){
+        const liveCombat=await loadCombatById(combat.id,db),liveSource=liveCombat.combatants.find(u=>u.id===attacker.id)!,liveTarget=liveCombat.combatants.find(u=>u.id===target.id)!;
+        const parentId=(options.operationInput??input).operationId;
+        const base:WeaponInspirationCheckpoint={status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+        const pendingWords:CuttingWordsCheckpoint={status:'pending',base,actor,sourceHash:weaponTargetHash(liveSource),receipts:[...new Set([...(options.cuttingWordsReceipts??[]),...(continuation?[continuation.operationId]:[]),parentId])],damage:{components:pendingComponents,breakdowns:pendingBreakdowns,rolls:rolls.filter(r=>r.kind==='damage'),sneak:sneakAttackResult}};
+        if(await openCuttingWords(db,liveCombat,attacker.id,parentId,pendingWords)){
+          const dto=toCombatDto(liveCombat,'MASTER');
+          for(const operationId of pendingWords.receipts)if(operationId!==parentId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,cuttingWordsPending:true} as unknown as Prisma.InputJsonValue}});
+          return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords};
+        }
+      }
       // 6.6I.1 — defesas e mutação de HP pelo núcleo COMPARTILHADO. Um ataque é
       // UM evento: as parcelas somam num único dano final, que alimenta o ciclo
       // de morte e UM teste de Concentração (quando > 0).
@@ -2203,7 +2225,7 @@ export async function resolveAttack<TReaction = never>(
 
       // Trava "uma vez por turno": só marca quando o Ataque Furtivo realmente
       // entrou neste ataque.
-      if (sneakRoll) {
+      if (hasSneak) {
         await db.combatant.update({
           where: { id: attacker.id },
           data: { sneakAttackUsedThisTurn: true },

@@ -11,6 +11,9 @@ export function CuttingWordsCard({
   value: NonNullable<CombatResolutionCardDto["cuttingWords"]>;
   disabled: boolean;
 }) {
+  const [componentIndex, setComponentIndex] = useState<number | undefined>(
+    undefined,
+  );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const flight = useRef(false),
@@ -20,7 +23,7 @@ export function CuttingWordsCard({
     flight.current = true;
     setBusy(true);
     setError("");
-    const key = action + String(applies);
+    const key = action + String(applies) + String(componentIndex);
     ids.current[key] ??= newId();
     try {
       await api(`/api/combat/cutting-words/${value.combatId}/${value.id}`, {
@@ -28,6 +31,13 @@ export function CuttingWordsCard({
         body: {
           action,
           applies,
+          ...(value.context === "damage" && action === "use"
+            ? {
+                damageComponentIndex:
+                  componentIndex ??
+                  (value.damageComponents?.length === 1 ? 0 : undefined),
+              }
+            : {}),
           expectedVersion: value.characterVersion,
           expectedCombatVersion: value.combatVersion,
           operationId: ids.current[key],
@@ -51,11 +61,46 @@ export function CuttingWordsCard({
         {value.rollerName} · {value.attackName}
       </p>
       <p>
-        d20 {value.natural} · total provisório {value.total}. {value.context==='check'?'O teste ainda não foi concluído.':'O acerto ainda não foi revelado.'}
+        {value.context === "damage" ? (
+          `Dano rolado: ${value.total}. Ainda não aplicado.`
+        ) : (
+          <>
+            d20 {value.natural} · total provisório {value.total}.{" "}
+            {value.context === "check"
+              ? "O teste ainda não foi concluído."
+              : "O acerto ainda não foi revelado."}
+          </>
+        )}
       </p>
       <p>
-        Usar Reação e um uso de Inspiração para subtrair d{value.sides} {value.context==='check'?'deste teste.':'deste ataque.'}
+        Usar Reação e um uso de Inspiração para subtrair d{value.sides}{" "}
+        {value.context === "damage"
+          ? "da parcela escolhida, antes das resistências. A parcela pode cair até zero."
+          : value.context === "check"
+            ? "deste teste."
+            : "deste ataque."}
       </p>
+      {value.context === "damage" ? (
+        <fieldset className="cutting-words-components">
+          <legend>Parcela de dano</legend>
+          {value.damageComponents?.map((c) => (
+            <label key={c.index}>
+              <input
+                type="radio"
+                name={`parcela-${value.id}`}
+                checked={
+                  (componentIndex ??
+                    (value.damageComponents?.length === 1 ? 0 : undefined)) ===
+                  c.index
+                }
+                disabled={disabled || busy || !value.canUse || c.total <= 0}
+                onChange={() => setComponentIndex(c.index)}
+              />
+              {c.type ?? "Sem tipo"} · {c.total}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
       {value.needsConfirmation ? (
         <p>
           O Mestre confirma visão, alcance de 18 m, audição e que o alvo não é
@@ -75,7 +120,13 @@ export function CuttingWordsCard({
       {value.canUse ? (
         <button
           className="btn btn-small"
-          disabled={disabled || busy}
+          disabled={
+            disabled ||
+            busy ||
+            (value.context === "damage" &&
+              value.damageComponents?.length !== 1 &&
+              componentIndex === undefined)
+          }
           onClick={() => void act("use")}
         >
           Usar Palavras de Interrupção
@@ -96,7 +147,7 @@ export function CuttingWordsCard({
           disabled={disabled || busy}
           onClick={() => void act("cancel")}
         >
-          {value.context==='check'?'Cancelar teste':'Cancelar ataque'}
+          {value.context === "check" ? "Cancelar teste" : "Cancelar ataque"}
         </button>
       ) : null}
     </article>

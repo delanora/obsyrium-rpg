@@ -174,6 +174,11 @@ no resolvedor automático, após Inspiração; prova com Raio de Fogo. 52 verifi
 novas, 500 regressões, Chromium e build isolado aprovados. Mesmo d20/custos, fila,
 rollback e recibos finais; múltiplos raios, conjuradores criaturas, Reações,
 redução de dano e exploração permanecem pendentes.
+Sétimo bloco (04/12): Palavras no dano rolado de ataques comuns, incluindo criaturas
+públicas. Bardo escolhe a parcela antes das resistências (adjudicação aprovada),
+sem transferir sobra; dados e custos preservados. 43 verificações novas, 552
+regressões, Chromium e build isolado aprovados. Dano mágico, áreas, reações e
+outros contextos continuam pendentes.
 Bardo continua sem publicação. Escopo e limites em `docs/bardo-phb2014.md`.
 
 **Publicação em 01/12/2026:** conjunto do motor até o SHA funcional

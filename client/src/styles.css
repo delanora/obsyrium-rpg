@@ -18125,3 +18125,9 @@ body:has(.app-shell.has-ongoing-combat) .roll-log-fab:is(:hover, :focus-visible)
 .magical-secrets-choice { min-width: 0; }
 .magical-secrets-choice select, .magical-secrets-choice input { max-width: 100%; }
 .magical-secrets-choice small { display: block; margin-top: .4rem; line-height: 1.5; color: var(--text-muted); }
+
+/* A redução é aplicada pelo servidor; o Bardo escolhe apenas a parcela. */
+.cutting-words-components { display: grid; gap: .4rem; border: 0; padding: 0; margin: .75rem 0; }
+.cutting-words-components legend { margin-bottom: .35rem; }
+.cutting-words-components label { display: flex; align-items: center; gap: .5rem; padding: .45rem .65rem; border: 1px solid var(--gold-hair); border-radius: 4px; }
+.cutting-words-components label:has(input:checked) { border-color: var(--gold); }

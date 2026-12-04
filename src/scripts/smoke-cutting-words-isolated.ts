@@ -173,7 +173,7 @@ try {
       .data.requests;
   const word = async (token = bard.token) =>
     (await cards(token)).find((c: any) => c.cuttingWords)?.cuttingWords;
-  const decision = async (
+  const rawDecision = async (
     v: any,
     action: string,
     token = bard.token,
@@ -190,6 +190,48 @@ try {
       },
       token,
     );
+  // Estes casos verificam a reação de ATAQUE; recusam explicitamente a nova
+  // janela de DANO para conferir o mesmo desfecho final sem gastar outro recurso.
+  const settleDamage = async (response: any) => {
+    for (
+      let i = 0;
+      i < 8 && response.status === 200 && response.data.result === null;
+      i++
+    ) {
+      const op = await prisma.combatOperation.findFirst({
+        where: {
+          combatId: combat.id,
+          snapshot: { path: ["pendingWords", "status"], equals: "pending" },
+        },
+      });
+      const cp = wordsCheckpoint(op?.snapshot);
+      if (!cp?.damage) break;
+      const row = await prisma.reactionOpportunity.findFirstOrThrow({
+        where: {
+          combatId: combat.id,
+          kind: "cutting-words",
+          status: "pending",
+          resolution: { path: ["parentId"], equals: op!.operationId },
+        },
+        orderBy: [{ orderIndex: "asc" }, { id: "asc" }],
+      });
+      assert.ok(users.includes(row.reactorUserId!));
+      const u = await prisma.user.findUniqueOrThrow({
+        where: { id: row.reactorUserId! },
+      });
+      const token = signToken({
+        sub: u.id,
+        username: u.username,
+        displayName: u.displayName,
+        role: u.role,
+      });
+      const card = await word(token);
+      response = await rawDecision(card, "decline", token);
+    }
+    return response;
+  };
+  const decision = async (...args: Parameters<typeof rawDecision>) =>
+    settleDamage(await rawDecision(...args));
   const reset = async () => {
     await prisma.effectInstance.deleteMany({
       where: { targetEntityId: { in: chars } },
@@ -389,21 +431,30 @@ try {
     (c: any) => c.inspirationDecision,
   )?.inspirationDecision;
   check("Inspiração é oferecida primeiro", !!inspiration && !(await word()));
-  const inspirationAnswer={
-      useInspiration: true,
-      expectedVersion: inspiration.characterVersion,
-      expectedTestVersion: 1,
-      expectedCombatVersion: inspiration.combatVersion,
-      operationId: randomUUID(),
-    };
+  const inspirationAnswer = {
+    useInspiration: true,
+    expectedVersion: inspiration.characterVersion,
+    expectedTestVersion: 1,
+    expectedCombatVersion: inspiration.combatVersion,
+    operationId: randomUUID(),
+  };
   const inspired = await http(
     `/combat/weapon-inspiration/${combat.id}/${started.input.operationId}/decide`,
     inspirationAnswer,
     source.token,
   );
   assert.equal(inspired.status, 200, JSON.stringify(inspired.data));
-  const retryPending=await http(`/combat/weapon-inspiration/${combat.id}/${started.input.operationId}/decide`,inspirationAnswer,source.token);
-  check('Retry da Inspiração não revela o checkpoint interno',retryPending.status===200&&!('pendingWords' in retryPending.data)&&!JSON.stringify(retryPending.data).includes('targetArmorClass'));
+  const retryPending = await http(
+    `/combat/weapon-inspiration/${combat.id}/${started.input.operationId}/decide`,
+    inspirationAnswer,
+    source.token,
+  );
+  check(
+    "Retry da Inspiração não revela o checkpoint interno",
+    retryPending.status === 200 &&
+      !("pendingWords" in retryPending.data) &&
+      !JSON.stringify(retryPending.data).includes("targetArmorClass"),
+  );
   card = await word();
   check(
     "Depois da Inspiração abre Palavras sem resolver dano",
@@ -472,7 +523,15 @@ try {
   await reset();
   check(
     "20 natural não oferece redução inútil de ataque",
-    (await start(20)).response.result !== null && !(await word()),
+    (
+      await (async () => {
+        const critical = await start(20);
+        if (critical.response.result) return critical.response;
+        const c = await word();
+        assert.equal(c.context, "damage");
+        return (await decision(c, "decline")).data;
+      })()
+    ).result !== null && !(await word()),
   );
 
   await reset();
@@ -601,15 +660,17 @@ try {
   const secondCard = await word(second.token);
   check("Fila avança na ordem de iniciativa", !!secondCard && !(await word()));
   await decision(secondCard, "confirm", master.token, { applies: true });
-  const secondDone = await http(
-    `/combat/cutting-words/${combat.id}/${secondCard.id}`,
-    {
-      action: "use",
-      expectedVersion: secondCard.characterVersion,
-      expectedCombatVersion: (await fresh()).version,
-      operationId: randomUUID(),
-    },
-    second.token,
+  const secondDone = await settleDamage(
+    await http(
+      `/combat/cutting-words/${combat.id}/${secondCard.id}`,
+      {
+        action: "use",
+        expectedVersion: secondCard.characterVersion,
+        expectedCombatVersion: (await fresh()).version,
+        operationId: randomUUID(),
+      },
+      second.token,
+    ),
   );
   check(
     "Segundo Bardo conclui o mesmo ataque",
