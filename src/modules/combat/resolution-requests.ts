@@ -1,3 +1,6 @@
+import {pendingWordsOperation} from './cutting-words-checkpoint.js';
+import {cuttingWordsCard} from './cutting-words.service.js';
+import {loadCombatById} from './combat.service.js';
 import { pendingMagicAttack, magicCheckpoint } from '../spells/execution/magic-inspiration-checkpoint.js';
 import { pendingWeaponOperation, weaponCheckpoint } from './weapon-inspiration.js';
 import { saveInspirationCheckpoint } from '../effects/save-inspiration.js';
@@ -35,7 +38,7 @@ import { orderCombatants } from './combat.dto.js';
  */
 
 /** Tipos implementados nesta fase. */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words';
 
 /** Status de um card (só `pending` é emitido hoje; os demais são histórico). */
 export type CombatResolutionStatus =
@@ -80,6 +83,7 @@ export interface CombatResolutionCountersDto {
 }
 
 export interface CombatResolutionCardDto {
+  cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
   inspirationDecision?: { magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
@@ -400,6 +404,8 @@ export async function resolutionRequestsForCombat(
       reference:{pendingId:null,entity:{kind:'character',id:magic.characterId}},createdAt:magicCast.createdAt.toISOString(),
       inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:character?.version??0,canDecide:magic.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
+  const words=await pendingWordsOperation(prisma,combatId)?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
+  if(words)requests.push({id:`cutting-words:${words.id}`,kind:'cutting-words',status:'pending',target:{kind:'character',id:words.characterId,name:words.name,ownerUserId:words.ownerUserId},title:'Palavras de Interrupção',shortDescription:'O ataque aguarda a reação, sem revelar o veredito.',ability:null,phase:null,optional:true,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:words.characterId}},createdAt:at,cuttingWords:words});
   return { combatId, requests, at };
 }
 

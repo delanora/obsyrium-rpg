@@ -1,3 +1,4 @@
+import {CuttingWordsCard} from './CuttingWordsCard';
 import { createOperationId } from '../../utils';
 import { notifyResolutionRequestsChanged } from '../resolutionApi';
 import { useEffect, useRef, useState } from 'react';
@@ -118,6 +119,7 @@ export function ResolutionCard({
   const canDecline = card.actions.some((action) => action.kind === 'decline');
   const ongoing = card.phase === 'ongoing';
 
+  if(card.cuttingWords)return <CuttingWordsCard value={card.cuttingWords} disabled={busy}/>;
   return (
     <article
       className={`resolution-card ${card.presentation.tone}${ongoing ? ' ongoing' : ''}`}

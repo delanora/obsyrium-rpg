@@ -24,7 +24,8 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
   if (!checkpoint) {
     // runCombatOperation confere o fingerprint e o autor antes de devolver o recibo.
     const replay = await runCombatOperation<{combat:import('./combat.dto.js').CombatDto;result?:import('../../realtime/events.js').AttackResolvedPayload|null;weaponTargetId?:string}>(actor,operationInput,'weapon-inspiration-decision',async()=>{throw new HttpError('Decisão encerrada.',409,'CONFLICT');});
-    return {...replay,...(actor.role!=='MASTER' && replay.result && hasPrivateMechanicalState(replay.combat.combatants.find(u=>u.id===replay.weaponTargetId)?.kind ?? 'CREATURE') ? {result:hideTargetStats(replay.result)} : {})};
+    const {pendingWords: _checkpointInterno, ...publicReplay}=replay as typeof replay & {pendingWords?:unknown};
+    return {...publicReplay,...(actor.role!=='MASTER' && replay.result && hasPrivateMechanicalState(replay.combat.combatants.find(u=>u.id===replay.weaponTargetId)?.kind ?? 'CREATURE') ? {result:hideTargetStats(replay.result)} : {})};
   }
   if (checkpoint.ownerUserId !== actor.userId) throw new HttpError('Somente o dono decide sobre a Inspiração.',403,'FORBIDDEN');
   const continuation={operationId:attackOperationId,checkpoint,inspirationDie:undefined as {sides:number;value:number;sign:1|-1}|undefined};

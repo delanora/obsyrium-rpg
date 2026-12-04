@@ -161,7 +161,11 @@ Terceiro bloco: Segredos Mágicos no Level Up (Conhecimento 6; Bardo 10/14/18),
 catálogo completo com suporte indicado, limites e fonte Bardo. 38 verificações
 novas, 289 regressões, Chromium e build isolado aprovados. Bardo ainda não
 publicado. Reações dos Colégios, NPCs e demais checkpoints seguem pendentes.
-Escopo e limites em `docs/bardo-phb2014.md`.
+Quarto bloco (04/12): Palavras de Interrupção em ataques comuns, com Inspiração
+primeiro, fila de Reações e continuação sem novo d20/custo de ataque. 43 verificações
+novas, 293 regressões, Chromium e build isolado aprovados. Testes de habilidade,
+ataques mágicos, redução de dano e casos especiais dessa reação seguem pendentes.
+Bardo continua sem publicação. Escopo e limites em `docs/bardo-phb2014.md`.
 
 **Publicação em 01/12/2026:** conjunto do motor até o SHA funcional
 `4ee59088927a7e53f9459ada692fdf56045a2d61` ativado com autorização, incluindo

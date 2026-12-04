@@ -1,0 +1,46 @@
+import { z } from "zod";
+import {
+  weaponCheckpoint,
+  type WeaponInspirationCheckpoint,
+} from "./weapon-inspiration.js";
+import type { CombatActor } from "./combat.service.js";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../../config/prisma.js";
+export interface CuttingWordsCheckpoint {
+  status: "pending";
+  base: WeaponInspirationCheckpoint;
+  actor: CombatActor;
+  sourceHash: string;
+  receipts: string[];
+}
+export function wordsCheckpoint(
+  snapshot: unknown,
+): CuttingWordsCheckpoint | null {
+  const parsed = z
+    .object({
+      status: z.literal("pending"),
+      base: z.unknown(),
+      actor: z.object({
+        userId: z.string().min(1),
+        username: z.string(),
+        role: z.enum(["PLAYER", "MASTER"]),
+      }),
+      sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
+      receipts: z.array(z.string().min(1)).min(1).max(2),
+    })
+    .safeParse((snapshot as { pendingWords?: unknown } | null)?.pendingWords);
+  if (!parsed.success) return null;
+  const base = weaponCheckpoint({ pendingWeapon: parsed.data.base });
+  return base ? { ...parsed.data, base } : null;
+}
+export const pendingWordsOperation = (
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+  combatId?: string,
+) =>
+  db.combatOperation.findFirst({
+    where: {
+      ...(combatId ? { combatId } : {}),
+      combat: { status: "ACTIVE" },
+      snapshot: { path: ["pendingWords", "status"], equals: "pending" },
+    },
+  });

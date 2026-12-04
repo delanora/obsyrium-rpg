@@ -3417,7 +3417,7 @@ export interface EffectsUpdatedPayload {
  * apresentação. O card NÃO contém a regra: ele aponta para a pendência
  * persistida (`PendingEffectSave`) ou para o ciclo de morte real.
  */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words';
 
 export type CombatResolutionStatus =
   | 'pending'
@@ -3435,6 +3435,7 @@ export interface CombatResolutionActionDto {
 }
 
 export interface CombatResolutionCardDto {
+  cuttingWords?: {id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;total:number;natural:number;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean};
   inspirationDecision?: { magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: 'skill' | 'ability' | 'save'; key: string; dc: number };
   id: string;

@@ -49,7 +49,7 @@ A ficha é republicada após a atualização e os controles existentes recebem o
 | Canção de Descanso | Segundo bloco: apresentação indicada, ouvintes confirmados pelo Mestre e cura única ao concluir descanso individual/coletivo com gasto real de Dado de Vida. |
 | Contra-encanto | Segundo bloco: Ação, duração por turno, encerramento e vantagem em salvaguardas canônicas de efeitos de encanto/medo. Contextos sem definição tipada seguem assistidos. |
 | Segredos Mágicos | Terceiro bloco: escolhas por concessão (Conhecimento 6; todos 10/14/18), catálogo completo até o nível permitido, fonte Bardo e limites separados. |
-| Palavras de Interrupção | Pendente: Reação e uso de Inspiração após a rolagem e antes do veredito/dano, com alcance, audição, visão e imunidade a encanto. |
+| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Testes, ataques mágicos e redução de dano permanecem pendentes. |
 | Perícia Inigualável | Pendente: dado próprio em teste de habilidade após o d20, usando os mesmos checkpoints. |
 | Inspiração de Combate | Pendente: alternativas de dano e CA do beneficiário, com a Reação correta para CA. Não cobrar Ação Bônus novamente. |
 | Ataque Extra da Bravura | Catálogo já declara nível 6; verificar cobertura no executor e regressões, sem somar ataques de classes distintas. |
@@ -189,3 +189,67 @@ Este bloco não inclui Palavras de Interrupção, Perícia Inigualável, Inspira
 de Combate ou Magia de Batalha. Esses recursos continuam pendentes, assim como
 a conclusão da classe e sua publicação. O Grimório com páginas animadas segue
 na frente de UI já combinada.
+
+
+## Quarto bloco — Palavras de Interrupção em ataques comuns (04/12/2026)
+
+Implementado nos fontes, sem publicação. A abrangência deste bloco é o ataque
+comum pelo resolvedor de armas/golpe desarmado, inclusive ataques públicos de
+criaturas. Não é a implementação completa de todos os gatilhos da habilidade.
+Referência: [Bardo 2014, Colégio do Conhecimento, Cutting Words](https://www.dndbeyond.com/classes/1-bard).
+
+### Fluxo no registro
+
+1. Um ataque elegível rola o d20 no servidor e compromete seus custos normais.
+   O ataque ainda não publica acerto, CA ou dano.
+2. Se o atacante possui Inspiração utilizável, ele decide primeiro. Essa ordem
+   fixa foi escolhida pelo responsável. Depois abre Palavras de Interrupção;
+   o resultado não é anunciado entre as decisões.
+3. O Mestre confirma visão, alcance de 18 m, audição e ausência de imunidade
+   a encanto. Fatos comprovados que impedem a habilidade (surdez, cegueira,
+   alcance fora do limite, silêncio do Bardo ou incapacidade) não são
+   sobrescritos por essa confirmação. A imunidade a encanto não é inferida
+   pelo tipo de criatura.
+4. O dono do Bardo escolhe **Usar Palavras de Interrupção** ou **Não reagir**.
+   Usar gasta uma Reação e um uso de Inspiração, rola o dado do nível da classe
+   e subtrai esse valor do ataque. O Mestre pode recusar administrativamente,
+   mas não gastar a Reação do jogador. Se houver mais de um Bardo, as janelas
+   são oferecidas na ordem da iniciativa, uma por vez.
+5. A mesma resolução continua com o mesmo d20 e os mesmos custos de ataque.
+   Só então revela o resultado e aplica o dano. Recusar não cobra recurso nem
+   Reação. Ataques com desfecho automático (1/20 natural ou crítico) não oferecem
+   uma redução de ataque que não poderia mudar seu resultado.
+
+O card fica no registro de combate e é reconstruído das janelas persistidas
+`ReactionOpportunity` e do snapshot em `CombatOperation`; não é uma nova engine
+na Hotbar. O bloqueio de escritas existente também protege esta espera.
+O dado, a Reação, o recurso e a continuação entram na mesma transação. Se o dano
+falhar, os gastos da decisão atual são revertidos e o checkpoint permanece
+disponível; decisões anteriores continuam comprometidas.
+Retries não gastam nem aplicam dano novamente; os recibos do ataque original
+recebem o resultado final, inclusive após a decisão anterior de Inspiração.
+
+O Mestre pode cancelar o ataque, inclusive quando uma alteração em voo tornou
+seu contexto inválido. Custos já comprometidos permanecem gastos. Encerrar o
+combate também limpa as pendências. Visibilidade privada não é revelada pelo
+card: ataques envolvendo presença `master-only` continuam assistidos.
+
+### Validação e pendências
+
+43 verificações novas em PostgreSQL próprio descartável: ordem das decisões,
+pausa sem dano/veredito, dono/Mestre, uso e recusa, dado do nível, custos,
+concorrência, retry, rollback forçado do dano, cancelamento, surdez, cegueira,
+alcance, dois Bardos, criatura atacante e sanitização da resposta ao jogador.
+293 regressões aprovadas (54 Inspiração em armas, 38 Segredos, 55 apresentações
+e 146 Bárbaro). Typechecks, build integral isolado e 51 guardas de build
+aprovados. Chromium com API simulada validou o card real, permissões, payload
+sem resultado enviado pelo cliente, clique duplo e celular; capturas conferidas.
+
+Ainda pendentes: testes de habilidade, ataques mágicos, redução de dano,
+ataques de oportunidade, preparados, multiataques e lendários neste recurso,
+além de uso na exploração. Os casos não cobertos continuam assistidos; não
+foram rotulados como automáticos. Perícia Inigualável, Inspiração de Combate,
+Magia de Batalha e a conclusão/publicação do Bardo também permanecem pendentes.
+Uma futura publicação precisa preservar um backend capaz de encerrar estes
+checkpoints enquanto houver decisões abertas; rollback não deve convertê-los
+em oportunidades de ataque comuns nem apagar o estado da campanha.

@@ -254,7 +254,7 @@ export async function reactionOpportunitiesForCombat(
 
   const [storedRows, intents] = await Promise.all([
     prisma.reactionOpportunity.findMany({
-      where: { combatId, status: 'pending' },
+      where: { combatId, status: 'pending', kind:{not:'cutting-words'} },
       orderBy: [{ createdAt: 'asc' }],
       take: 60,
     }),

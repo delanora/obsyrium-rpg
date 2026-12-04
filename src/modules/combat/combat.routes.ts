@@ -1,3 +1,4 @@
+import {decideCuttingWords,wordsDecisionSchema} from './cutting-words.service.js';
 import { decideMagicInspiration, cancelMagicInspiration, magicInspirationDecisionSchema, magicInspirationCancelSchema } from '../spells/execution/magic-inspiration.service.js';
 import { decideWeaponInspiration, cancelWeaponInspiration, weaponInspirationDecisionSchema, weaponInspirationCancelSchema } from './weapon-inspiration.service.js';
 import { decideEffectSaveInspiration } from '../effects/save-inspiration.js';
@@ -148,6 +149,10 @@ combatRouter.post('/magic-inspiration/:combatId/:castId/cancel',authenticate,req
   res.json(await cancelMagicInspiration(actorFrom(req),String(req.params.combatId),String(req.params.castId),parsed.data));
 });
 
+combatRouter.post('/cutting-words/:combatId/:rowId',authenticate,async(req,res)=>{
+ const parsed=wordsDecisionSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.flatten()});return;}
+ res.json(await decideCuttingWords(actorFrom(req),String(req.params.combatId),String(req.params.rowId),parsed.data));
+});
 combatRouter.post('/weapon-inspiration/:combatId/:operationId/decide',authenticate,async(req,res)=>{
   const parsed=weaponInspirationDecisionSchema.safeParse(req.body);
   if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.issues});return;}
