@@ -796,7 +796,7 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
 export async function rollTableDice(actor: DiceActor, input: TableRollInput, deferPublication = false): Promise<DiceRollDto> {
   if (input.pendingCombatTestId) {
     const outcome = await resolveCombatTest(actor, input, canonical => rollTableDice(actor, canonical, true));
-    if (!outcome.replayed && !outcome.roll.inspirationPending) { history = [outcome.roll, ...history].slice(0, HISTORY_LIMIT); publish(outcome.roll, actor); }
+    if (!outcome.replayed && !outcome.roll.inspirationPending && !outcome.roll.cuttingWordsPending && !outcome.roll.cuttingWordsQueued) { history = [outcome.roll, ...history].slice(0, HISTORY_LIMIT); publish(outcome.roll, actor); }
     return outcome.roll;
   }
   const kind: DiceRollKind = input.kind ?? 'free';

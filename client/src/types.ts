@@ -2998,6 +2998,8 @@ export interface DiceRollDto {
   minimumTotal?: { value:number; baseTotal:number; label:string };
   /** D20 provisório: aguarda decisão antes de concluir o teste. */
   inspirationPending?: boolean;
+  cuttingWordsPending?: boolean;
+  cuttingWordsQueued?: boolean;
   modifierView?: import('../../src/modules/shared/roll-modifier-view').RollModifierView;
   deathSaveState?: { before: DeathSavePresentation; after: DeathSavePresentation };
   autoFail?: boolean;
@@ -3435,7 +3437,7 @@ export interface CombatResolutionActionDto {
 }
 
 export interface CombatResolutionCardDto {
-  cuttingWords?: {id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;total:number;natural:number;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean};
+  cuttingWords?: {id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;total:number;natural:number;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean;context?:'attack'|'check'};
   inspirationDecision?: { magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: 'skill' | 'ability' | 'save'; key: string; dc: number };
   id: string;

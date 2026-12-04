@@ -51,12 +51,10 @@ export function CuttingWordsCard({
         {value.rollerName} · {value.attackName}
       </p>
       <p>
-        d20 {value.natural} · total provisório {value.total}. O acerto ainda não
-        foi revelado.
+        d20 {value.natural} · total provisório {value.total}. {value.context==='check'?'O teste ainda não foi concluído.':'O acerto ainda não foi revelado.'}
       </p>
       <p>
-        Usar Reação e um uso de Inspiração para subtrair d{value.sides} deste
-        ataque.
+        Usar Reação e um uso de Inspiração para subtrair d{value.sides} {value.context==='check'?'deste teste.':'deste ataque.'}
       </p>
       {value.needsConfirmation ? (
         <p>
@@ -98,7 +96,7 @@ export function CuttingWordsCard({
           disabled={disabled || busy}
           onClick={() => void act("cancel")}
         >
-          Cancelar ataque
+          {value.context==='check'?'Cancelar teste':'Cancelar ataque'}
         </button>
       ) : null}
     </article>

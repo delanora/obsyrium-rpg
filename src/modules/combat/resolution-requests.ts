@@ -1,4 +1,4 @@
-import {pendingWordsOperation} from './cutting-words-checkpoint.js';
+import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
 import {cuttingWordsCard} from './cutting-words.service.js';
 import {loadCombatById} from './combat.service.js';
 import { pendingMagicAttack, magicCheckpoint } from '../spells/execution/magic-inspiration-checkpoint.js';
@@ -368,6 +368,7 @@ export async function resolutionRequestsForCombat(
     if (!target || !definition) continue;
     const isCharacter = target.entity.kind === 'character';
     const pending = request.result as unknown as InspirationRoll | null;
+    if(pending?.cuttingWordsPending)continue;
     const choice = pending?.inspirationPending && pending.inspiration;
     const owner = isCharacter ? await prisma.character.findUnique({ where: { id: target.entity.id }, select: { version: true, userId: true } }) : null;
     const canDecide = !!owner && owner.userId === actor.userId;
@@ -404,8 +405,8 @@ export async function resolutionRequestsForCombat(
       reference:{pendingId:null,entity:{kind:'character',id:magic.characterId}},createdAt:magicCast.createdAt.toISOString(),
       inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:character?.version??0,canDecide:magic.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
-  const words=await pendingWordsOperation(prisma,combatId)?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
-  if(words)requests.push({id:`cutting-words:${words.id}`,kind:'cutting-words',status:'pending',target:{kind:'character',id:words.characterId,name:words.name,ownerUserId:words.ownerUserId},title:'Palavras de Interrupção',shortDescription:'O ataque aguarda a reação, sem revelar o veredito.',ability:null,phase:null,optional:true,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:words.characterId}},createdAt:at,cuttingWords:words});
+  const words=(await pendingWordsOperation(prisma,combatId)||await pendingWordsTest(prisma,combatId))?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
+  if(words)requests.push({id:`cutting-words:${words.id}`,kind:'cutting-words',status:'pending',target:{kind:'character',id:words.characterId,name:words.name,ownerUserId:words.ownerUserId},title:'Palavras de Interrupção',shortDescription:words.context==='check'?'O teste aguarda a reação, sem revelar o veredito.':'O ataque aguarda a reação, sem revelar o veredito.',ability:null,phase:null,optional:true,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:words.characterId}},createdAt:at,cuttingWords:words});
   return { combatId, requests, at };
 }
 

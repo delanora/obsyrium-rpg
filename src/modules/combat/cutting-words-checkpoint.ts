@@ -44,3 +44,6 @@ export const pendingWordsOperation = (
       snapshot: { path: ["pendingWords", "status"], equals: "pending" },
     },
   });
+
+/** Testes persistem o d20 na solicitação existente, sem criar um segundo recibo. */
+export const pendingWordsTest=(db:Prisma.TransactionClient|typeof prisma=prisma,combatId?:string)=>db.combatTestRequest.findFirst({where:{...(combatId?{combatId}:{}),status:'pending',combat:{status:'ACTIVE'},OR:[{result:{path:['cuttingWordsPending'],equals:true}},{result:{path:['cuttingWordsQueued'],equals:true}}]}});

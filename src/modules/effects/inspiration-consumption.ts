@@ -15,12 +15,12 @@ export async function consumeInspirationForRoll(db: Prisma.TransactionClient, ch
   await endEffectInstances({ id: effect.id }, 'consumed', db);
   const sides = Number(effect.definitionId!.split('.d')[1]);
   const value = rollDie(sides);
-  const baseTotal=(original.minimumTotal?.baseTotal??original.total)+value;
+  return withPostRollDie(original,{sides,value,sign:1,label:'Inspiração de Bardo'});
+}
+/** Modificador pós-d20 pelo mesmo pipeline, inclusive o piso de Força Indomável. */
+export function withPostRollDie(original:DiceRollDto,die:{sides:number;value:number;sign:1|-1;label:string}):DiceRollDto{
+  const baseTotal=(original.minimumTotal?.baseTotal??original.total)+die.value*die.sign;
   const total=original.minimumTotal?Math.max(baseTotal,original.minimumTotal.value):baseTotal;
   const modifierView=original.modifierView?{...original.modifierView,cards:original.modifierView.cards.map(card=>card.id==='barbarian-indomitable-might'?{...card,value:total-baseTotal,applied:total>baseTotal}:card)}:undefined;
-  return { ...original, total, ...(modifierView?{modifierView}:{}), ...(original.minimumTotal?{minimumTotal:{...original.minimumTotal,baseTotal}}:{}), effectModifiers: {
-    bonus: original.effectModifiers?.bonus ?? 0,
-    sources: [...(original.effectModifiers?.sources ?? []), 'Inspiração de Bardo'],
-    dice: [...(original.effectModifiers?.dice ?? []), { sides, value, sign: 1, label: 'Inspiração de Bardo' }],
-  } };
+  return {...original,total,...(modifierView?{modifierView}:{}),...(original.minimumTotal?{minimumTotal:{...original.minimumTotal,baseTotal}}:{}),effectModifiers:{bonus:original.effectModifiers?.bonus??0,sources:[...(original.effectModifiers?.sources??[]),die.label],dice:[...(original.effectModifiers?.dice??[]),die]}};
 }

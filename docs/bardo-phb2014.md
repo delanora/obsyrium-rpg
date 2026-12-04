@@ -49,7 +49,7 @@ A ficha é republicada após a atualização e os controles existentes recebem o
 | Canção de Descanso | Segundo bloco: apresentação indicada, ouvintes confirmados pelo Mestre e cura única ao concluir descanso individual/coletivo com gasto real de Dado de Vida. |
 | Contra-encanto | Segundo bloco: Ação, duração por turno, encerramento e vantagem em salvaguardas canônicas de efeitos de encanto/medo. Contextos sem definição tipada seguem assistidos. |
 | Segredos Mágicos | Terceiro bloco: escolhas por concessão (Conhecimento 6; todos 10/14/18), catálogo completo até o nível permitido, fonte Bardo e limites separados. |
-| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Testes, ataques mágicos e redução de dano permanecem pendentes. |
+| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Quinto bloco acrescenta testes públicos solicitados em combate; ataques mágicos e redução de dano permanecem pendentes. |
 | Perícia Inigualável | Pendente: dado próprio em teste de habilidade após o d20, usando os mesmos checkpoints. |
 | Inspiração de Combate | Pendente: alternativas de dano e CA do beneficiário, com a Reação correta para CA. Não cobrar Ação Bônus novamente. |
 | Ataque Extra da Bravura | Catálogo já declara nível 6; verificar cobertura no executor e regressões, sem somar ataques de classes distintas. |
@@ -253,3 +253,37 @@ Magia de Batalha e a conclusão/publicação do Bardo também permanecem pendent
 Uma futura publicação precisa preservar um backend capaz de encerrar estes
 checkpoints enquanto houver decisões abertas; rollback não deve convertê-los
 em oportunidades de ataque comuns nem apagar o estado da campanha.
+
+
+## Quinto bloco — Palavras de Interrupção em testes públicos (04/12/2026)
+
+Quando o Mestre solicita um teste de atributo ou perícia em combate, o participante
+rola seu d20 normalmente. Se houver Inspiração disponível, sua decisão vem primeiro.
+Depois, um Bardo do Conhecimento elegível recebe Palavras de Interrupção no mesmo
+registro de resoluções usado pelos ataques. O sucesso ou fracasso só é anunciado
+quando todas as decisões terminam. Salvaguardas e rolagens privadas mantêm seu fluxo.
+
+O Mestre confirma fatos desconhecidos de visão/audição; o dono do Bardo usa ou recusa
+a reação. Usar gasta uma Inspiração e a Reação, rola o dado no servidor e subtrai do
+total original, sem repetir o d20. Pisos mecânicos do teste são reaplicados depois
+da subtração. Recusar não gasta recursos. O Mestre pode cancelar a solicitação;
+encerrar o combate também encerra a espera sem publicar um veredito.
+
+A solicitação original persiste o resultado provisório e reutiliza a fila canônica
+de Reações. O servidor impede outras ações mecânicas durante a decisão; retries
+preservam o resultado e não repetem custos. A publicação por Socket.io ocorre uma
+única vez, com o total final. Testes de criaturas públicas também são atendidos,
+sem revelar seus PV privados. Nenhuma alteração de schema ou migration.
+
+Validação: 42 verificações novas em PostgreSQL descartável próprio, incluindo
+HTTP/Socket.io, permissões, Inspiração anterior, cancelamento/retry, concorrência,
+rollback forçado, pisos, 20 natural, criaturas públicas e término do combate.
+391 regressões de Bardo/Bárbaro aprovadas. Chromium com API simulada confirmou
+card real, permissões, payload sem dado do cliente, clique duplo e celular.
+Typechecks e build integral executados exclusivamente no espelho isolado.
+
+Continuam pendentes os ataques mágicos, redução de dano, contextos especiais de
+ataque e exploração para esta reação, além de Perícia Inigualável, Inspiração de
+Combate e Magia de Batalha. O Bardo segue em implementação e sem publicação.
+Rollback futuro deve preservar um resolvedor compatível com testes provisórios e
+suas filas abertas; não transformar essas decisões em ataques nem apagar pendências.

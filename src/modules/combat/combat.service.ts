@@ -547,8 +547,8 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       });
       if (changed.count !== 1) throw new HttpError('Combate mudou ou não está ativo. Atualize e tente novamente.', 409, 'CONFLICT');
       const combat = await loadCombatById(input.combatId, db);
-      if (!['weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
-      if(!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
+      if (!['weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
+      if(!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
       if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
@@ -2727,6 +2727,7 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     const {cancelCommittedOpportunitySpells} = await import('./spatial/opportunity-attack.service.js');
     await cancelCommittedOpportunitySpells(db, combat.id);
     await db.spellCast.updateMany({where:{combatId:combat.id,status:'resolving',resolutionSnapshot:{path:['kind'],equals:'magic-inspiration'}},data:{status:'cancelled',outcome:'cancelled',resolutionReason:'combat-ended',resolvedAt:new Date()}});
+    await db.combatTestRequest.updateMany({where:{combatId:combat.id,status:'pending'},data:{status:'cancelled',version:{increment:1}}});
     const words=await db.combatOperation.findMany({where:{combatId:combat.id,snapshot:{path:['pendingWords','status'],equals:'pending'}}});
     for(const row of words){const cp=wordsCheckpoint(row.snapshot);for(const id of cp?.receipts??[])await db.combatOperation.updateMany({where:{combatId:combat.id,operationId:id},data:{snapshot:{combat:hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER')),result:null,cuttingWordsCancelled:true} as unknown as Prisma.InputJsonValue}});}
     const awaiting=await db.combatOperation.findMany({where:{combatId:combat.id,snapshot:{path:['pendingWeapon','status'],equals:'pending'}}});

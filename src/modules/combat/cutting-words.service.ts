@@ -59,7 +59,7 @@ export const wordsDecisionSchema = z
     applies: z.boolean().optional(),
   })
   .strict();
-function facts(
+export function cuttingWordsFacts(
   combat: CombatSourced,
   bard: CombatantSourced,
   roller: CombatantSourced,
@@ -115,13 +115,14 @@ export async function openCuttingWords(
   combat: CombatSourced,
   rollerId: string,
   parentId: string,
-  checkpoint: CuttingWordsCheckpoint,
+  checkpoint: Pick<CuttingWordsCheckpoint,"actor">,
+  testContext?: {testRequestId:string;sourceHash:string;turnSequence:number},
 ) {
   const roller = combat.combatants.find((u) => u.id === rollerId)!;
   if (roller.spatialVisibility === "master-only") return false;
   let count = 0;
   for (const [index, bard] of orderCombatants(combat.combatants).entries()) {
-    if (facts(combat, bard, roller).blocked) continue;
+    if (cuttingWordsFacts(combat, bard, roller).blocked) continue;
     await db.reactionOpportunity.create({
       data: {
         combatId: combat.id,
@@ -135,6 +136,7 @@ export async function openCuttingWords(
         visibilityStatus: "unknown",
         resolution: {
           parentId,
+          ...(testContext??{}),
           sourceActor: checkpoint.actor,
         } as unknown as Prisma.InputJsonValue,
       },
@@ -162,10 +164,10 @@ function pendingRows(
 export async function cuttingWordsCard(
   actor: CombatActor,
   combat: CombatSourced,
-) {
+):Promise<CuttingWordsCardDto|null> {
   const op = await pendingWordsOperation(prisma, combat.id),
     cp = wordsCheckpoint(op?.snapshot);
-  if (!op || !cp) return null;
+  if (!op || !cp) return (await import("./cutting-words-tests.js")).cuttingWordsTestCard(actor,combat);
   const row = (await pendingRows(prisma, combat.id, op.operationId))[0];
   if (!row) return null;
   const bard = combat.combatants.find((u) => u.id === row.reactorCombatantId),
@@ -173,7 +175,7 @@ export async function cuttingWordsCard(
   if (!bard?.character || !roller) return null;
   if (actor.role !== "MASTER" && row.reactorUserId !== actor.userId)
     return null;
-  const f = facts(combat, bard, roller);
+  const f = cuttingWordsFacts(combat, bard, roller);
   return {
     id: row.id,
     operationId: op.operationId,
@@ -211,6 +213,7 @@ export async function decideCuttingWords(
   });
   if (!seed || seed.combatId !== combatId || seed.kind !== "cutting-words")
     throw new HttpError("Reação não encontrada.", 404);
+  if((seed.resolution as {testRequestId?:string}|null)?.testRequestId)return (await import("./cutting-words-tests.js")).decideCuttingWordsTest(actor,combatId,rowId,input);
   const original = seed.resolution as unknown as {
     sourceActor: CombatActor;
     parentId: string;
@@ -324,7 +327,7 @@ export async function decideCuttingWords(
         409,
         "ATTACK_CONTEXT_CHANGED",
       );
-    const f = facts(combat, bard, roller);
+    const f = cuttingWordsFacts(combat, bard, roller);
     if (input.action === "confirm") {
       if (input.applies === undefined)
         throw new HttpError(
@@ -352,27 +355,8 @@ export async function decideCuttingWords(
             409,
             "CUTTING_WORDS_UNAVAILABLE",
           );
-        if (bard.character!.version !== input.expectedVersion)
-          throw new HttpError("A ficha do Bardo mudou.", 409, "CONFLICT");
-        const state = normalizeClassState(bard.character!.classState);
-        state.used["bardic-inspiration"] = f.resource!.used + 1;
-        const w = await db.character.updateMany({
-          where: { id: bard.character!.id, version: input.expectedVersion },
-          data: {
-            classState: state as unknown as Prisma.InputJsonValue,
-            version: { increment: 1 },
-          },
-        });
-        if (!w.count) throw new HttpError("A ficha mudou.", 409, "CONFLICT");
-        const economy = economyOf(bard.turnEconomy);
-        spendEconomy(economy, "reaction");
-        await db.combatant.update({
-          where: { id: bard.id },
-          data: { turnEconomy: economy },
-        });
-        changedCharacter = bard.character!.id;
-        const sides = bardicInspirationDie(f.level),
-          value = rollDie(sides);
+        const {sides,value,characterId}=await commitCuttingWords(db,bard,f,input.expectedVersion);
+        changedCharacter=characterId;
         live.base.effectDice.push({ sides, value, sign: -1 });
         live.base.attackTotal -= value;
         await appendCombatJournal(
@@ -438,6 +422,15 @@ export async function decideCuttingWords(
   return sanitize(result);
 }
 
-export type CuttingWordsCardDto = NonNullable<
-  Awaited<ReturnType<typeof cuttingWordsCard>>
->;
+export interface CuttingWordsCardDto {
+ id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;total:number;natural:number;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean;context?:'attack'|'check';
+}
+/** Mesmo custo em todos os gatilhos; máximo e dado vêm do catálogo. */
+export async function commitCuttingWords(db:Prisma.TransactionClient,bard:CombatantSourced,f:ReturnType<typeof cuttingWordsFacts>,expectedVersion:number){
+ if(f.blocked||!bard.character||bard.character.version!==expectedVersion)throw new HttpError('A ficha do Bardo mudou ou o recurso não está disponível.',409,'CONFLICT');
+ const state=normalizeClassState(bard.character.classState);state.used['bardic-inspiration']=f.resource!.used+1;
+ const changed=await db.character.updateMany({where:{id:bard.character.id,version:expectedVersion},data:{classState:state as unknown as Prisma.InputJsonValue,version:{increment:1}}});if(!changed.count)throw new HttpError('A ficha mudou.',409,'CONFLICT');
+ const economy=economyOf(bard.turnEconomy);spendEconomy(economy,'reaction');await db.combatant.update({where:{id:bard.id},data:{turnEconomy:economy}});
+ const sides=bardicInspirationDie(f.level);return{sides,value:rollDie(sides),characterId:bard.character.id};
+}
+export function hasCuttingWordsCandidate(combat:CombatSourced,rollerId:string){const roller=combat.combatants.find(u=>u.id===rollerId);return !!roller&&roller.spatialVisibility!=='master-only'&&combat.combatants.some(b=>!cuttingWordsFacts(combat,b,roller).blocked);}

@@ -122,6 +122,8 @@ export interface DiceRollDto {
   minimumTotal?: { value:number; baseTotal:number; label:string };
   /** D20 provisório: aguarda decisão antes de concluir o teste. */
   inspirationPending?: boolean;
+  cuttingWordsPending?: boolean;
+  cuttingWordsQueued?: boolean;
   modifierView?: import('../shared/roll-modifier-view.js').RollModifierView;
   deathSaveState?: { before: DeathSavePresentation; after: DeathSavePresentation };
   /** Falha automática de salvaguarda; não houve rolagem. */

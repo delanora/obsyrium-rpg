@@ -1,3 +1,5 @@
+import {deferCuttingWordsTest} from './cutting-words-tests.js';
+import {finalizeRequestedTest} from './requested-tests.service.js';
 import { consumeInspirationForRoll } from '../effects/inspiration-consumption.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -31,20 +33,19 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     const previous = await db.characterOperation.findUnique({ where: key });
     if (previous) {
       if (previous.type !== 'bardic-inspiration-decision' || previous.requestFingerprint !== fingerprint) throw new HttpError('Chave reutilizada.', 409, 'IDEMPOTENCY_KEY_REUSED');
+      if(request.status==='cancelled')throw new HttpError('O teste foi cancelado.',409,'CONFLICT');
       return { ...(previous.result as unknown as { roll: DiceRollDto }), replayed: true, characterId: character.id };
     }
     if (request.status !== 'pending' || request.version !== input.expectedTestVersion || request.combat.status !== 'ACTIVE') throw new HttpError('O teste mudou ou foi encerrado.', 409, 'CONFLICT');
     const pending = request.result as unknown as InspirationRoll | null;
     if (!pending?.inspirationPending || !pending.inspiration) throw new HttpError('Não existe decisão de Inspiração neste teste.', 409, 'CONFLICT');
     if (character.version !== input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.', 409, 'CONFLICT');
-    const result: DiceRollDto = { ...pending, id: randomUUID(), inspirationPending: false };
+    let result: DiceRollDto = { ...pending, id: randomUUID(), inspirationPending: false };
     delete (result as Partial<InspirationRoll>).inspiration;
     if (input.useInspiration) {
       Object.assign(result, await consumeInspirationForRoll(db, character.id, input.expectedVersion, pending.inspiration.effectId, result));
     }
-    await db.combatTestRequest.update({ where: { id: request.id }, data: { status: 'resolved', version: { increment: 1 }, result: result as unknown as Prisma.InputJsonValue } });
-    await appendCombatJournal({ combatId, actorName: request.combatant.name, action: 'requested-test', private: result.isPrivate,
-      message: `${result.label}: ${result.total} vs CD ${request.dc} → ${!result.autoFail && result.total >= request.dc ? 'SUCESSO' : 'FALHA'}.` }, db);
+    result=await deferCuttingWordsTest(db,request.id,result,actor)??await finalizeRequestedTest(db,request.id,result);
     await db.combat.update({ where: { id: combatId }, data: { version: { increment: 1 } } });
     const snapshot = { roll: result };
     await db.characterOperation.create({ data: { characterId: character.id, operationId: input.operationId, type: 'bardic-inspiration-decision', requestFingerprint: fingerprint, result: snapshot as unknown as Prisma.InputJsonValue } });
@@ -55,7 +56,7 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     await publishEffects([{ kind: 'character', id: outcome.characterId }]);
     emitCombat(ServerEvents.COMBAT_UPDATED, toCombatDto(await loadCombatById(combatId), 'MASTER'));
     const { publishFinalRequestedRoll } = await import('../dice/dice.service.js');
-    publishFinalRequestedRoll(outcome.roll);
+    if(!outcome.roll.cuttingWordsPending&&!outcome.roll.cuttingWordsQueued)publishFinalRequestedRoll(outcome.roll);
     } catch (error) { console.error('[Inspiração] decisão confirmada; falha na notificação:', error); }
   }
   return { roll: outcome.roll, replayed: outcome.replayed };

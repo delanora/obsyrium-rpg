@@ -1,4 +1,4 @@
-import {pendingWordsOperation} from './cutting-words-checkpoint.js';
+import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
 import { pendingMagicAttack } from '../spells/execution/magic-inspiration-checkpoint.js';
 import { BARDIC_INSPIRATION_IDS } from '../effects/definitions/bardic-inspiration.js';
 import { z } from 'zod';
@@ -44,7 +44,7 @@ export async function pendingWeaponOperation(db: Prisma.TransactionClient | type
 }
 /** Guardas dentro das transações canônicas; a decisão é a única exceção. */
 export async function assertNoPendingWeapon(db: Prisma.TransactionClient | typeof prisma, combatId: string) {
-  if (await pendingWeaponOperation(db,combatId) || await pendingMagicAttack(db,combatId) || await pendingWordsOperation(db,combatId)) throw new HttpError('Aguarde as decisões do ataque no registro de combate.',409,'ATTACK_INSPIRATION_PENDING');
+  if (await pendingWeaponOperation(db,combatId) || await pendingMagicAttack(db,combatId) || await pendingWordsOperation(db,combatId) || await pendingWordsTest(db,combatId)) throw new HttpError('Aguarde as decisões do ataque no registro de combate.',409,'ATTACK_INSPIRATION_PENDING');
 }
 /** Pausa as escritas mecânicas HTTP; leitura, música e navegação permanecem disponíveis. */
 export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) => {
@@ -59,11 +59,20 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
   if(retaliation&&!reactionAnswer&&!deathAnswer&&!adjudication){
     await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING'));});return;
   }
+  const test=await pendingWordsTest();
+  if(test){
+    const originalRoll=test.result as {clientId?:string;inspirationPending?:boolean}|null;
+    const inspirationPath=req.path===`/combat/${test.combatId}/tests/${test.id}/inspiration`;
+    const cancelledPath=req.path===`/combat/${test.combatId}/tests/${test.id}/cancel`;
+    if(cancelledPath||inspirationPath&&originalRoll?.inspirationPending)return next();
+    if(inspirationPath&&typeof req.body?.operationId==='string'&&await prisma.characterOperation.findFirst({where:{operationId:req.body.operationId,type:'bardic-inspiration-decision'}}))return next();
+    if(req.path==='/dice/roll'&&req.body?.pendingCombatTestId===test.id&&req.body?.clientId===originalRoll?.clientId)return next();
+  }
   const pending=await pendingWeaponOperation();
   const magic=await pendingMagicAttack();
   if(magic && ['/spells/cast','/spells/cast-proof'].includes(req.path) && req.body?.operationId===magic.operationId)return next();
   if (pending && req.path==='/combat/attack' && req.body?.operationId===pending.operationId && req.body?.combatId===pending.combatId) return next();
-  if (pending || magic || await pendingWordsOperation()) {
+  if (pending || magic || test || await pendingWordsOperation()) {
     await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda as decisões do ataque no registro.',409,'ATTACK_INSPIRATION_PENDING'));});
     return;
   }

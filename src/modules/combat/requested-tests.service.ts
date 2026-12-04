@@ -1,3 +1,7 @@
+import {deferCuttingWordsTest,mayQueueCuttingWordsTest} from './cutting-words-tests.js';
+import {assertNoPendingWeapon} from './weapon-inspiration.js';
+import {pendingWordsTest} from './cutting-words-checkpoint.js';
+import {runCombatOperation} from './combat.service.js';
 import { BARDIC_INSPIRATION_IDS } from '../effects/definitions/bardic-inspiration.js';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -30,6 +34,13 @@ export async function requestCombatTest(actor: CombatActor, combatId: string, co
 }
 export async function cancelCombatTest(actor: CombatActor, combatId: string, requestId: string, input: { expectedVersion: number; operationId: string }) {
   requireMaster(actor);
+  const cancelOperation={...input,combatId,testRequestId:requestId};
+  const previous=await prisma.combatOperation.findUnique({where:{combatId_operationId:{combatId,operationId:input.operationId}}});
+  if((await pendingWordsTest(prisma,combatId))?.id===requestId||(previous?.snapshot as {cuttingWordsTestCancelled?:string}|null)?.cuttingWordsTestCancelled===requestId)return runCombatOperation(actor,cancelOperation,'cutting-words-test-decision',async(db,combat)=>{
+    const changed=await db.combatTestRequest.updateMany({where:{id:requestId,combatId,status:'pending'},data:{status:'cancelled',version:{increment:1}}});if(changed.count!==1)throw new HttpError('Solicitação já encerrada.',409,'CONFLICT');
+    await db.reactionOpportunity.updateMany({where:{combatId,kind:'cutting-words',status:'pending',resolution:{path:['testRequestId'],equals:requestId}},data:{status:'cancelled',resolvedAt:new Date()}});
+    return{combat:toCombatDto(combat,actor.role),cuttingWordsTestCancelled:requestId};
+  });
   return runSpatialOperation(actor, { ...input, combatId, testRequestId: requestId }, 'combat-test-cancel', async (db, combat) => {
     const changed = await db.combatTestRequest.updateMany({ where: { id: requestId, combatId, status: 'pending' }, data: { status: 'cancelled', version: { increment: 1 } } });
     if (changed.count !== 1) throw new HttpError('Solicitação já resolvida ou cancelada.', 409, 'CONFLICT');
@@ -61,6 +72,7 @@ export async function resolveCombatTest(
       throw new HttpError('Chave de rolagem reutilizada com outro payload.', 409, 'IDEMPOTENCY_KEY_REUSED');
     if (request.result || request.status !== 'pending' || request.version !== input.expectedTestVersion || request.combat.status === 'ENDED')
       throw new HttpError('Solicitação já resolvida, cancelada ou desatualizada.', 409, 'CONFLICT');
+    await assertNoPendingWeapon(db,seed.combatId);
     const definition = requestedTestDefinition(request.kind as RequestedTestKind, request.key);
     if (!definition) throw new HttpError('Teste inválido.', 409);
     const entity: MechanicalEntity = unit.characterId ? { kind: 'character', id: unit.characterId } : { kind: 'combatant', id: unit.id };
@@ -85,7 +97,7 @@ export async function resolveCombatTest(
       definitionId: { in: [...BARDIC_INSPIRATION_IDS] },
     }, orderBy: { createdAt: 'asc' } }) : null;
     if (inspiration) {
-      const snapshot = { ...result, inspirationPending: true, inspiration: {
+      const snapshot = { ...result, cuttingWordsQueued:await mayQueueCuttingWordsTest(db,request.id,result), inspirationPending: true, inspiration: {
         effectId: inspiration.id, sides: Number(inspiration.definitionId!.split('.d')[1]),
       } };
       await db.combatTestRequest.update({ where: { id: request.id }, data: { version: { increment: 1 },
@@ -93,12 +105,27 @@ export async function resolveCombatTest(
       await db.combat.update({ where: { id: request.combatId }, data: { version: { increment: 1 } } });
       return { roll: snapshot, replayed: false };
     }
-    await db.combatTestRequest.update({ where: { id: request.id }, data: { status: 'resolved', version: { increment: 1 }, resolutionFingerprint: fingerprint, result: result as unknown as Prisma.InputJsonValue } });
-    await appendCombatJournal({ combatId: request.combatId, actorName: unit.name,
-      message: `${definition.label}: ${result.total} vs CD ${request.dc} → ${!result.autoFail && result.total >= request.dc ? 'SUCESSO' : 'FALHA'}.`, action: 'requested-test', private: privateRoll }, db);
+    const marked=await db.combatTestRequest.updateMany({where:{id:request.id,status:'pending',version:request.version},data:{resolutionFingerprint:fingerprint}});
+    if(!marked.count)throw new HttpError('O teste mudou.',409,'CONFLICT');
+    const deferred=await deferCuttingWordsTest(db,request.id,result,actor);
+    const final=deferred??await finalizeRequestedTest(db,request.id,result);
     await db.combat.update({ where: { id: request.combatId }, data: { version: { increment: 1 } } });
-    return { roll: result, replayed: false };
+    return { roll: final, replayed: false };
   }, { timeout: 15000 });
   if (!outcome.replayed) emitCombat(ServerEvents.COMBAT_UPDATED, toCombatDto(await loadCombatById(seed.combatId), 'MASTER'));
   return outcome;
+}
+
+/** Um único encerramento anuncia o veredito somente após todas as decisões. */
+export async function finalizeRequestedTest(db:Prisma.TransactionClient,requestId:string,roll:DiceRollDto):Promise<DiceRollDto>{
+ const request=await db.combatTestRequest.findUniqueOrThrow({where:{id:requestId},include:{combatant:true}});
+ const final={...roll,inspirationPending:false,cuttingWordsPending:false,cuttingWordsQueued:false};
+ delete(final as DiceRollDto&{inspiration?:unknown}).inspiration;
+ const changed=await db.combatTestRequest.updateMany({where:{id:request.id,status:'pending',version:request.version},data:{status:'resolved',version:{increment:1},result:final as unknown as Prisma.InputJsonValue}});if(!changed.count)throw new HttpError('O teste mudou.',409,'CONFLICT');
+ if(request.combatant.characterId){
+ const receipts=await db.characterOperation.findMany({where:{characterId:request.combatant.characterId,type:'bardic-inspiration-decision',result:{path:['roll','id'],equals:final.id}}});
+ for(const receipt of receipts)await db.characterOperation.update({where:{id:receipt.id},data:{result:{...(receipt.result as object),roll:final} as unknown as Prisma.InputJsonValue}});
+ }
+ await appendCombatJournal({combatId:request.combatId,actorName:request.combatant.name,action:'requested-test',private:final.isPrivate,message:`${requestedTestDefinition(request.kind as RequestedTestKind,request.key)?.label??final.label}: ${final.total} vs CD ${request.dc} → ${!final.autoFail&&final.total>=request.dc?'SUCESSO':'FALHA'}.`},db);
+ return final;
 }
