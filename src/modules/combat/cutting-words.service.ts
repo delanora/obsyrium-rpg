@@ -116,7 +116,7 @@ export async function openCuttingWords(
   rollerId: string,
   parentId: string,
   checkpoint: Pick<CuttingWordsCheckpoint,"actor">,
-  testContext?: {testRequestId:string;sourceHash:string;turnSequence:number},
+  testContext?: {testRequestId?:string;spellCastId?:string;sourceHash?:string;turnSequence?:number},
 ) {
   const roller = combat.combatants.find((u) => u.id === rollerId)!;
   if (roller.spatialVisibility === "master-only") return false;
@@ -167,7 +167,7 @@ export async function cuttingWordsCard(
 ):Promise<CuttingWordsCardDto|null> {
   const op = await pendingWordsOperation(prisma, combat.id),
     cp = wordsCheckpoint(op?.snapshot);
-  if (!op || !cp) return (await import("./cutting-words-tests.js")).cuttingWordsTestCard(actor,combat);
+  if (!op || !cp) return await (await import("./cutting-words-tests.js")).cuttingWordsTestCard(actor,combat) ?? (await import("../spells/execution/cutting-words-magic.js")).cuttingWordsMagicCard(actor,combat);
   const row = (await pendingRows(prisma, combat.id, op.operationId))[0];
   if (!row) return null;
   const bard = combat.combatants.find((u) => u.id === row.reactorCombatantId),
@@ -214,6 +214,7 @@ export async function decideCuttingWords(
   if (!seed || seed.combatId !== combatId || seed.kind !== "cutting-words")
     throw new HttpError("Reação não encontrada.", 404);
   if((seed.resolution as {testRequestId?:string}|null)?.testRequestId)return (await import("./cutting-words-tests.js")).decideCuttingWordsTest(actor,combatId,rowId,input);
+  if((seed.resolution as {spellCastId?:string}|null)?.spellCastId)return (await import("../spells/execution/cutting-words-magic.js")).decideCuttingWordsMagic(actor,combatId,rowId,input);
   const original = seed.resolution as unknown as {
     sourceActor: CombatActor;
     parentId: string;

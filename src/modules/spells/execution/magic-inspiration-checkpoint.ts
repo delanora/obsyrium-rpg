@@ -8,7 +8,8 @@ import { coverSnapshotSchema } from './spell-resolution-snapshot.js';
 const selectionSchema = z.object({ naturalRoll: z.number().int().min(1).max(20), rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2), mode: z.enum(['normal','advantage','disadvantage']), advantage:z.boolean(), disadvantage:z.boolean() });
 const checkpointSchema = z.object({
   kind:z.literal('magic-inspiration'), version:z.literal(1), combatId:z.string(), ownerUserId:z.string(), characterId:z.string(), sourceVersion:z.number().int(), combatVersion:z.number().int(), turnSequence:z.number().int(),
-  effectId:z.string(), sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),
+  effectId:z.string().nullable(), sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]).nullable(),
+  phase:z.literal('cutting-words').optional(), wordsSourceHash:z.string().optional(), wordsTargetHash:z.string().nullable().optional(), receipts:z.array(z.string()).optional(),
   definitionHash:z.string(), contextHash:z.string(), index:z.number().int().nonnegative(),
   target:entitySchema,
   selection:selectionSchema, effectBonus:z.number(), effectDice:z.array(z.object({sides:z.number().int(),value:z.number().int(),sign:z.union([z.literal(1),z.literal(-1)]),label:z.string().nullable()})),

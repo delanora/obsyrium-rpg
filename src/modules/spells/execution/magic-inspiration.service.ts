@@ -29,7 +29,7 @@ export async function decideMagicInspiration(actor:CombatActor, combatId:string,
     await db.$queryRaw`SELECT id FROM spell_casts WHERE id = ${castId} FOR UPDATE`;
     const cast=await db.spellCast.findUnique({where:{id:castId}});
     const pending=magicCheckpoint(cast?.resolutionSnapshot);
-    if(!cast || cast.status!=='resolving' || cast.combatId!==combatId || !pending)throw new HttpError('Magia não aguarda Inspiração.',409,'CONFLICT');
+    if(!cast || cast.status!=='resolving' || cast.combatId!==combatId || !pending || pending.phase || !pending.effectId)throw new HttpError('Magia não aguarda Inspiração.',409,'CONFLICT');
     if(pending.ownerUserId!==actor.userId)throw new HttpError('Somente o dono decide sobre a Inspiração.',403,'FORBIDDEN');
     const character=await db.character.findUniqueOrThrow({where:{id:pending.characterId}});
     if(character.userId!==actor.userId)throw new HttpError('Somente o dono decide sobre a Inspiração.',403,'FORBIDDEN');
@@ -48,6 +48,11 @@ export async function decideMagicInspiration(actor:CombatActor, combatId:string,
     }
     characterId=character.id;
     resolution=await resolveAttackDamageSpell(db,cast,{caster:await loadEntity({kind:'character',id:character.id},db),assignments:[await loadEntity(pending.target,db)]},execution,{inspirationContinuation:{checkpoint:pending,die}});
+    if(!resolution.snapshot.attacks.length){
+      const next=magicCheckpoint(resolution.cast.resolutionSnapshot)!;
+      await db.spellCast.update({where:{id:castId},data:{resolutionSnapshot:{...next,receipts:[...(next.receipts??[]),input.operationId]} as unknown as import('@prisma/client').Prisma.InputJsonValue}});
+      return {combat:hideMasterPrivateState(toCombatDto(await loadCombatById(combatId,db),'MASTER')),cast:toSpellCastDto(resolution.cast)};
+    }
     const occurrence=resolution.snapshot.attacks[0]!;
     const inspiration=die ? ` + Inspiração d${die.sides} (${die.value})` : '';
     await appendCombatJournal({combatId,actorName:character.name,action:'magic-inspiration-result',message:`${getSpell(cast.spellId)?.namePt ?? 'Ataque mágico'}: d20 ${pending.selection.naturalRoll}${inspiration}, total ${occurrence.attack.total} — ${occurrence.attack.hit?'acerto':'erro'}${occurrence.damage ? `, ${occurrence.damage.finalDamage} de dano` : ''}.`},db);
@@ -64,7 +69,7 @@ export async function cancelMagicInspiration(actor:CombatActor,combatId:string,c
   const operationInput={combatId,expectedVersion:input.expectedCombatVersion,operationId:input.operationId,castId};
   return runCombatOperation(actor,operationInput,'magic-inspiration-decision',async(db,combat)=>{
     const cast=await db.spellCast.findUnique({where:{id:castId}});
-    if(!cast || cast.combatId!==combatId || cast.status!=='resolving' || !magicCheckpoint(cast.resolutionSnapshot))throw new HttpError('Magia não aguarda Inspiração.',409,'CONFLICT');
+    if(!cast || cast.combatId!==combatId || cast.status!=='resolving' || !magicCheckpoint(cast.resolutionSnapshot) || magicCheckpoint(cast.resolutionSnapshot)?.phase)throw new HttpError('Magia não aguarda Inspiração.',409,'CONFLICT');
     const cancelled=await db.spellCast.update({where:{id:castId},data:{status:'cancelled',outcome:'cancelled',resolutionReason:'master-cancelled-after-d20',resolvedAt:new Date()}});
     await appendCombatJournal({combatId,actorName:actor.username,action:'magic-inspiration-cancel',message:'Magia cancelada após o d20; custos comprometidos permanecem gastos.'},db);
     return {combat:toCombatDto(await loadCombatById(combatId,db),'MASTER'),cast:toSpellCastDto(cancelled)};

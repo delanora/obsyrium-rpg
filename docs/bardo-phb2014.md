@@ -49,7 +49,7 @@ A ficha é republicada após a atualização e os controles existentes recebem o
 | Canção de Descanso | Segundo bloco: apresentação indicada, ouvintes confirmados pelo Mestre e cura única ao concluir descanso individual/coletivo com gasto real de Dado de Vida. |
 | Contra-encanto | Segundo bloco: Ação, duração por turno, encerramento e vantagem em salvaguardas canônicas de efeitos de encanto/medo. Contextos sem definição tipada seguem assistidos. |
 | Segredos Mágicos | Terceiro bloco: escolhas por concessão (Conhecimento 6; todos 10/14/18), catálogo completo até o nível permitido, fonte Bardo e limites separados. |
-| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Quinto bloco acrescenta testes públicos solicitados em combate; ataques mágicos e redução de dano permanecem pendentes. |
+| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Quinto bloco acrescenta testes públicos solicitados em combate; sexto bloco acrescenta ataques mágicos únicos de personagens no resolvedor automático. Redução de dano e demais contextos continuam pendentes. |
 | Perícia Inigualável | Pendente: dado próprio em teste de habilidade após o d20, usando os mesmos checkpoints. |
 | Inspiração de Combate | Pendente: alternativas de dano e CA do beneficiário, com a Reação correta para CA. Não cobrar Ação Bônus novamente. |
 | Ataque Extra da Bravura | Catálogo já declara nível 6; verificar cobertura no executor e regressões, sem somar ataques de classes distintas. |
@@ -287,3 +287,52 @@ ataque e exploração para esta reação, além de Perícia Inigualável, Inspir
 Combate e Magia de Batalha. O Bardo segue em implementação e sem publicação.
 Rollback futuro deve preservar um resolvedor compatível com testes provisórios e
 suas filas abertas; não transformar essas decisões em ataques nem apagar pendências.
+
+
+## Sexto bloco — Palavras de Interrupção em ataques mágicos únicos (04/12/2026)
+
+O conjurador realiza sua jogada normalmente. Se tiver Inspiração disponível,
+primeiro decide se usa esse dado. Depois, o Bardo do Conhecimento elegível recebe
+**Palavras de Interrupção** no mesmo registro de resoluções dos ataques comuns.
+O card informa d20 e total provisório; CA, acerto e dano ficam ocultos até a fila
+terminar. O Mestre confirma visão, alcance, audição e ausência de imunidade a
+encanto quando esses fatos dependem de adjudicação. Apenas o dono do Bardo gasta
+sua Reação; o Mestre pode confirmar, recusar administrativamente ou cancelar.
+
+Usar subtrai o dado de Inspiração do total do ataque. O servidor retoma a mesma
+conjuração e o mesmo d20; não cobra novamente Ação ou espaço. Recusar mantém o
+total anterior e não gasta recursos. Dois Bardos recebem decisões em sequência,
+na ordem da iniciativa. O dano só ocorre quando todos terminam. Um 1/20 natural
+não oferece redução do ataque incapaz de mudar seu resultado; a redução de dano
+em si continua pendente. A ordem antes do veredito segue o PHB 2014 e a explicação
+oficial do [Sage Advice](https://media.wizards.com/2019/dnd/downloads/SA-Compendium.pdf).
+
+O checkpoint persistido da conjuração agora distingue Inspiração de Palavras de
+Interrupção. A fila reutiliza `ReactionOpportunity`, a elegibilidade e o consumo
+canônico de Reação/Inspiração. Confirmações não repetem o d20. Mudanças no
+conjurador, alvo, posição ou definição impedem a continuação e permitem ao Mestre
+cancelar. Falha ao aplicar dano reverte a decisão atual inteira. Retries não
+repetem gasto ou dano; os recibos das decisões anteriores recebem a resolução
+final ou o cancelamento. Encerrar o combate cancela a magia e a fila.
+
+Escopo automático deste bloco: conjurador personagem em combate, uma ocorrência
+de ataque pelo resolvedor existente, sem tempo de conjuração de Reação e sem
+participantes `master-only` envolvidos. A prova concreta usa **Raio de Fogo**, a
+magia com ataque disponível no registro automático atual, também contra criatura
+pública, preservando seus PV/CA privados. Não transforma o restante do catálogo
+em magias automaticamente executáveis. Raios múltiplos, conjuradores criaturas,
+magias de Reação, exploração e redução de dano permanecem assistidos/pendentes.
+
+Validação: 52 verificações novas em PostgreSQL próprio descartável e HTTP real,
+incluindo permissões, ordem das decisões, d20/custos únicos, recusa, cancelamento,
+retries concorrentes, rollback forçado do dano, dois Bardos, alteração de posição,
+privacidade de criatura e fim do combate. 500 regressões de magias/Bardo/Bárbaro
+aprovadas. Chromium com API simulada conferiu o card real, permissões, clique duplo,
+payload sem resultado do cliente e celular. Typechecks, build integral e guardas
+executados somente em espelho isolado. Nenhuma alteração de schema/migration.
+
+Bardo continua em implementação, sem publicação. A futura publicação/rollback deve
+preservar suporte às duas fases deste checkpoint enquanto houver decisões abertas;
+não restaurar um backend que interprete Palavras como uma escolha de Inspiração.
+Continuam pendentes redução de dano, contextos especiais, Perícia Inigualável,
+Inspiração de Combate e Magia de Batalha.

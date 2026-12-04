@@ -397,7 +397,7 @@ export async function resolutionRequestsForCombat(
   }
   const magicCast=await pendingMagicAttack(prisma,combatId);
   const magic=magicCheckpoint(magicCast?.resolutionSnapshot);
-  if(magicCast && magic){
+  if(magicCast && magic && !magic.phase && magic.sides){
     const character=await prisma.character.findUnique({where:{id:magic.characterId},select:{version:true}});
     requests.push({id:`magic-inspiration:${magicCast.id}`,kind:'attack-inspiration',status:'pending',
       target:{kind:'character',id:magic.characterId,name:magicCast.casterLabel??'Conjurador',ownerUserId:magic.ownerUserId},title:allSpells().find(spell=>spell.id===magicCast.spellId)?.namePt??'Ataque mágico',
@@ -405,7 +405,7 @@ export async function resolutionRequestsForCombat(
       reference:{pendingId:null,entity:{kind:'character',id:magic.characterId}},createdAt:magicCast.createdAt.toISOString(),
       inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:character?.version??0,canDecide:magic.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
-  const words=(await pendingWordsOperation(prisma,combatId)||await pendingWordsTest(prisma,combatId))?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
+  const words=(await pendingWordsOperation(prisma,combatId)||await pendingWordsTest(prisma,combatId)||magic?.phase==='cutting-words')?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
   if(words)requests.push({id:`cutting-words:${words.id}`,kind:'cutting-words',status:'pending',target:{kind:'character',id:words.characterId,name:words.name,ownerUserId:words.ownerUserId},title:'Palavras de Interrupção',shortDescription:words.context==='check'?'O teste aguarda a reação, sem revelar o veredito.':'O ataque aguarda a reação, sem revelar o veredito.',ability:null,phase:null,optional:true,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:words.characterId}},createdAt:at,cuttingWords:words});
   return { combatId, requests, at };
 }

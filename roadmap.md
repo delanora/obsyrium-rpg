@@ -169,6 +169,11 @@ Quinto bloco (04/12): Palavras de Interrupção em testes públicos de atributo/
 solicitados em combate, após a Inspiração e antes do veredito. 42 verificações
 novas, 391 regressões, Chromium e build isolado aprovados. Salvaguardas e rolagens
 privadas preservadas; ataques mágicos, redução de dano e exploração ainda pendentes.
+Sexto bloco (04/12): Palavras de Interrupção em ataques mágicos únicos de personagens
+no resolvedor automático, após Inspiração; prova com Raio de Fogo. 52 verificações
+novas, 500 regressões, Chromium e build isolado aprovados. Mesmo d20/custos, fila,
+rollback e recibos finais; múltiplos raios, conjuradores criaturas, Reações,
+redução de dano e exploração permanecem pendentes.
 Bardo continua sem publicação. Escopo e limites em `docs/bardo-phb2014.md`.
 
 **Publicação em 01/12/2026:** conjunto do motor até o SHA funcional
