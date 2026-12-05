@@ -74,7 +74,7 @@ try {
       : route.fulfill({ status: 404, body: "" });
   });
   await page.goto("http://fixture.test/");
-  assert.ok((await page.getByText(/Raio de Fogo/).count()) > 0);
+  await page.getByText(fixture.player.attackName,{exact:false}).waitFor();
   await page
     .getByRole("button", { name: "Confirmar elegibilidade", exact: true })
     .click();

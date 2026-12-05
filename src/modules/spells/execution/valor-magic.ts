@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { prisma } from "../../../config/prisma.js";
 import { HttpError } from "../../../lib/http-error.js";
 import {
+  magicOccurrenceLabel,
   magicCheckpoint,
   magicContextHash,
   pendingMagicAttack,
@@ -69,7 +70,7 @@ export async function valorMagicCard(
       cp.effectBonus +
       cp.effectDice.reduce((n, d) => n + d.value * d.sign, 0),
     natural: cp.selection.naturalRoll,
-    label: "Ataque mágico",
+    label: magicOccurrenceLabel(cp,"Ataque mágico"),
     components: [],
   };
 }
@@ -235,7 +236,7 @@ export async function decideValorMagic(
         cast,
         {
           caster: await loadEntity({ kind: "character", id: source.id }, db),
-          assignments: [await loadEntity(cp.target, db)],
+          assignments:await Promise.all((cp.assignments??[cp.target]).map(target=>loadEntity(target,db))),
         },
         execution,
         { inspirationContinuation: { checkpoint: cp } },

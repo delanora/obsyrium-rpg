@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "../../../config/prisma.js";
 import type { Prisma } from "@prisma/client";
 import { entitySchema } from "../../shared/conditions.js";
+import {spellAttackOccurrenceSnapshotSchema} from "./spell-resolution-snapshot.js";
 import { coverSnapshotSchema } from "./spell-resolution-snapshot.js";
 
 const selectionSchema = z.object({
@@ -55,6 +56,10 @@ const checkpointSchema = z.object({
     .optional(),
   definitionHash: z.string(),
   contextHash: z.string(),
+  // Continuação por ocorrência; campos ausentes mantêm o contrato legado.
+  assignments:z.array(entitySchema).optional(),
+  completed:z.array(spellAttackOccurrenceSnapshotSchema).optional(),
+  selectedByAttack:z.record(z.array(z.string())).optional(),
   index: z.number().int().nonnegative(),
   target: entitySchema,
   selection: selectionSchema,
@@ -103,4 +108,9 @@ export async function pendingMagicAttack(
     },
     orderBy: { createdAt: "asc" },
   });
+}
+
+/** Rótulo de apresentação derivado da sequência persistida, sem revelar resultados. */
+export function magicOccurrenceLabel(checkpoint:MagicInspirationCheckpoint,label:string){
+ return (checkpoint.assignments?.length??1)>1?`${label} · raio ${checkpoint.index+1}/${checkpoint.assignments!.length}`:label;
 }

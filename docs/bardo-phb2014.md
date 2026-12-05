@@ -740,3 +740,42 @@ Bravura (32 verificações) permanece como regressão selecionada. Builds e
 typechecks exclusivamente isolados; sem novo navegador neste bloco, que
 reutiliza o card NPC conferido anteriormente. Nada publicado ou reiniciado.
 Múltiplas ocorrências e fontes mágicas NPC continuam como próximos fechamentos.
+
+
+## Décimo sexto bloco — continuação por ocorrência em ataques mágicos
+
+O checkpoint passa a preservar a sequência completa de alvos, inclusive alvos
+repetidos, o prefixo de ocorrências concluídas e as escolhas opcionais de cada
+ataque. A retomada começa no raio pendente: não repete d20, dano, tentativas de
+ataque nem os efeitos dos raios anteriores. O dado de Inspiração não vaza para
+as jogadas seguintes; a defesa da Bravura e Palavras usam o índice correto.
+Recibos das decisões anteriores são atualizados quando a conjuração termina.
+
+Os cards identificam o raio em decisão, por exemplo “raio 2/3”, sem mostrar
+resultados reservados. Checkpoints legados de ataque único continuam legíveis.
+Uma pausa confirma o prefixo já resolvido; erro na continuação desfaz a transação
+corrente. Cancelar encerra o restante e mantém os efeitos dos raios já aplicados,
+os custos comprometidos e o dado que ainda não foi gasto.
+
+Validação em cluster descartável próprio: 27 verificações novas com definições
+sintéticas registradas somente na memória do teste. Cobrem duas/três ocorrências,
+pausas sucessivas, alvos repetidos, crítico anterior preservado, decisões de
+Inspiração/CA/Palavras, dano único, tentativas, replay e cancelamento. Mais 203
+regressões de ataques/dano mágico, Bravura, NPCs, Magia de Batalha e Perícia
+Inigualável aprovadas. Typecheck e build backend em espelho isolado; Chromium
+com API simulada conferiu o card real, índice do raio, confirmação do Mestre,
+decisão, clique duplo e celular. Captura inspecionada. A asserção do navegador
+foi generalizada para aguardar o rótulo da fixture, antes fixo em Raio de Fogo.
+
+O teste inicialmente foi interrompido por falta de disco. Foram removidas
+somente dependências duplicadas e saídas reproduzíveis do espelho de referência
+criado nesta publicação. Backups e instalação ativa preservados. A repetição
+passou; o filesystem posteriormente passou a informar 99 GB e 65 GB livres.
+Nenhuma alteração de partição foi executada por esta entrega.
+
+Este bloco é infraestrutura do executor: não registra uma nova magia real,
+não altera regras de quantidade de raios do catálogo e não torna automáticas
+as magias assistidas de Segredos Mágicos. Fontes mágicas NPC e consumo em
+exploração permanecem pendentes. Nada publicado/reiniciado por este bloco;
+banco da campanha não utilizado como fixture. Drive indisponível nesta sessão;
+a sincronização desse registro permanece pendente.

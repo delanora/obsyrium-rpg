@@ -1,7 +1,7 @@
 import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
 import {cuttingWordsCard} from './cutting-words.service.js';
 import {loadCombatById} from './combat.service.js';
-import { pendingMagicAttack, magicCheckpoint } from '../spells/execution/magic-inspiration-checkpoint.js';
+import { pendingMagicAttack, magicCheckpoint,magicOccurrenceLabel } from '../spells/execution/magic-inspiration-checkpoint.js';
 import { pendingWeaponOperation, weaponCheckpoint } from './weapon-inspiration.js';
 import { saveInspirationCheckpoint } from '../effects/save-inspiration.js';
 import type { InspirationRoll } from './requested-test-inspiration.js';
@@ -402,7 +402,7 @@ export async function resolutionRequestsForCombat(
   if(magicCast && magic && !magic.phase && magic.sides){
     const character=await prisma.character.findUnique({where:{id:magic.characterId},select:{version:true}});
     requests.push({id:`magic-inspiration:${magicCast.id}`,kind:'attack-inspiration',status:'pending',
-      target:{kind:'character',id:magic.characterId,name:magicCast.casterLabel??'Conjurador',ownerUserId:magic.ownerUserId},title:allSpells().find(spell=>spell.id===magicCast.spellId)?.namePt??'Ataque mágico',
+      target:{kind:'character',id:magic.characterId,name:magicCast.casterLabel??'Conjurador',ownerUserId:magic.ownerUserId},title:magicOccurrenceLabel(magic,allSpells().find(spell=>spell.id===magicCast.spellId)?.namePt??'Ataque mágico'),
       shortDescription:'Combate pausado — decida sobre a Inspiração antes de concluir o ataque mágico.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
       reference:{pendingId:null,entity:{kind:'character',id:magic.characterId}},createdAt:magicCast.createdAt.toISOString(),
       inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:character?.version??0,canDecide:magic.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});

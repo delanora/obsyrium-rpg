@@ -53,6 +53,13 @@ para origem oculta; salvaguardas não entram. 11 verificações novas e 227 regr
 Chromium e builds/typechecks isolados aprovados. Sem publicação. Beneficiários
 NPCs e múltiplos ataques mágicos continuam em conclusão.
 
+**Bardo — próximo fechamento nos fontes:** continuação por ocorrência em ataques
+mágicos, preservando prefixo, alvos repetidos, decisões e replay; cards identificam
+o raio pendente. 27 verificações novas, 203 regressões e Chromium aprovados;
+typecheck/build backend isolados. Ainda não publicado. Não adiciona magias reais
+ao catálogo executável; fontes NPC/exploração continuam pendentes. Registro no
+Drive pendente por indisponibilidade da conexão. Ver `docs/bardo-phb2014.md`.
+
 ## 2. Estado atual em poucas linhas
 
 - **Núcleo jogável:** ficha, inventário, recursos/descansos, iniciativa, Action Economy, ataques, movimento, grid, cobertura parcial, condições, concentração, morte e realtime já têm fundações operacionais.

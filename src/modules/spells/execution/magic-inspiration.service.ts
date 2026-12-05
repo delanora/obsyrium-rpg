@@ -47,13 +47,14 @@ export async function decideMagicInspiration(actor:CombatActor, combatId:string,
       die={sides:rolled.sides,value:rolled.value,sign:rolled.sign};
     }
     characterId=character.id;
-    resolution=await resolveAttackDamageSpell(db,cast,{caster:await loadEntity({kind:'character',id:character.id},db),assignments:[await loadEntity(pending.target,db)]},execution,{inspirationContinuation:{checkpoint:pending,die}});
+    resolution=await resolveAttackDamageSpell(db,cast,{caster:await loadEntity({kind:'character',id:character.id},db),assignments:await Promise.all((pending.assignments??[pending.target]).map(target=>loadEntity(target,db)))},execution,{inspirationContinuation:{checkpoint:pending,die}});
     if(!resolution.snapshot.attacks.length){
       const next=magicCheckpoint(resolution.cast.resolutionSnapshot)!;
       await db.spellCast.update({where:{id:castId},data:{resolutionSnapshot:{...next,receipts:[...(next.receipts??[]),input.operationId]} as unknown as import('@prisma/client').Prisma.InputJsonValue}});
       return {combat:hideMasterPrivateState(toCombatDto(await loadCombatById(combatId,db),'MASTER')),cast:toSpellCastDto(resolution.cast)};
     }
-    const occurrence=resolution.snapshot.attacks[0]!;
+    await (await import('./cutting-words-magic.js')).finishReceipts(db,combatId,{...pending,receipts:[...(pending.receipts??[]),input.operationId]},toSpellCastDto(resolution.cast));
+    const occurrence=resolution.snapshot.attacks[pending.index]!;
     const inspiration=die ? ` + Inspiração d${die.sides} (${die.value})` : '';
     await appendCombatJournal({combatId,actorName:character.name,action:'magic-inspiration-result',message:`${getSpell(cast.spellId)?.namePt ?? 'Ataque mágico'}: d20 ${pending.selection.naturalRoll}${inspiration}, total ${occurrence.attack.total} — ${occurrence.attack.hit?'acerto':'erro'}${occurrence.damage ? `, ${occurrence.damage.finalDamage} de dano` : ''}.`},db);
     return {combat:hideMasterPrivateState(toCombatDto(await loadCombatById(combatId,db),'MASTER')),cast:toSpellCastDto(resolution.cast)};

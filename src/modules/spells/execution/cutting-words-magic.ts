@@ -25,6 +25,7 @@ import { bardicInspirationDie } from "../../effects/definitions/bardic-inspirati
 import { loadEntity } from "../../mechanical/mechanical.service.js";
 import { getSpell } from "../../shared/spells/index.js";
 import {
+  magicOccurrenceLabel,
   magicCheckpoint,
   magicContextHash,
   pendingMagicAttack,
@@ -91,7 +92,7 @@ export async function cuttingWordsMagicCard(
     name: bard.name,
     ownerUserId: head.reactorUserId,
     rollerName: roller.name,
-    attackName: getSpell(cast.spellId)?.namePt ?? "Ataque mágico",
+    attackName:magicOccurrenceLabel(cp,getSpell(cast.spellId)?.namePt??"Ataque mágico"),
     ...(cp.rolledDamage
       ? {
           damageComponents: cp.rolledDamage.map((c, index) => ({
@@ -372,7 +373,7 @@ export async function decideCuttingWordsMagic(
             { kind: "character", id: cp.characterId },
             db,
           ),
-          assignments: [await loadEntity(cp.target, db)],
+          assignments:await Promise.all((cp.assignments??[cp.target]).map(target=>loadEntity(target,db))),
         },
         execution,
         { inspirationContinuation: { checkpoint: cp } },
@@ -382,7 +383,7 @@ export async function decideCuttingWordsMagic(
           combat: toCombatDto(await loadCombatById(combatId, db), "MASTER"),
           cast: toSpellCastDto(resolution.cast),
         };
-      const occurrence = resolution.snapshot.attacks[0]!;
+      const occurrence = resolution.snapshot.attacks[cp.index]!;
       await appendCombatJournal(
         {
           combatId,
