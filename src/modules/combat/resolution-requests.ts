@@ -85,7 +85,7 @@ export interface CombatResolutionCountersDto {
 export interface CombatResolutionCardDto {
   cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
   combatInspiration?:NonNullable<Awaited<ReturnType<typeof import('./valor-inspiration.js').valorCard>>>;
-  inspirationDecision?: { peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number | null };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
   id: string;
@@ -373,10 +373,10 @@ export async function resolutionRequestsForCombat(
     const peerless=pending?.peerlessPending;
     const choice = peerless?{sides:(await import('../effects/definitions/bardic-inspiration.js')).bardicInspirationDie((await import('../shared/classes.js')).bardLevel((await import('../shared/classes.js')).normalizeClassEntries((await prisma.character.findUniqueOrThrow({where:{id:target.entity.id}})).classes)))}:pending?.inspirationPending && pending.inspiration;
     const owner = isCharacter ? await prisma.character.findUnique({ where: { id: target.entity.id }, select: { version: true, userId: true } }) : null;
-    const canDecide = !!owner && owner.userId === actor.userId;
-    requests.push({ ...(choice ? { inspirationDecision: { peerless:!!peerless,combatId, total: pending!.total,
+    const canDecide=owner?owner.userId===actor.userId:actor.role==='MASTER';
+    requests.push({ ...(choice ? { inspirationDecision: { npc:!isCharacter,combatVersion:combat.version,peerless:!!peerless,combatId, total: pending!.total,
       natural: pending!.dice.find(d => d.sides === 20 && !d.dropped)?.value ?? 0,
-      sides: choice.sides, characterVersion: owner?.version ?? 0, canDecide } } : {}), id: `requested-test:${request.id}`, kind: 'requested-test', status: 'pending',
+      sides: choice.sides, characterVersion: owner?.version ?? (await prisma.combatant.findUniqueOrThrow({where:{id:request.combatantId}})).mechanicalVersion, canDecide } } : {}), id: `requested-test:${request.id}`, kind: 'requested-test', status: 'pending',
       target: { ...target.entity, name: target.name, ownerUserId: target.ownerUserId },
       title: definition.label, shortDescription: choice ? 'D20 rolado — aguardando decisão de Inspiração antes de concluir.' : (actor.role==='MASTER'?`Solicitado pelo Mestre — CD ${request.dc}`:'Solicitado pelo Mestre'),
       ability: definition.ability, phase: null, optional: false, canResolve: true,
@@ -389,13 +389,13 @@ export async function resolutionRequestsForCombat(
   }
   const pendingAttack=await pendingWeaponOperation(prisma,combatId);
   const weapon=weaponCheckpoint(pendingAttack?.snapshot);
-  if(weapon && pendingAttack){
-    const character=await prisma.character.findUnique({where:{id:weapon.characterId},select:{version:true}});
+  if(weapon && pendingAttack&&(!weapon.entity||actor.role==='MASTER')){
+    const sourceVersion=weapon.entity?(await prisma.combatant.findUniqueOrThrow({where:{id:weapon.entity.id}})).mechanicalVersion:(await prisma.character.findUnique({where:{id:weapon.characterId},select:{version:true}}))?.version??0;
     requests.push({id:`weapon-inspiration:${pendingAttack.operationId}`,kind:'attack-inspiration',status:'pending',
-      target:{kind:'character',id:weapon.characterId,name:weapon.attackerName,ownerUserId:weapon.ownerUserId},title:weapon.attackName,
+      target:{...(weapon.entity??{kind:'character' as const,id:weapon.characterId}),name:weapon.attackerName,ownerUserId:weapon.entity?null:weapon.ownerUserId},title:weapon.attackName,
       shortDescription:'Combate pausado — decida sobre a Inspiração antes de concluir o ataque.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
-      reference:{pendingId:null,entity:{kind:'character',id:weapon.characterId}},createdAt:at,
-      inspirationDecision:{weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:character?.version??0,canDecide:weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
+      reference:{pendingId:null,entity:weapon.entity??{kind:'character',id:weapon.characterId}},createdAt:at,
+      inspirationDecision:{weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:sourceVersion,canDecide:weapon.entity?actor.role==='MASTER':weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
   const magicCast=await pendingMagicAttack(prisma,combatId);
   const magic=magicCheckpoint(magicCast?.resolutionSnapshot);

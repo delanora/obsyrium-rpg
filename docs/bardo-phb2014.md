@@ -656,3 +656,40 @@ aprovados. Nenhuma publicação ou reinicialização.
 Este bloco cobre testes de habilidade solicitados em combate. Não transforma
 ataques, dano ou rolagens externas privadas em resoluções automáticas. A
 conclusão do Bardo ainda inclui beneficiários NPCs e múltiplos ataques mágicos.
+
+
+## Décimo terceiro bloco — Inspiração em instâncias de NPC
+
+A concessão passa a listar também as criaturas/NPCs visíveis no mesmo combate.
+O dado pertence à instância do token, nunca a todas as cópias do cadastro.
+Usa a mesma reserva, Ação Bônus, duração, efeito e operação idempotente da
+concessão a personagens. Alvos além de 18 m continuam bloqueados; fatos de
+audição e alcance não comprovados exigem confirmação do Mestre. Instâncias
+ocultas ficam disponíveis exclusivamente ao Mestre, com efeito privado.
+
+Após o d20 de um ataque com arma, o Mestre decide pelo NPC se usa a Inspiração.
+Pode conservá-la e, quando concedida por um Bardo da Bravura, escolher somá-la
+a uma parcela do dano de arma. Na defesa, o Mestre pode gastar o mesmo dado e
+a Reação do NPC para aumentar a CA somente contra o ataque em resolução.
+O consentimento dos personagens continua exclusivo de seus donos.
+
+Testes de atributo/perícia e salvaguardas solicitados para o NPC oferecem a
+mesma decisão após a rolagem. O servidor fixa o d20, deriva os bônus e confere
+as versões do teste, do combate e da instância. Retry reapresenta o resultado,
+sem outro dado ou gasto. A Inspiração vem antes de eventual Palavras; testes
+privados preservam a autorização explícita do Mestre descrita no bloco anterior.
+
+Validação: 31 verificações novas e 213 regressões selecionadas aprovadas em
+PostgreSQL e HTTP próprios, com limpeza apenas das fixtures e banco descartável
+vazio antes/depois. Chromium com API simulada conferiu também a defesa de NPC
+em celular, sem erros de página; captura inspecionada. Cobrem isolamento de cópias, alvo oculto, alcance, custos,
+consentimento, acerto, dano, CA/Reação, salvaguarda e replay. Typechecks e builds
+backend/frontend executados exclusivamente no espelho isolado. Sem publicação,
+reinicialização, alterações de schema, migration ou geração Prisma.
+
+Limites desta entrega: defesas contra ataques mágicos, múltiplas ocorrências de
+ataque mágico, salvaguardas geradas diretamente por efeitos e consumo em
+rolagens livres de NPC fora de combate ainda precisam de integração específica.
+A concessão fora de combate não implica automação desses consumidores. O Bardo
+inteiro continua em implementação; o catálogo PHB não foi declarado totalmente
+automatizado.

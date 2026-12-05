@@ -15,6 +15,7 @@ import { appendCombatJournal } from './combat-journal.js';
 import { ServerEvents } from '../../realtime/events.js';
 
 export const inspirationDecisionSchema = z.object({
+  expectedCombatVersion:z.number().int().nonnegative().optional(),
   useInspiration: z.boolean(), expectedTestVersion: z.number().int().nonnegative(),
   expectedVersion: z.number().int().nonnegative(), operationId: z.string().uuid(),
 }).strict();
@@ -22,6 +23,8 @@ export type InspirationRoll = DiceRollDto & { inspiration: { effectId: string; s
 
 /** Decide uma única vez sobre o d20 já persistido; nunca recebe resultado do cliente. */
 export async function decideRequestedTestInspiration(actor: CombatActor, combatId: string, requestId: string, input: z.infer<typeof inspirationDecisionSchema>) {
+  const unit=await prisma.combatTestRequest.findUnique({where:{id:requestId},include:{combatant:true}});
+  if(unit&&!unit.combatant.characterId){if(unit.status==='cancelled')throw new HttpError('Teste cancelado.',409,'CONFLICT');return (await import('./npc-inspiration-test.js')).decideNpcTestInspiration(actor,combatId,requestId,input);}
   const fingerprint = createHash('sha256').update(JSON.stringify({ requestId, combatId, useInspiration: input.useInspiration })).digest('hex');
   const outcome = await prisma.$transaction(async db => {
     await db.$queryRaw`SELECT id FROM combats WHERE id = ${combatId} FOR UPDATE`;

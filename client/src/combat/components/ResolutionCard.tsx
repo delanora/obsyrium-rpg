@@ -69,7 +69,7 @@ export function ResolutionCard({
     decisionFlight.current = true; setDecisionBusy(true); setDecisionError(null);
     try {
       const path = decision.magicCastId ? `/api/combat/magic-inspiration/${decision.combatId}/${decision.magicCastId}/decide` : decision.weaponOperationId ? `/api/combat/weapon-inspiration/${decision.combatId}/${decision.weaponOperationId}/decide` : decision.saveId ? `/api/combat/effect-saves/${decision.saveId}/inspiration` : `/api/combat/${decision.combatId}/tests/${card.requestedTest!.id}/${decision.peerless?'peerless':'inspiration'}`;
-      await api(path, { method: 'POST', body: { useInspiration, expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? decisionIds.current.use : decisionIds.current.skip } });
+      await api(path, { method: 'POST', body: { useInspiration, expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId||decision.npc) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? decisionIds.current.use : decisionIds.current.skip } });
       notifyResolutionRequestsChanged();
     } catch (error) { setDecisionError(error instanceof Error ? error.message : 'Não foi possível concluir.'); notifyResolutionRequestsChanged(); }
     finally { decisionFlight.current = false; setDecisionBusy(false); }

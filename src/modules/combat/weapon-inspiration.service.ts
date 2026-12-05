@@ -5,8 +5,8 @@ import { prisma } from '../../config/prisma.js';
 import { HttpError } from '../../lib/http-error.js';
 import { resolveAttack, runCombatOperation, hideTargetStats, loadCombatById, type AttackResolutionHooks, type CombatActor } from './combat.service.js';
 import { hasPrivateMechanicalState, hideMasterPrivateState, toCombatDto } from './combat.dto.js';
-import { weaponCheckpoint } from './weapon-inspiration.js';
-import { consumeInspirationForRoll } from '../effects/inspiration-consumption.js';
+import { weaponCheckpoint,weaponTargetHash } from './weapon-inspiration.js';
+import { consumeEntityInspirationForRoll } from '../effects/inspiration-consumption.js';
 import type { DiceRollDto } from '../dice/dice.dto.js';
 import { appendCombatJournal } from './combat-journal.js';
 import { publishEffects } from '../effects/effects.service.js';
@@ -27,7 +27,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
     const {pendingWords: _checkpointInterno, ...publicReplay}=replay as typeof replay & {pendingWords?:unknown};
     return {...publicReplay,...(actor.role!=='MASTER' && replay.result && hasPrivateMechanicalState(replay.combat.combatants.find(u=>u.id===replay.weaponTargetId)?.kind ?? 'CREATURE') ? {result:hideTargetStats(replay.result)} : {})};
   }
-  if (checkpoint.ownerUserId !== actor.userId) throw new HttpError('Somente o dono decide sobre a Inspiração.',403,'FORBIDDEN');
+  if (checkpoint.entity?actor.role!=='MASTER':checkpoint.ownerUserId !== actor.userId) throw new HttpError('Somente o dono decide sobre a Inspiração.',403,'FORBIDDEN');
   const continuation={operationId:attackOperationId,checkpoint,inspirationDie:undefined as {sides:number;value:number;sign:1|-1}|undefined};
   let movementVisual:ContinuationSegment|null=null;
   const opportunityId=checkpoint.opportunityId;
@@ -44,21 +44,22 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
     beforeAttack:async({db,combat})=>{
       const stored=await db.combatOperation.findUniqueOrThrow({where:{combatId_operationId:{combatId,operationId:attackOperationId}}});
       const live=weaponCheckpoint(stored.snapshot);
-      if (!live || live.turnSequence!==combat.turnSequence || live.ownerUserId!==actor.userId) throw new HttpError('A decisão ou o turno mudou.',409,'CONFLICT');
+      if (!live || live.turnSequence!==combat.turnSequence || (live.entity?actor.role!=='MASTER':live.ownerUserId!==actor.userId)) throw new HttpError('A decisão ou o turno mudou.',409,'CONFLICT');
       if(live.pauseCombatVersion+1!==combat.version)throw new HttpError('O combate mudou durante a espera; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
-      const character=await db.character.findUniqueOrThrow({where:{id:live.characterId}});
-      if(character.version!==live.sourceVersion)throw new HttpError('A ficha mudou após a rolagem; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
-      if (character.version!==input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.',409,'CONFLICT');
+      const sourceVersion=live.entity?(await db.combatant.findUniqueOrThrow({where:{id:live.entity.id}})).mechanicalVersion:(await db.character.findUniqueOrThrow({where:{id:live.characterId}})).version;
+      if(live.sourceRecordHash&&weaponTargetHash(combat.combatants.find(u=>u.id===live.attackerId)!)!==live.sourceRecordHash)throw new HttpError('A criatura mudou após a rolagem.',409,'ATTACK_CONTEXT_CHANGED');
+      if(sourceVersion!==live.sourceVersion)throw new HttpError('A ficha mudou após a rolagem; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
+      if (sourceVersion!==input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.',409,'CONFLICT');
       if(live.opportunityId)await assertInspiredOpportunity(db,combat,live.opportunityId,attackOperationId,live.attackerId,live.targetId);
       if (input.useInspiration) {
         const originalRoll: DiceRollDto={id:attackOperationId,actorUserId:actor.userId,clientId:null,actorName:live.attackerName,kind:'free',label:live.attackName,dice:[],bonus:0,total:live.attackTotal,advantage:false,disadvantage:false,isPrivate:false,crit:false,lucky:false,at:new Date().toISOString()};
-        const inspired=await consumeInspirationForRoll(db,live.characterId,input.expectedVersion,live.effectId,originalRoll);
+        const inspired=await consumeEntityInspirationForRoll(db,live.entity??{kind:'character',id:live.characterId},input.expectedVersion,live.effectId,originalRoll);
         const die=inspired.effectModifiers!.dice.at(-1)!;continuation.inspirationDie={sides:die.sides,value:die.value,sign:die.sign};
       }
     },
   });
   if(movementVisual)await publishContinuationVisual(combatId,movementVisual,input.operationId);
-  await publishEffects([{kind:'character',id:checkpoint.characterId}]);
+  await publishEffects([checkpoint.entity??{kind:'character',id:checkpoint.characterId}]);
   return response;
 }
 

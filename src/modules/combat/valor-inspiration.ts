@@ -1,10 +1,12 @@
+import {publishEffects} from '../effects/effects.service.js';
+import type {MechanicalEntity} from '../shared/conditions.js';
 import {bardAttackContinuation} from './bard-attack-continuation.js';
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { HttpError } from "../../lib/http-error.js";
 import { z } from "zod";
 import { VALOR_INSPIRATION_IDS } from "../effects/definitions/bardic-inspiration.js";
-import { consumeInspirationForRoll } from "../effects/inspiration-consumption.js";
+import { consumeEntityInspirationForRoll } from "../effects/inspiration-consumption.js";
 import { rollDie } from "../shared/dice.js";
 import { economyOf, spendEconomy } from "../shared/action-economy.js";
 import { appendCombatJournal } from "./combat-journal.js";
@@ -36,11 +38,11 @@ export const valorDecisionSchema = z
     damageComponentIndex: z.number().int().nonnegative().optional(),
   })
   .strict();
-export async function heldValor(db: Prisma.TransactionClient, id: string) {
+export async function heldValor(db: Prisma.TransactionClient, id: string,entity:MechanicalEntity={kind:'character',id}) {
   return db.effectInstance.findFirst({
     where: {
-      targetEntityKind: "character",
-      targetEntityId: id,
+      targetEntityKind: entity.kind,
+      targetEntityId: entity.id,
       status: "active",
       definitionId: { in: [...VALOR_INSPIRATION_IDS] },
     },
@@ -63,19 +65,19 @@ export async function valorCard(actor: CombatActor, combat: CombatSourced) {
   const v = cp.valor,
     unit = combat.combatants.find((u) => u.id === v.unitId);
   if (
-    !unit?.character ||
-    (actor.role !== "MASTER" && unit.character.userId !== actor.userId)
+    !unit ||
+    (unit.character?actor.role!=="MASTER"&&unit.character.userId!==actor.userId:actor.role!=="MASTER")
   )
     return null;
   return {
     combatId: combat.id,
     combatVersion: combat.version,
     operationId: op.operationId,
-    characterVersion: unit.character.version,
-    beneficiaryId: unit.character.id,
-    ownerUserId: unit.character.userId,
+    characterVersion: unit.character?.version??unit.mechanicalVersion,
+    beneficiaryId: unit.character?.id??unit.id,
+    ownerUserId: unit.character?.userId??null,
     critical: !!cp.damage?.rolls.some((r) => r.crit),
-    canDecide: unit.character.userId === actor.userId,
+    canDecide: unit.character?unit.character.userId===actor.userId:actor.role==='MASTER',
     canCancel: actor.role === "MASTER",
     kind: v.kind,
     sides: v.sides,
@@ -176,11 +178,9 @@ export async function decideValor(
   const combat = await loadCombatById(combatId),
     unit = combat.combatants.find((u) => u.id === v.unitId);
   if (
-    !unit?.character ||
-    (input.action === "use" && unit.character.userId !== actor.userId) ||
-    (input.action !== "use" &&
-      actor.role !== "MASTER" &&
-      unit.character.userId !== actor.userId)
+    !unit ||
+    (input.action==='use'&&(unit.character?unit.character.userId!==actor.userId:actor.role!=='MASTER')) ||
+    (input.action!=='use'&&actor.role!=='MASTER'&&unit.character?.userId!==actor.userId)
   )
     throw new HttpError(
       "A decisão pertence ao beneficiário.",
@@ -192,6 +192,7 @@ export async function decideValor(
   const attackFlow=bardAttackContinuation(cp.base,sourceActor,input.operationId);
   const continuation = { operationId: parentId, checkpoint: cp.base };
   let changedCharacter: string | null = null;
+  let changedNpc:MechanicalEntity|null=null;
   const apply = async (db: Prisma.TransactionClient, combat: CombatSourced) => {
     const live = wordsCheckpoint(
       (await db.combatOperation.findUniqueOrThrow({ where: { id: op!.id } }))
@@ -226,7 +227,7 @@ export async function decideValor(
     if (
       !source ||
       !target ||
-      !beneficiary?.character ||
+      !beneficiary ||
       weaponTargetHash(source) !== live.sourceHash ||
       weaponTargetHash(target) !== live.base.targetRecordHash
     )
@@ -235,7 +236,7 @@ export async function decideValor(
         409,
         "ATTACK_CONTEXT_CHANGED",
       );
-    if (beneficiary.character.version !== input.expectedVersion)
+    if ((beneficiary.character?.version??beneficiary.mechanicalVersion) !== input.expectedVersion)
       throw new HttpError("A ficha mudou.", 409, "CONFLICT");
     await attackFlow.assert(db,combat);
     if (input.action === "use") {
@@ -258,7 +259,7 @@ export async function decideValor(
           400,
           "DAMAGE_COMPONENT_REQUIRED",
         );
-      if (!(await heldValor(db, beneficiary.character.id)))
+      if (!(await heldValor(db,beneficiary.character?.id??beneficiary.id,beneficiary.character?{kind:'character',id:beneficiary.character.id}:{kind:'combatant',id:beneficiary.id})))
         throw new HttpError(
           "A Inspiração de Combate expirou.",
           409,
@@ -281,15 +282,15 @@ export async function decideValor(
         lucky: false,
         at: new Date().toISOString(),
       };
-      const inspired = await consumeInspirationForRoll(
+      const inspired = await consumeEntityInspirationForRoll(
         db,
-        beneficiary.character.id,
+        beneficiary.character?{kind:'character',id:beneficiary.character.id}:{kind:'combatant',id:beneficiary.id},
         input.expectedVersion,
         v.effectId,
         original,
       );
       const die = inspired.effectModifiers!.dice.at(-1)!;
-      changedCharacter = beneficiary.character.id;
+      if(beneficiary.character)changedCharacter=beneficiary.character.id;else changedNpc={kind:'combatant',id:beneficiary.id};
       if (v.kind === "armor") {
         const economy = economyOf(beneficiary.turnEconomy);
         spendEconomy(economy, "reaction");
@@ -390,6 +391,7 @@ export async function decideValor(
     });
   await attackFlow.publish();
   if (changedCharacter) await publishCharacter(changedCharacter);
+  if(changedNpc)await publishEffects([changedNpc]);
   return clean(result);
 }
 export async function stageValor(
@@ -406,7 +408,7 @@ export async function stageValor(
     ),
     source = combat.combatants.find((u) => u.id === base.attackerId)!;
   if (
-    !unit?.character ||
+    !unit ||
     source.spatialVisibility === "master-only" ||
     combat.combatants.find((u) => u.id === base.targetId)?.spatialVisibility ===
       "master-only" ||
@@ -415,14 +417,14 @@ export async function stageValor(
         !economyOf(unit.turnEconomy).reactionAvailable))
   )
     return null;
-  const held = await heldValor(db, unit.character.id);
+  const held=await heldValor(db,unit.character?.id??unit.id,unit.character?{kind:'character',id:unit.character.id}:{kind:'combatant',id:unit.id});
   if (!held) return null;
   const opportunity = await db.reactionOpportunity.create({
     data: {
       combatId: combat.id,
       moverCombatantId: source.id,
       reactorCombatantId: unit.id,
-      reactorUserId: unit.character.userId,
+      reactorUserId: unit.character?.userId??null,
       kind: "combat-inspiration",
       reachFeet: 0,
       orderIndex: 0,

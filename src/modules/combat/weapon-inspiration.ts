@@ -1,3 +1,4 @@
+import {entitySchema,type MechanicalEntity} from '../shared/conditions.js';
 import {pendingSharedWords} from '../spells/execution/shared-damage-words.js';
 import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
 import { pendingMagicAttack } from '../spells/execution/magic-inspiration-checkpoint.js';
@@ -17,6 +18,8 @@ import type { combatantAttacks } from './combat.dto.js';
 import type { AttackRollSelection } from './attack-resolution.js';
 
 export interface WeaponInspirationCheckpoint {
+  entity?:MechanicalEntity;
+  sourceRecordHash?:string;
   valorArmorHandled?:boolean;
   opportunityId?: string;
   status: 'pending'; version: 1; ownerUserId: string; characterId: string;
@@ -29,6 +32,8 @@ export interface WeaponInspirationCheckpoint {
   attackTotal: number;
 }
 const checkpointSchema=z.object({
+  entity:entitySchema.optional(),
+  sourceRecordHash:z.string().optional(),
   valorArmorHandled:z.boolean().optional(),
   opportunityId:z.string().min(1).optional(),
   status:z.literal('pending'),version:z.literal(1),ownerUserId:z.string().min(1),characterId:z.string().min(1),attackerId:z.string().min(1),targetId:z.string().min(1),attackerName:z.string(),attackName:z.string(),
@@ -90,12 +95,12 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
 
 /** Detecta alterações que chegaram em voo ou por administração externa. */
 export function weaponTargetHash(target: CombatantSourced): string {
-  return createHash('sha256').update(JSON.stringify({character:target.character,creature:target.creature,hpCurrent:target.hpCurrent,mechanicalState:target.mechanicalState,deathState:target.deathState,armorClass:target.armorClass,turnEconomy:target.turnEconomy,position:target.spatialPosition,elevation:target.elevationFeet})).digest('hex');
+  return createHash('sha256').update(JSON.stringify({character:target.character,creature:target.creature,hpCurrent:target.hpCurrent,legendaryState:target.legendaryState,mechanicalVersion:target.mechanicalVersion,mechanicalState:target.mechanicalState,deathState:target.deathState,armorClass:target.armorClass,turnEconomy:target.turnEconomy,position:target.spatialPosition,elevation:target.elevationFeet})).digest('hex');
 }
 
 /** A elegibilidade da feature fica fora do pipeline genérico de ataques. */
-export async function activeWeaponInspiration(db: Prisma.TransactionClient, characterId: string) {
-  const effect=await db.effectInstance.findFirst({where:{targetEntityKind:'character',targetEntityId:characterId,status:'active',definitionId:{in:[...BARDIC_INSPIRATION_IDS]}},orderBy:{createdAt:'asc'}});
+export async function activeWeaponInspiration(db: Prisma.TransactionClient, characterId: string,entity:MechanicalEntity={kind:'character',id:characterId}) {
+  const effect=await db.effectInstance.findFirst({where:{targetEntityKind:entity.kind,targetEntityId:entity.id,status:'active',definitionId:{in:[...BARDIC_INSPIRATION_IDS]}},orderBy:{createdAt:'asc'}});
   return effect ? {effectId:effect.id,sides:Number(effect.definitionId!.split('.d')[1])} : null;
 }
 

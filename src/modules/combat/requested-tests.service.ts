@@ -95,8 +95,8 @@ export async function resolveCombatTest(
       private: privateRoll, label: definition.label });
     const result:DiceRollDto={...rolled,...(privateRoll&&configured&&(request.result as {privateWordsAllowed?:boolean}).privateWordsAllowed?{masterOpenedWords:true}:{})};
     // A rolagem fica persistida, sem decidir sucesso nem permitir um segundo d20.
-    const inspiration = unit.character && !result.autoFail && !result.isPrivate ? await db.effectInstance.findFirst({ where: {
-      targetEntityKind: 'character', targetEntityId: unit.character.id, status: 'active',
+    const inspiration = !result.autoFail && (!result.isPrivate||!unit.character&&actor.role==='MASTER') ? await db.effectInstance.findFirst({ where: {
+      targetEntityKind:entity.kind,targetEntityId:entity.id,status:'active',
       definitionId: { in: [...BARDIC_INSPIRATION_IDS] },
     }, orderBy: { createdAt: 'asc' } }) : null;
     if (inspiration) {
@@ -129,6 +129,7 @@ export async function finalizeRequestedTest(db:Prisma.TransactionClient,requestI
  const receipts=await db.characterOperation.findMany({where:{characterId:request.combatant.characterId,type:{in:['bardic-inspiration-decision','peerless-skill-decision']},result:{path:['roll','id'],equals:final.id}}});
  for(const receipt of receipts)await db.characterOperation.update({where:{id:receipt.id},data:{result:{...(receipt.result as object),roll:final} as unknown as Prisma.InputJsonValue}});
  }
+ if(!request.combatant.characterId){const receipts=await db.combatOperation.findMany({where:{combatId:request.combatId,snapshot:{path:['npcInspirationRequestId'],equals:request.id}}});for(const receipt of receipts)await db.combatOperation.update({where:{id:receipt.id},data:{snapshot:{...(receipt.snapshot as object),roll:final} as unknown as Prisma.InputJsonValue}});}
  await appendCombatJournal({combatId:request.combatId,actorName:request.combatant.name,action:'requested-test',private:final.isPrivate,message:`${requestedTestDefinition(request.kind as RequestedTestKind,request.key)?.label??final.label}: ${final.total} vs CD ${request.dc} → ${!final.autoFail&&final.total>=request.dc?'SUCESSO':'FALHA'}.`},db);
  return final;
 }
