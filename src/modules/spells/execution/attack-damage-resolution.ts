@@ -366,7 +366,7 @@ export async function resolveAttackDamageSpell(
       }
     }
 
-    await queueSpellAttackHostility(db, fresh.combatId, currentCaster.entity, currentTarget.entity, execution.spellId, attackOccurrenceIdOf(fresh.id, index));
+    if(!outcome.hit)await queueSpellAttackHostility(db, fresh.combatId, currentCaster.entity, currentTarget.entity, execution.spellId, attackOccurrenceIdOf(fresh.id, index));
     const occurrenceId = attackOccurrenceIdOf(fresh.id, index);
     const eventId = attackDamageEventIdOf(fresh.id, index);
     let damageSnapshot: SpellAttackOccurrenceSnapshot['damage'] = null;
@@ -376,11 +376,26 @@ export async function resolveAttackDamageSpell(
 
     if (outcome.hit) {
       // Crítico: TODOS os dados da jogada rolam duas vezes; bônus fixo, uma vez.
-      const rolled = rollAttackDamageComponents(
+      const rolled = frozen?.rolledDamage ?? rollAttackDamageComponents(
         damageComponents,
         outcome.critical,
         roll,
       );
+      // Guarda o dano uma única vez, antes de resistências, PV ou concentração.
+      if(!frozen?.rolledDamage&&attackCount===1&&fresh.combatId&&currentCaster.entity.kind==='character'&&fresh.castingTimeKind!=='reaction'&&rolled.some(c=>c.rawAmount>0&&c.rolls.length>0)){
+        const combat=await loadCombatById(fresh.combatId,db),casterUnit=combat.combatants.find(u=>u.characterId===currentCaster.entity.id);
+        const targetUnit=combat.combatants.find(u=>currentTarget.entity.kind==='character'?u.characterId===currentTarget.entity.id:currentTarget.entity.kind==='creature'?u.creatureId===currentTarget.entity.id:u.id===currentTarget.entity.id);
+        if(casterUnit&&targetUnit?.spatialVisibility!=='master-only'&&hasCuttingWordsCandidate(combat,casterUnit.id)){
+          const character=await db.character.findUniqueOrThrow({where:{id:currentCaster.entity.id}});
+          const targetRecord=currentTarget.entity.kind==='character'?await db.character.findUniqueOrThrow({where:{id:currentTarget.entity.id}}):currentTarget.entity.kind==='combatant'?await db.combatant.findUniqueOrThrow({where:{id:currentTarget.entity.id}}):await db.creature.findUniqueOrThrow({where:{id:currentTarget.entity.id}});
+          const checkpoint:MagicInspirationCheckpoint={kind:'magic-inspiration',version:1,combatId:combat.id,ownerUserId:character.userId,characterId:character.id,sourceVersion:character.version,combatVersion:combat.version,turnSequence:combat.turnSequence??0,effectId:null,sides:null,phase:'cutting-words-damage',definitionHash:magicContextHash(execution),contextHash:magicContextHash(targetRecord),wordsSourceHash:weaponTargetHash(casterUnit),wordsTargetHash:targetUnit?weaponTargetHash(targetUnit):null,index, target:currentTarget.entity,selection,effectBonus,effectDice,sources:frozen?.sources??rollModifierSourceLabels(attackerMods),targetAc,cover,selected:[...selected],damageComponents,rolledDamage:rolled,receipts:frozen?.receipts??[]};
+          if(await openCuttingWords(db,combat,casterUnit.id,fresh.id,{actor:{userId:character.userId,username:character.name,role:'PLAYER'}},{spellCastId:fresh.id})){
+            const paused=await db.spellCast.update({where:{id:fresh.id},data:{resolutionSnapshot:checkpoint as unknown as Prisma.InputJsonValue}});
+            return{cast:paused,snapshot:{kind:'attack-damage',attacks:[],targets:[],casterName:context.caster.name,noEffectReason:null,at:new Date().toISOString()},replayed:false,publications:[...publications],deathTargets,concentrationTarget,affectedEffects};
+          }
+        }
+      }
+      await queueSpellAttackHostility(db, fresh.combatId, currentCaster.entity, currentTarget.entity, execution.spellId, attackOccurrenceIdOf(fresh.id, index));
       const damage = await resolveDamage(db, {
         eventId,
         source: { kind: 'spell', spellCastId: fresh.id, label: execution.spellId, entity: currentCaster.entity },
@@ -400,6 +415,7 @@ export async function resolveAttackDamageSpell(
           rolls: component.rolls,
           bonus: component.bonus,
           raw: component.rawAmount,
+          ...('reductions' in component ? {reductions:component.reductions as {sides:number;value:number;applied:number}[]} : {}),
           applied: damage.components[componentIndex]?.applied ?? 0,
           modifier: damage.components[componentIndex]?.modifier ?? null,
         })),

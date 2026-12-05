@@ -1,28 +1,104 @@
-import { z } from 'zod';
-import { createHash } from 'node:crypto';
-import { prisma } from '../../../config/prisma.js';
-import type { Prisma } from '@prisma/client';
-import { entitySchema } from '../../shared/conditions.js';
-import { coverSnapshotSchema } from './spell-resolution-snapshot.js';
+import { z } from "zod";
+import { createHash } from "node:crypto";
+import { prisma } from "../../../config/prisma.js";
+import type { Prisma } from "@prisma/client";
+import { entitySchema } from "../../shared/conditions.js";
+import { coverSnapshotSchema } from "./spell-resolution-snapshot.js";
 
-const selectionSchema = z.object({ naturalRoll: z.number().int().min(1).max(20), rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2), mode: z.enum(['normal','advantage','disadvantage']), advantage:z.boolean(), disadvantage:z.boolean() });
+const selectionSchema = z.object({
+  naturalRoll: z.number().int().min(1).max(20),
+  rolls: z.array(z.number().int().min(1).max(20)).min(1).max(2),
+  mode: z.enum(["normal", "advantage", "disadvantage"]),
+  advantage: z.boolean(),
+  disadvantage: z.boolean(),
+});
 const checkpointSchema = z.object({
-  kind:z.literal('magic-inspiration'), version:z.literal(1), combatId:z.string(), ownerUserId:z.string(), characterId:z.string(), sourceVersion:z.number().int(), combatVersion:z.number().int(), turnSequence:z.number().int(),
-  effectId:z.string().nullable(), sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]).nullable(),
-  phase:z.literal('cutting-words').optional(), wordsSourceHash:z.string().optional(), wordsTargetHash:z.string().nullable().optional(), receipts:z.array(z.string()).optional(),
-  definitionHash:z.string(), contextHash:z.string(), index:z.number().int().nonnegative(),
-  target:entitySchema,
-  selection:selectionSchema, effectBonus:z.number(), effectDice:z.array(z.object({sides:z.number().int(),value:z.number().int(),sign:z.union([z.literal(1),z.literal(-1)]),label:z.string().nullable()})),
-  sources:z.array(z.string().nullable()), targetAc:z.number(), cover:coverSnapshotSchema,
-  selected:z.array(z.string()),
-  damageComponents:z.array(z.object({type:z.string(),dice:z.object({count:z.number().int(),sides:z.number().int()}).optional(),bonus:z.number().optional()})),
+  kind: z.literal("magic-inspiration"),
+  version: z.literal(1),
+  combatId: z.string(),
+  ownerUserId: z.string(),
+  characterId: z.string(),
+  sourceVersion: z.number().int(),
+  combatVersion: z.number().int(),
+  turnSequence: z.number().int(),
+  effectId: z.string().nullable(),
+  sides: z
+    .union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)])
+    .nullable(),
+  phase: z.enum(["cutting-words", "cutting-words-damage"]).optional(),
+  wordsSourceHash: z.string().optional(),
+  wordsTargetHash: z.string().nullable().optional(),
+  receipts: z.array(z.string()).optional(),
+  rolledDamage: z
+    .array(
+      z.object({
+        type: z.string().nullable(),
+        count: z.number().int().nonnegative(),
+        sides: z.number().int().nonnegative(),
+        rolls: z.array(z.number().int()),
+        diceTotal: z.number().int(),
+        bonus: z.number().int(),
+        rawAmount: z.number().int().nonnegative(),
+        reductions: z
+          .array(
+            z.object({
+              sides: z.number().int(),
+              value: z.number().int(),
+              applied: z.number().int().nonnegative(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .optional(),
+  definitionHash: z.string(),
+  contextHash: z.string(),
+  index: z.number().int().nonnegative(),
+  target: entitySchema,
+  selection: selectionSchema,
+  effectBonus: z.number(),
+  effectDice: z.array(
+    z.object({
+      sides: z.number().int(),
+      value: z.number().int(),
+      sign: z.union([z.literal(1), z.literal(-1)]),
+      label: z.string().nullable(),
+    }),
+  ),
+  sources: z.array(z.string().nullable()),
+  targetAc: z.number(),
+  cover: coverSnapshotSchema,
+  selected: z.array(z.string()),
+  damageComponents: z.array(
+    z.object({
+      type: z.string(),
+      dice: z
+        .object({ count: z.number().int(), sides: z.number().int() })
+        .optional(),
+      bonus: z.number().optional(),
+    }),
+  ),
 });
 export type MagicInspirationCheckpoint = z.infer<typeof checkpointSchema>;
-export function magicCheckpoint(value:unknown):MagicInspirationCheckpoint|null {
-  const parsed=checkpointSchema.safeParse(value);
+export function magicCheckpoint(
+  value: unknown,
+): MagicInspirationCheckpoint | null {
+  const parsed = checkpointSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
-export function magicContextHash(value:unknown) { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
-export async function pendingMagicAttack(db:Prisma.TransactionClient|typeof prisma=prisma,combatId?:string) {
-  return db.spellCast.findFirst({where:{status:'resolving',...(combatId?{combatId}:{}),resolutionSnapshot:{path:['kind'],equals:'magic-inspiration'}},orderBy:{createdAt:'asc'}});
+export function magicContextHash(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+export async function pendingMagicAttack(
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+  combatId?: string,
+) {
+  return db.spellCast.findFirst({
+    where: {
+      status: "resolving",
+      ...(combatId ? { combatId } : {}),
+      resolutionSnapshot: { path: ["kind"], equals: "magic-inspiration" },
+    },
+    orderBy: { createdAt: "asc" },
+  });
 }

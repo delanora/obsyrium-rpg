@@ -313,7 +313,7 @@ try {
     assert.equal(r.status, 200, JSON.stringify(r.data));
     return r.data.requests.find((x: any) => x.cuttingWords)?.cuttingWords;
   };
-  const act = async (
+  const rawAct = async (
     c: any,
     action: string,
     token = target.token,
@@ -335,6 +335,33 @@ try {
       },
       token,
     );
+  // Casos deste arquivo verificam a janela de ATAQUE. A nova janela de dano
+  // é recusada explicitamente quando precisam conferir o resultado final.
+  const settleDamage = async (response: any) => {
+    for (
+      let i = 0;
+      i < 8 &&
+      response.status === 200 &&
+      response.data.cast?.status === "resolving";
+      i++
+    ) {
+      const c = await card(master.token);
+      if (c?.context !== "damage") break;
+      const participant = [owner, target, other, master].find(
+        (p) => p.user.id === c.ownerUserId,
+      );
+      assert.ok(participant);
+      response = await rawAct(
+        await card(participant.token),
+        "decline",
+        participant.token,
+        { expectedVersion: c.characterVersion },
+      );
+    }
+    return response;
+  };
+  const act = async (...args: Parameters<typeof rawAct>) =>
+    settleDamage(await rawAct(...args));
   const confirm = async () => {
     const c = await card(master.token);
     assert.ok(c);
@@ -546,6 +573,13 @@ try {
   );
   await reset();
   let natural = await start(20);
+  if (natural.cast.status === "resolving") {
+    assert.equal((await card()).context, "damage");
+    await act(await card(), "decline");
+    natural.cast = await prisma.spellCast.findUniqueOrThrow({
+      where: { id: natural.cast.id },
+    });
+  }
   check(
     "20 natural não abre redução de ataque impossível",
     natural.cast.status === "resolved" && !(await card()),

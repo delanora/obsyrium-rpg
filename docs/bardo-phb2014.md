@@ -49,7 +49,7 @@ A ficha é republicada após a atualização e os controles existentes recebem o
 | Canção de Descanso | Segundo bloco: apresentação indicada, ouvintes confirmados pelo Mestre e cura única ao concluir descanso individual/coletivo com gasto real de Dado de Vida. |
 | Contra-encanto | Segundo bloco: Ação, duração por turno, encerramento e vantagem em salvaguardas canônicas de efeitos de encanto/medo. Contextos sem definição tipada seguem assistidos. |
 | Segredos Mágicos | Terceiro bloco: escolhas por concessão (Conhecimento 6; todos 10/14/18), catálogo completo até o nível permitido, fonte Bardo e limites separados. |
-| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Quinto bloco acrescenta testes públicos solicitados em combate; sexto bloco acrescenta ataques mágicos únicos de personagens no resolvedor automático. Sétimo bloco acrescenta a redução de dano de ataques comuns; dano mágico e demais contextos continuam pendentes. |
+| Palavras de Interrupção | Quarto bloco: ataques comuns com arma/golpe desarmado, incluindo criaturas públicas, após a Inspiração e antes do veredito. Quinto bloco acrescenta testes públicos solicitados em combate; sexto bloco acrescenta ataques mágicos únicos de personagens no resolvedor automático. Sétimo bloco acrescenta a redução de dano de ataques comuns; oitavo bloco acrescenta o dano de ataques mágicos únicos; áreas e demais contextos continuam pendentes. |
 | Perícia Inigualável | Pendente: dado próprio em teste de habilidade após o d20, usando os mesmos checkpoints. |
 | Inspiração de Combate | Pendente: alternativas de dano e CA do beneficiário, com a Reação correta para CA. Não cobrar Ação Bônus novamente. |
 | Ataque Extra da Bravura | Catálogo já declara nível 6; verificar cobertura no executor e regressões, sem somar ataques de classes distintas. |
@@ -395,3 +395,52 @@ Nenhuma alteração de schema/migration; sem publicação ou restart. Um rollbac
 futuro precisa preservar um resolvedor capaz de encerrar os checkpoints de dano,
 sem rerrolar seus dados nem apagar decisões abertas. Bardo continua em implementação;
 dano mágico e os demais recursos/contextos registrados acima permanecem pendentes.
+
+
+## Oitavo bloco — Palavras de Interrupção no dano de ataque mágico único (05/12/2026)
+
+O mesmo card de escolha de parcela agora atende o dano de uma conjuração com
+uma única jogada de ataque. A prova concreta usa **Raio de Fogo**, disponível no
+registro automático atual. O conjurador rola o d20 e decide sobre Inspiração;
+o Bardo pode reduzir o ataque ou guardar a Reação. Se recusar e o ataque acertar,
+a nova janela mostra o dano já rolado, antes de sua aplicação. Críticos preservam
+o acerto e os dados dobrados, permitindo reduzir apenas o dano nesta etapa.
+
+O Bardo escolhe a parcela e usa sua Reação e uma Inspiração. O servidor rola o
+dado do seu nível e reduz a parcela até zero, sem transferir sobra. Resistências
+são aplicadas depois. Mantém a adjudicação aprovada para dano misto: a escolha
+pertence ao Bardo. Se gastou a Reação no ataque, não recebe outra janela de dano.
+Recusar não cobra recurso. O Mestre confirma elegibilidade e pode cancelar,
+sem gastar pelo jogador nem devolver os custos comprometidos da conjuração.
+
+A conjuração persiste o dano no próprio checkpoint, incluindo dados originais,
+bônus, crítico e reduções aplicadas. A continuação não rola novamente o d20 ou o
+dano e não repete custo de Ação/espaço. Só depois da fila entram resistências,
+PV, concentração e morte no resolvedor existente. Hostilidade de NPCs é enfileirada
+na conclusão, sem abrir uma pendência concorrente antes da reação ao dano.
+
+Dois Bardos recebem a fila na ordem da iniciativa e veem o total atualizado.
+Recibos anteriores de Inspiração/Palavras recebem o resultado final ou o
+cancelamento. Mudanças de contexto impedem a continuação e permitem cancelar.
+Falha ao aplicar dano reverte a decisão atual e preserva os dados; retry e
+concorrência não duplicam recurso/dano. O fim do combate cancela a pendência.
+O DTO preserva CA/PV privados de criaturas/NPCs e não expõe o checkpoint.
+
+Validação: 45 verificações novas em PostgreSQL próprio descartável e HTTP real,
+incluindo crítico, dados congelados, resistência posterior, limite em zero,
+permissões, duas janelas após Inspiração, cancelamento, mudança em voo, rollback,
+retry, concorrência, dois Bardos e NPC neutro público. 595 regressões de magias,
+Bardo e Bárbaro aprovadas; testes anteriores de ataque mágico recusam explicitamente
+a nova janela quando precisam conferir seu desfecho. Chromium com API simulada
+conferiu card real, confirmação do Mestre, escolha do dono, índice sem dado do
+cliente, clique duplo e celular. Typechecks, build integral e guardas em espelho
+isolado. Sem migration, geração Prisma, publicação ou restart.
+
+Escopo: conjuradores personagens em combate, ataque mágico único do resolvedor
+atual, sem conjuração de Reação e sem participantes ocultos. Não inclui dano por
+salvaguarda, áreas, dano compartilhado, múltiplos raios/alvos, criaturas conjuradoras
+ou exploração. Não adiciona outras magias ao registro automático. Esses contextos,
+Perícia Inigualável, Inspiração de Combate e Magia de Batalha seguem pendentes.
+Rollback futuro deve compreender a fase de dano e os dados congelados; não usar
+um backend que trate essa espera como decisão de ataque ou Inspiração, nem
+apagar preferências/pendências. Bardo continua em implementação e sem publicação.

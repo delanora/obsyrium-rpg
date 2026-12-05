@@ -179,6 +179,11 @@ públicas. Bardo escolhe a parcela antes das resistências (adjudicação aprova
 sem transferir sobra; dados e custos preservados. 43 verificações novas, 552
 regressões, Chromium e build isolado aprovados. Dano mágico, áreas, reações e
 outros contextos continuam pendentes.
+Oitavo bloco (05/12): Palavras no dano de ataques mágicos únicos, com prova em
+Raio de Fogo; dados congelados, parcela escolhida antes das resistências,
+continuação e recibos finais. 45 verificações novas, 595 regressões, Chromium e
+build isolado aprovados. Dano por salvaguarda, áreas, dano compartilhado e demais
+contextos especiais permanecem pendentes.
 Bardo continua sem publicação. Escopo e limites em `docs/bardo-phb2014.md`.
 
 **Publicação em 01/12/2026:** conjunto do motor até o SHA funcional

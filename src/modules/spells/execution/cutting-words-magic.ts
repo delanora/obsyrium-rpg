@@ -69,7 +69,7 @@ export async function cuttingWordsMagicCard(
 ): Promise<CuttingWordsCardDto | null> {
   const cast = await pendingMagicAttack(prisma, combat.id),
     cp = magicCheckpoint(cast?.resolutionSnapshot);
-  if (!cast || cp?.phase !== "cutting-words") return null;
+  if (!cast || !cp?.phase) return null;
   const head = (await rows(prisma, combat.id, cast.id))[0];
   if (!head) return null;
   const bard = combat.combatants.find((u) => u.id === head.reactorCombatantId),
@@ -92,23 +92,34 @@ export async function cuttingWordsMagicCard(
     ownerUserId: head.reactorUserId,
     rollerName: roller.name,
     attackName: getSpell(cast.spellId)?.namePt ?? "Ataque mágico",
-    total:
-      cp.selection.naturalRoll +
-      (cast.spellAttackBonus ?? 0) +
-      cp.effectBonus +
-      cp.effectDice.reduce((sum, d) => sum + d.sign * d.value, 0),
+    ...(cp.rolledDamage
+      ? {
+          damageComponents: cp.rolledDamage.map((c, index) => ({
+            index,
+            type: c.type,
+            total: c.rawAmount,
+          })),
+        }
+      : {}),
+    total: cp.rolledDamage
+      ? cp.rolledDamage.reduce((n, c) => n + c.rawAmount, 0)
+      : cp.selection.naturalRoll +
+        (cast.spellAttackBonus ?? 0) +
+        cp.effectBonus +
+        cp.effectDice.reduce((sum, d) => sum + d.sign * d.value, 0),
     natural: cp.selection.naturalRoll,
     sides: bardicInspirationDie(f.level),
     canUse:
       head.reactorUserId === actor.userId &&
       head.visibilityStatus === "known-visible" &&
-      !f.blocked,
+      !f.blocked &&
+      (!cp.rolledDamage || cp.rolledDamage.some((c) => c.rawAmount > 0)),
     canDecline: head.reactorUserId === actor.userId || actor.role === "MASTER",
     canConfirm:
       actor.role === "MASTER" && head.visibilityStatus !== "known-visible",
     canCancel: actor.role === "MASTER",
     needsConfirmation: head.visibilityStatus !== "known-visible",
-    context: "attack",
+    context: cp.rolledDamage ? "damage" : "attack",
   };
 }
 /** Retoma o cast original, sem novo d20, economia ou consumo de espaço. */
@@ -151,6 +162,7 @@ export async function decideCuttingWordsMagic(
     action: input.action,
     applies: input.applies,
     characterVersion: input.expectedVersion,
+    damageComponentIndex: input.damageComponentIndex,
   };
   const result = await runCombatOperation(
     actor,
@@ -166,7 +178,7 @@ export async function decideCuttingWordsMagic(
       if (
         cast.status !== "resolving" ||
         cast.combatId !== combatId ||
-        cp?.phase !== "cutting-words" ||
+        !cp?.phase ||
         head?.id !== rowId
       )
         throw new HttpError("A fila da magia mudou.", 409, "CONFLICT");
@@ -262,7 +274,25 @@ export async function decideCuttingWordsMagic(
           cast: toSpellCastDto(cast),
         };
       }
+      if (!cp.rolledDamage && input.damageComponentIndex !== undefined)
+        throw new HttpError(
+          "Este gatilho não permite escolher parcela de dano.",
+          400,
+          "VALIDATION_ERROR",
+        );
       if (input.action === "use") {
+        const chosen =
+          input.damageComponentIndex ??
+          (cp.rolledDamage?.length === 1 ? 0 : -1);
+        if (
+          cp.rolledDamage &&
+          (!cp.rolledDamage[chosen] || cp.rolledDamage[chosen].rawAmount <= 0)
+        )
+          throw new HttpError(
+            "Escolha uma parcela de dano disponível.",
+            400,
+            "DAMAGE_COMPONENT_REQUIRED",
+          );
         if (head.visibilityStatus !== "known-visible" || f.blocked)
           throw new HttpError(
             "O Mestre precisa confirmar a elegibilidade.",
@@ -276,18 +306,30 @@ export async function decideCuttingWordsMagic(
           input.expectedVersion,
         );
         characterId = die.characterId;
-        cp.effectDice.push({
-          sides: die.sides,
-          value: die.value,
-          sign: -1,
-          label: "Palavras de Interrupção",
-        });
+        if (cp.rolledDamage) {
+          const component = cp.rolledDamage[chosen],
+            applied = Math.min(component.rawAmount, die.value);
+          component.rawAmount -= applied;
+          (component.reductions ??= []).push({
+            sides: die.sides,
+            value: die.value,
+            applied,
+          });
+        } else
+          cp.effectDice.push({
+            sides: die.sides,
+            value: die.value,
+            sign: -1,
+            label: "Palavras de Interrupção",
+          });
         await appendCombatJournal(
           {
             combatId,
             actorName: bard.name,
             action: "cutting-words",
-            message: `Palavras de Interrupção: d${die.sides} = ${die.value}; subtrai do ataque mágico antes do veredito.`,
+            message: cp.rolledDamage
+              ? `Palavras de Interrupção: d${die.sides} = ${die.value}; reduz o dano ${cp.rolledDamage[chosen].type ?? "sem tipo"} antes das resistências.`
+              : `Palavras de Interrupção: d${die.sides} = ${die.value}; subtrai do ataque mágico antes do veredito.`,
           },
           db,
         );
@@ -335,6 +377,11 @@ export async function decideCuttingWordsMagic(
         execution,
         { inspirationContinuation: { checkpoint: cp } },
       );
+      if (!resolution.snapshot.attacks.length)
+        return {
+          combat: toCombatDto(await loadCombatById(combatId, db), "MASTER"),
+          cast: toSpellCastDto(resolution.cast),
+        };
       const occurrence = resolution.snapshot.attacks[0]!;
       await appendCombatJournal(
         {

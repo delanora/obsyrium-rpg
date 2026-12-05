@@ -240,18 +240,7 @@ export async function decideCuttingWords(
   });
   if (!seed || seed.combatId !== combatId || seed.kind !== "cutting-words")
     throw new HttpError("Reação não encontrada.", 404);
-  if (
-    input.damageComponentIndex !== undefined &&
-    ((
-      seed.resolution as { testRequestId?: string; spellCastId?: string } | null
-    )?.testRequestId ||
-      (seed.resolution as { spellCastId?: string } | null)?.spellCastId)
-  )
-    throw new HttpError(
-      "Este gatilho não permite escolher parcela de dano.",
-      400,
-      "VALIDATION_ERROR",
-    );
+  if(input.damageComponentIndex!==undefined&&(seed.resolution as {testRequestId?:string}|null)?.testRequestId)throw new HttpError('Este gatilho não permite escolher parcela de dano.',400,'VALIDATION_ERROR');
   if ((seed.resolution as { testRequestId?: string } | null)?.testRequestId)
     return (await import("./cutting-words-tests.js")).decideCuttingWordsTest(
       actor,
