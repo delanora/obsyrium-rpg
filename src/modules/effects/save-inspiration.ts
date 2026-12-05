@@ -27,10 +27,13 @@ export function saveInspirationCheckpoint(snapshot: unknown): SaveInspirationChe
 /** Suspende saves públicos de efeito/dano; não aplica consequências antes da escolha. */
 export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollInput, roll: () => Promise<DiceRollDto>): Promise<DiceRollDto | null> {
   const seed = await prisma.pendingEffectSave.findUniqueOrThrow({ where: { id: input.pendingEffectSaveId } });
-  if (seed.targetEntityKind !== 'character' || seed.visibility === 'private' || (actor.role === 'MASTER' && input.visibility === 'private')) return null;
+  if (!['character','combatant'].includes(seed.targetEntityKind))return null;
+  const npc=seed.targetEntityKind==='combatant';
+  if(npc&&actor.role!=='MASTER')throw new HttpError('Somente o Mestre decide pelo NPC.',403,'FORBIDDEN');
+  if(!npc&&(seed.visibility==='private'||actor.role==='MASTER'&&input.visibility==='private'))return null;
   const fingerprint = createHash('sha256').update(JSON.stringify({ actor: actor.userId, input })).digest('hex');
   const result = await prisma.$transaction(async db => {
-    const unit = await db.combatant.findFirst({ where: { characterId: seed.targetEntityId, combat: { status: 'ACTIVE' } }, select: { combatId: true } });
+    const unit = await db.combatant.findFirst({ where: { ...(npc?{id:seed.targetEntityId}:{characterId:seed.targetEntityId}),combat: { status: 'ACTIVE' } }, select: { combatId: true } });
     if (!unit) return null;
     await db.$queryRaw`SELECT id FROM combats WHERE id = ${unit.combatId} FOR UPDATE`;
     if (!(await db.combat.findFirst({where:{id:unit.combatId,status:'ACTIVE'}}))) throw new HttpError('O combate foi encerrado.',409,'CONFLICT');
@@ -42,7 +45,7 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
       if (previous.fingerprint !== fingerprint) throw new HttpError('O d20 já foi rolado; conclua a decisão no registro.',409,previous.roll.clientId === input.clientId ? 'IDEMPOTENCY_KEY_REUSED' : 'INSPIRATION_DECISION_PENDING');
       return previous.roll;
     }
-    const effect = await db.effectInstance.findFirst({ where: { targetEntityKind: 'character', targetEntityId: row.targetEntityId, status: 'active', definitionId: { in: [...BARDIC_INSPIRATION_IDS] } }, orderBy: { createdAt: 'asc' } });
+    const effect = await db.effectInstance.findFirst({ where: { targetEntityKind:row.targetEntityKind,targetEntityId:row.targetEntityId, status: 'active', definitionId: { in: [...BARDIC_INSPIRATION_IDS] } }, orderBy: { createdAt: 'asc' } });
     if (!effect) return null;
     if (!input.clientId) throw new HttpError('Informe a chave da rolagem.', 400, 'VALIDATION_ERROR');
     const provisional = await roll();
@@ -53,7 +56,7 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
   }, { timeout: 15000 });
   if (result) {
     const { publishPendingEffectSaves } = await import('./pending-effect-saves.js');
-    await publishPendingEffectSaves([{ kind: 'character', id: seed.targetEntityId }]);
+    await publishPendingEffectSaves([{kind:npc?'combatant':'character',id:seed.targetEntityId}]);
   }
   return result;
 }
@@ -61,7 +64,9 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
 /** Consumo e resolução do efeito na MESMA transação do recibo. */
 export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: string, input: z.infer<typeof inspirationDecisionSchema>) {
   const seed = await prisma.pendingEffectSave.findUnique({ where: { id: pendingId } });
-  if (!seed || seed.targetEntityKind !== 'character') throw new HttpError('Salvaguarda indisponível.', 404);
+  if(!seed)throw new HttpError('Salvaguarda indisponível.',404);
+  if(seed.targetEntityKind==='combatant')return (await import('./npc-save-inspiration.js')).decideNpcEffectInspiration(actor,seed,input);
+  if(seed.targetEntityKind!=='character')throw new HttpError('Salvaguarda indisponível.',404);
   const fingerprint = createHash('sha256').update(JSON.stringify({pendingId,useInspiration:input.useInspiration})).digest('hex');
   const checkpoint = saveInspirationCheckpoint(seed.resolutionSnapshot);
   if (!checkpoint) {

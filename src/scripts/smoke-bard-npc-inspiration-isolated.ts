@@ -1,5 +1,6 @@
 /** Inspiração por instância NPC: cluster próprio, API e versões canônicas. */
 import assert from "node:assert/strict";
+import {writeFileSync} from "node:fs";
 import { randomUUID } from "node:crypto";
 import { prisma } from "../config/prisma.js";
 import { signToken } from "../lib/jwt.js";
@@ -563,8 +564,38 @@ try {
     gifted.data.effect.visibility === "private" &&
       !(await options()).targets.some((t: any) => t.id === hidden.id),
   );
+
+  // Salvaguardas geradas por efeitos, inclusive em audiência privada do Mestre.
+  const effectSave=async(dc:number,visibility:'public'|'private')=>prisma.pendingEffectSave.create({data:{definitionId:'spell.hold-person',casterEntityKind:'character',casterEntityId:bard.c.id,targetEntityKind:'combatant',targetEntityId:a.id,ability:'wisdom',dc,visibility,operationId:randomUUID(),fingerprint:'fixture',createdBy:master.u.id}});
+  const inspireNpc=()=>prisma.effectInstance.create({data:{definitionId:'feature.bardic-inspiration.d8',label:'Inspiração Fixture',sourceType:'feature',sourceId:randomUUID(),sourceEntityKind:'character',sourceEntityId:bard.c.id,sourceLabel:bard.c.name,targetEntityKind:'combatant',targetEntityId:a.id,createdBy:master.u.id,visibility:'private',status:'active',modifiers:[],conditions:[],turnTriggers:[]}});
+  const received=await inspireNpc(),generated=await effectSave(0,'private');
+  const generatedBody={pendingEffectSaveId:generated.id,clientId:randomUUID(),dice:[{sides:20}],kind:'save',visibility:'private'};
+  check('jogador não rola salvaguarda gerada de NPC',(await http('/dice/roll',generatedBody,bard.token)).status===403);
+  const provisional=await http('/dice/roll',generatedBody,master.token);assert.equal(provisional.status,201,JSON.stringify(provisional.data));
+  check('efeito gerado aguarda Inspiração e preserva audiência',provisional.data.roll.inspirationPending&&provisional.data.roll.isPrivate&&(await prisma.pendingEffectSave.findUniqueOrThrow({where:{id:generated.id}})).status==='pending');
+  assert.deepEqual((await http('/dice/roll',generatedBody,master.token)).data.roll,provisional.data.roll);check('retry preserva d20 de efeito gerado',true);
+  cards=(await http(`/combat/${combat.id}/resolution-requests`,undefined,master.token)).data.requests;const saveChoice=cards.find((c:any)=>c.reference.pendingId===generated.id)?.inspirationDecision;
+  if(process.env.NPC_SAVE_CARD_OUTPUT)writeFileSync(process.env.NPC_SAVE_CARD_OUTPUT,JSON.stringify(cards.find((c:any)=>c.reference.pendingId===generated.id)));
+  check('decisão gerada NPC aparece ao Mestre',saveChoice?.npc&&saveChoice.canDecide&&saveChoice.characterVersion===(await npc(a.id)).mechanicalVersion);
+  check('decisão gerada NPC não vaza aos jogadores',!(await http(`/combat/${combat.id}/resolution-requests`,undefined,bard.token)).data.requests.some((c:any)=>c.reference.pendingId===generated.id));
+  const saveBody={useInspiration:true,expectedVersion:saveChoice.characterVersion,expectedTestVersion:saveChoice.version,expectedCombatVersion:saveChoice.combatVersion,operationId:randomUUID()},savePath=`/combat/effect-saves/${generated.id}/inspiration`;
+  check('terceiro não gasta dado de efeito NPC',(await http(savePath,saveBody,bard.token)).status===403);
+  check('versão de combate obsoleta não consome',(await http(savePath,{...saveBody,expectedCombatVersion:999},master.token)).status===409&&(await prisma.effectInstance.findUniqueOrThrow({where:{id:received.id}})).status==='active');
+  const resolvedSave=await http(savePath,saveBody,master.token);assert.equal(resolvedSave.status,200,JSON.stringify(resolvedSave.data));
+  check('final de efeito conserva d20 e soma Inspiração',resolvedSave.data.roll.total>provisional.data.roll.total&&JSON.stringify(resolvedSave.data.roll.dice)===JSON.stringify(provisional.data.roll.dice));
+  check('efeito resolvido consome só dado recebido',(await prisma.pendingEffectSave.findUniqueOrThrow({where:{id:generated.id}})).status==='resolved'&&(await prisma.effectInstance.findUniqueOrThrow({where:{id:received.id}})).status==='ended');
+  check('replay de efeito não repete consumo',(await http(savePath,saveBody,master.token)).data.replayed);
+  check('chave de efeito com escolha alterada é recusada',(await http(savePath,{...saveBody,useInspiration:false},master.token)).data.error==='IDEMPOTENCY_KEY_REUSED');
+
+  const conserved=await inspireNpc(),failedEffect=await effectSave(100,'public');
+  const failedRoll=await http('/dice/roll',{pendingEffectSaveId:failedEffect.id,clientId:randomUUID(),dice:[{sides:20}],kind:'save'},master.token);assert.equal(failedRoll.status,201,JSON.stringify(failedRoll.data));
+  cards=(await http(`/combat/${combat.id}/resolution-requests`,undefined,master.token)).data.requests;const declineCard=cards.find((c:any)=>c.reference.pendingId===failedEffect.id).inspirationDecision;
+  const declinedSave=await http(`/combat/effect-saves/${failedEffect.id}/inspiration`,{useInspiration:false,expectedVersion:declineCard.characterVersion,expectedTestVersion:declineCard.version,expectedCombatVersion:declineCard.combatVersion,operationId:randomUUID()},master.token);assert.equal(declinedSave.status,200,JSON.stringify(declinedSave.data));
+  check('recusa em efeito NPC preserva o dado',(await prisma.effectInstance.findUniqueOrThrow({where:{id:conserved.id}})).status==='active');
+  check('falha após decisão aplica o efeito canônico ao NPC',!!await prisma.effectInstance.findFirst({where:{targetEntityKind:'combatant',targetEntityId:a.id,definitionId:'spell.hold-person',status:'active'}}));
   console.log(checks + " verificações de Inspiração em NPCs aprovadas.");
 } finally {
+  await prisma.pendingEffectSave.deleteMany({where:{targetEntityId:{in:units}}});
   await prisma.effectInstance.deleteMany({
     where: {
       OR: [

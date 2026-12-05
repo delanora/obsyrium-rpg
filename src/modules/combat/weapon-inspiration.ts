@@ -80,6 +80,7 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
     if(req.path===`/combat/${test.combatId}/tests/${test.id}/peerless`)return next();
     if(cancelledPath||inspirationPath&&originalRoll?.inspirationPending)return next();
     if(inspirationPath&&typeof req.body?.operationId==='string'&&await prisma.characterOperation.findFirst({where:{operationId:req.body.operationId,type:'bardic-inspiration-decision'}}))return next();
+    if(inspirationPath&&typeof req.body?.operationId==='string'&&await prisma.combatOperation.findFirst({where:{combatId:test.combatId,operationId:req.body.operationId,snapshot:{path:['npcInspirationRequestId'],equals:test.id}}}))return next();
     if(req.path==='/dice/roll'&&req.body?.pendingCombatTestId===test.id&&req.body?.clientId===originalRoll?.clientId)return next();
   }
   const pending=await pendingWeaponOperation();

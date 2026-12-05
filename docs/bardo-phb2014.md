@@ -693,3 +693,33 @@ rolagens livres de NPC fora de combate ainda precisam de integração específic
 A concessão fora de combate não implica automação desses consumidores. O Bardo
 inteiro continua em implementação; o catálogo PHB não foi declarado totalmente
 automatizado.
+
+
+## Décimo quarto bloco — salvaguardas geradas por efeitos para NPCs
+
+Uma salvaguarda de magia/efeito dirigida à instância NPC também pode aguardar
+a decisão de Inspiração. O Mestre rola pela bandeja e depois usa ou conserva o
+dado recebido, antes da consequência. O card é reconstruído da pendência real
+após reconexão; não há outra rolagem nem cálculo no cliente. Personagens
+continuam decididos exclusivamente por seu dono.
+
+Audiência pública/privada é preservada. A decisão reservada aparece somente ao
+Mestre. O servidor confere versões da instância, do combate e da decisão e
+consome pelo executor comum. Efeito e dano continuam nos finalizadores
+canônicos. O recibo do combate permite replay mesmo quando a resolução substitui
+o checkpoint. Também foi permitida a consulta ao recibo de Inspiração NPC
+solicitada enquanto Palavras ainda aguarda decisão, sem reabrir o teste.
+
+Validação: 13 verificações novas, ampliando a suíte NPC para 44, e 157 regressões
+selecionadas de efeitos, dano, decisões pós-d20 e Palavras aprovadas. Cobrem
+rolagem privada, autorização, versão desatualizada sem gasto, d20 preservado,
+recusa, aplicação canônica, consumo e replay. PostgreSQL/HTTP descartáveis,
+fixtures próprias e limpeza seletiva. Typechecks e builds backend/frontend
+isolados aprovados. Chromium com API simulada verificou o card real de NPC,
+payload com versão do combate, clique duplo, recusa, observador e celular;
+captura conferida. Sem dados reais usados como fixtures, publicação, restart,
+migration ou geração Prisma.
+
+Continuam pendentes múltiplas ocorrências de ataque mágico, defesas mágicas de
+NPCs e rolagens livres/consumo fora de combate. As limitações dos blocos
+anteriores ficam preservadas como histórico, não como conclusão da classe.

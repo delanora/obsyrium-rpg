@@ -344,7 +344,7 @@ não foi iniciado; a nova mecânica ainda aguarda revisão e publicação autori
 | **6.6K — Resultados adicionais** | ⬜ | Novos padrões de resolução combinada (condições, PV temporários e efeitos especiais) sem duplicar motores. |
 
 
-- **Bardo — continuidade de 05/12/2026:** oportunidade privada de Palavras implementada conforme decisão do Mestre (sem total/CD ao Bardo); Inspiração por instância NPC integrada em ataques com arma, dano/CA da Bravura e testes/salvaguardas solicitados. 31 verificações novas e 213 regressões isoladas aprovadas, com typechecks e builds isolados. Sem publicação/restart; classe ainda em implementação, sobretudo múltiplos ataques mágicos e consumidores restantes de NPC. Detalhes e histórico em `docs/bardo-phb2014.md`.
+- **Bardo — continuidade de 05/12/2026:** oportunidade privada de Palavras implementada conforme decisão do Mestre (sem total/CD ao Bardo); Inspiração por instância NPC integrada em ataques com arma, dano/CA da Bravura e testes/salvaguardas solicitados. 31 verificações novas e 213 regressões isoladas aprovadas. Continuidade: salvaguardas de efeitos para NPCs, preservando audiência e resolução canônica; 13 verificações novas (suíte NPC total 44), 157 regressões e Chromium com API simulada aprovados. Typechecks e builds isolados aprovados. Sem publicação/restart; classe ainda em implementação, sobretudo múltiplos ataques mágicos e consumidores restantes de NPC. Detalhes e histórico em `docs/bardo-phb2014.md`.
 
 ### Prioridade 3 — Reações e integrações complexas
 

@@ -290,9 +290,9 @@ export async function resolutionRequestsForCombat(
     const inspiration = saveInspirationCheckpoint(row.resolutionSnapshot);
     const owner = inspiration && target.entity.kind === 'character' ? await prisma.character.findUnique({where:{id:target.entity.id},select:{version:true,userId:true}}) : null;
     requests.push({
-      ...(inspiration ? { inspirationDecision: { saveId: row.id, version: inspiration.version, combatId: inspiration.combatId,
+      ...(inspiration ? { inspirationDecision: { npc:target.entity.kind==='combatant',combatVersion:combat.version,saveId: row.id, version: inspiration.version, combatId: inspiration.combatId,
         total: inspiration.roll.total, natural: inspiration.roll.dice.find(d=>d.sides===20&&!d.dropped)?.value ?? 0,
-        sides: inspiration.sides, characterVersion: owner?.version ?? 0, canDecide: owner?.userId === actor.userId } } : {}),
+        sides: inspiration.sides, characterVersion: owner?.version ?? (target.entity.kind==='combatant'?(await prisma.combatant.findUniqueOrThrow({where:{id:target.entity.id}})).mechanicalVersion:0),canDecide:owner?owner.userId===actor.userId:actor.role==='MASTER' } } : {}),
       id: `spell-save:${row.id}`,
       kind: row.creatureAreaUseId ? 'ability-saving-throw' : 'spell-saving-throw',
       status: 'pending',
