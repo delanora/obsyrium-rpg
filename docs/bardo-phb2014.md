@@ -779,3 +779,46 @@ as magias assistidas de Segredos Mágicos. Fontes mágicas NPC e consumo em
 exploração permanecem pendentes. Nada publicado/reiniciado por este bloco;
 banco da campanha não utilizado como fixture. Drive indisponível nesta sessão;
 a sincronização desse registro permanece pendente.
+
+
+## Décimo sétimo bloco — fontes mágicas de NPCs e criaturas
+
+Os checkpoints identificam explicitamente a fonte canônica da magia. Para um
+NPC em combate, a fonte é a instância, com mechanicalVersion e hash do estado
+incluindo seu statblock; checkpoints antigos continuam identificando personagens.
+Alterar a instância ou seu cadastro durante a decisão impede a retomada e deixa
+o cancelamento disponível ao Mestre. O bônus de ataque continua vindo do
+snapshot da conjuração; não é recalculado como atributo de personagem.
+
+O Mestre pode usar ou conservar a Inspiração recebida pelo NPC após o d20 do
+ataque mágico. O mesmo efeito e executor de consumo são usados; cópias do
+cadastro não compartilham o gasto. Retomar não conjura novamente nem cobra outra
+Ação. Fonte NPC visível também participa de Palavras no ataque e no dano; o
+Bardo mantém a própria decisão de Reação e uso. Bravura protege personagem ou
+NPC contra essa fonte pelo mesmo fluxo defensivo. Personagens continuam com
+consentimento exclusivo de seus donos, mesmo quando o Mestre conduz o combate.
+
+NPC oculto não oferece convite de Palavras nem defesa reveladora aos jogadores.
+Somente o Mestre recebe sua decisão de Inspiração; resultado e replay continuam
+privados para ele, e o registro de resultado da magia oculta é marcado privado.
+O read-model não entrega a pendência com total/d20 do NPC aos jogadores.
+A continuação também funciona quando a magia do NPC tem múltiplas ocorrências,
+sem repetir os raios anteriores. Isto não adiciona novas magias ao catálogo.
+
+Validação: 28 verificações novas no cluster descartável, com instâncias próprias,
+Master/players próprios e limpeza seletiva, verificando banco de teste vazio
+antes/depois. Cobrem autorizações, versões, gasto por cópia, mesmo d20, custos,
+Palavras no ataque/dano, Bravura contra ambas as espécies de beneficiários,
+origem oculta/Registro privado, mudança do statblock, cancelamento e múltiplos
+raios. A fixture defensiva foi ajustada para a CA do cadastro canônico, garantindo
+que qualquer valor positivo do dado seja suficiente, sem depender da sorte.
+Mais 206 regressões (múltiplos ataques, Palavras, Bravura e NPCs) aprovadas.
+Typecheck e build backend somente no espelho isolado. Chromium com API simulada
+conferiu o card canônico do Mestre: payload, gasto, recusa, clique duplo,
+observador e celular; captura inspecionada. A fixture de observador remove
+explicitamente a permissão de cancelar, que o Mestre possui.
+
+Sem publicação/restart, migrations ou geração Prisma. WIPs preservados. Seguem
+pendentes os consumidores de Inspiração em rolagens livres e exploração, além
+das magias assistidas sem handler. Atualização do Roadmap no Drive continua
+pendente por indisponibilidade da conexão; registro correspondente mantido no Git.

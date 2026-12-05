@@ -26,6 +26,7 @@ import { loadEntity } from "../../mechanical/mechanical.service.js";
 import { getSpell } from "../../shared/spells/index.js";
 import {
   magicOccurrenceLabel,
+  magicSourceEntity,magicSourceUnit,loadMagicSource,
   magicCheckpoint,
   magicContextHash,
   pendingMagicAttack,
@@ -74,7 +75,7 @@ export async function cuttingWordsMagicCard(
   const head = (await rows(prisma, combat.id, cast.id))[0];
   if (!head) return null;
   const bard = combat.combatants.find((u) => u.id === head.reactorCombatantId),
-    roller = combat.combatants.find((u) => u.characterId === cp.characterId);
+    roller = magicSourceUnit(combat,cp);
   if (
     !bard?.character ||
     !roller ||
@@ -217,15 +218,14 @@ export async function decideCuttingWordsMagic(
       const bard = combat.combatants.find(
           (u) => u.id === head.reactorCombatantId,
         ),
-        roller = combat.combatants.find(
-          (u) => u.characterId === cp.characterId,
-        ),
+        roller = magicSourceUnit(combat,cp),
         target = await targetRecord(db, cp),
         execution = spellExecutionDefinition(cast.spellId);
       if (
         !bard ||
-        !roller?.character ||
-        roller.character.version !== cp.sourceVersion ||
+        !roller ||
+        (await loadMagicSource(db,cp)).version!==cp.sourceVersion ||
+        !!cp.sourceStateHash&&weaponTargetHash(roller)!==cp.sourceStateHash ||
         (combat.turnSequence ?? 0) !== cp.turnSequence ||
         !target ||
         magicContextHash(target) !== cp.contextHash ||
@@ -342,9 +342,8 @@ export async function decideCuttingWordsMagic(
           resolvedAt: new Date(),
         },
       });
-      cp.sourceVersion = (
-        await db.character.findUniqueOrThrow({ where: { id: cp.characterId } })
-      ).version;
+      cp.sourceVersion=(await loadMagicSource(db,cp)).version;
+      if(cp.sourceStateHash)cp.sourceStateHash=weaponTargetHash((await loadCombatById(combatId,db)).combatants.find(u=>u.id===roller.id)!);
       cp.contextHash = magicContextHash(await targetRecord(db, cp));
       const current = await loadCombatById(combatId, db);
       cp.wordsSourceHash = weaponTargetHash(
@@ -370,7 +369,7 @@ export async function decideCuttingWordsMagic(
         paused,
         {
           caster: await loadEntity(
-            { kind: "character", id: cp.characterId },
+            magicSourceEntity(cp),
             db,
           ),
           assignments:await Promise.all((cp.assignments??[cp.target]).map(target=>loadEntity(target,db))),

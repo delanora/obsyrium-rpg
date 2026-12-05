@@ -1,3 +1,4 @@
+import {weaponTargetHash} from '../../combat/weapon-inspiration.js';
 import {publishEffects} from '../../effects/effects.service.js';
 import type {MechanicalEntity} from '../../shared/conditions.js';
 import type { Prisma } from "@prisma/client";
@@ -6,6 +7,7 @@ import { prisma } from "../../../config/prisma.js";
 import { HttpError } from "../../../lib/http-error.js";
 import {
   magicOccurrenceLabel,
+  magicSourceUnit,loadMagicSource,
   magicCheckpoint,
   magicContextHash,
   pendingMagicAttack,
@@ -151,9 +153,7 @@ export async function decideValorMagic(
           cast: toSpellCastDto(cancelled),
         };
       }
-      const source = await db.character.findUniqueOrThrow({
-        where: { id: cp.characterId },
-      });
+      const source=await loadMagicSource(db,cp),sourceUnit=magicSourceUnit(combat,cp);
       const record =
         cp.target.kind === "character"
           ? await db.character.findUnique({ where: { id: cp.target.id } })
@@ -164,6 +164,7 @@ export async function decideValorMagic(
       if (
         (unit.character?.version??unit.mechanicalVersion) !== input.expectedVersion ||
         source.version !== cp.sourceVersion ||
+        !!cp.sourceStateHash&&(!sourceUnit||weaponTargetHash(sourceUnit)!==cp.sourceStateHash) ||
         combat.turnSequence !== cp.turnSequence ||
         !record ||
         magicContextHash(record) !== cp.contextHash ||
@@ -235,7 +236,7 @@ export async function decideValorMagic(
         db,
         cast,
         {
-          caster: await loadEntity({ kind: "character", id: source.id }, db),
+          caster: await loadEntity(source.entity, db),
           assignments:await Promise.all((cp.assignments??[cp.target]).map(target=>loadEntity(target,db))),
         },
         execution,

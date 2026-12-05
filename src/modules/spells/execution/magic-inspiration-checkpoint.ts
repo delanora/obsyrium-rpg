@@ -19,6 +19,8 @@ const checkpointSchema = z.object({
   combatId: z.string(),
   ownerUserId: z.string(),
   characterId: z.string(),
+  sourceEntity:entitySchema.optional(),
+  sourceStateHash:z.string().optional(),
   sourceVersion: z.number().int(),
   combatVersion: z.number().int(),
   turnSequence: z.number().int(),
@@ -113,4 +115,13 @@ export async function pendingMagicAttack(
 /** Rótulo de apresentação derivado da sequência persistida, sem revelar resultados. */
 export function magicOccurrenceLabel(checkpoint:MagicInspirationCheckpoint,label:string){
  return (checkpoint.assignments?.length??1)>1?`${label} · raio ${checkpoint.index+1}/${checkpoint.assignments!.length}`:label;
+}
+
+/** Identidade canônica da fonte; compatível com checkpoints antigos de personagem. */
+export function magicSourceEntity(cp:MagicInspirationCheckpoint){return cp.sourceEntity??{kind:'character' as const,id:cp.characterId};}
+export function magicSourceUnit(combat:import('../../combat/combat.dto.js').CombatSourced,cp:MagicInspirationCheckpoint){
+ const source=magicSourceEntity(cp);return combat.combatants.find(u=>source.kind==='character'?u.characterId===source.id:u.id===source.id);
+}
+export async function loadMagicSource(db:Prisma.TransactionClient,cp:MagicInspirationCheckpoint){
+ return (await import('../../mechanical/mechanical.service.js')).loadEntity(magicSourceEntity(cp),db);
 }

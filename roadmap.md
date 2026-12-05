@@ -60,6 +60,12 @@ typecheck/build backend isolados. Ainda não publicado. Não adiciona magias rea
 ao catálogo executável; fontes NPC/exploração continuam pendentes. Registro no
 Drive pendente por indisponibilidade da conexão. Ver `docs/bardo-phb2014.md`.
 
+**Bardo — fontes mágicas NPC nos fontes:** Inspiração, Palavras e defesa da
+Bravura integradas ao conjurador por instância, com mesmo d20/custos, hash do
+statblock e proteção de origem oculta. 28 verificações novas, 206 regressões,
+typecheck/build backend isolados e Chromium aprovados. Ainda não publicado;
+exploração e rolagens livres permanecem em conclusão. Drive pendente.
+
 ## 2. Estado atual em poucas linhas
 
 - **Núcleo jogável:** ficha, inventário, recursos/descansos, iniciativa, Action Economy, ataques, movimento, grid, cobertura parcial, condições, concentração, morte e realtime já têm fundações operacionais.

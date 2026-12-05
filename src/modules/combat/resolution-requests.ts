@@ -1,7 +1,7 @@
 import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
 import {cuttingWordsCard} from './cutting-words.service.js';
 import {loadCombatById} from './combat.service.js';
-import { pendingMagicAttack, magicCheckpoint,magicOccurrenceLabel } from '../spells/execution/magic-inspiration-checkpoint.js';
+import { pendingMagicAttack, magicCheckpoint,magicOccurrenceLabel,magicSourceEntity } from '../spells/execution/magic-inspiration-checkpoint.js';
 import { pendingWeaponOperation, weaponCheckpoint } from './weapon-inspiration.js';
 import { saveInspirationCheckpoint } from '../effects/save-inspiration.js';
 import type { InspirationRoll } from './requested-test-inspiration.js';
@@ -399,13 +399,13 @@ export async function resolutionRequestsForCombat(
   }
   const magicCast=await pendingMagicAttack(prisma,combatId);
   const magic=magicCheckpoint(magicCast?.resolutionSnapshot);
-  if(magicCast && magic && !magic.phase && magic.sides){
-    const character=await prisma.character.findUnique({where:{id:magic.characterId},select:{version:true}});
+  if(magicCast && magic && !magic.phase && magic.sides&&(magicSourceEntity(magic).kind==='character'||actor.role==='MASTER')){
+    const source=await (await import('../mechanical/mechanical.service.js')).loadEntity(magicSourceEntity(magic));
     requests.push({id:`magic-inspiration:${magicCast.id}`,kind:'attack-inspiration',status:'pending',
-      target:{kind:'character',id:magic.characterId,name:magicCast.casterLabel??'Conjurador',ownerUserId:magic.ownerUserId},title:magicOccurrenceLabel(magic,allSpells().find(spell=>spell.id===magicCast.spellId)?.namePt??'Ataque mágico'),
+      target:{...source.entity,name:magicCast.casterLabel??'Conjurador',ownerUserId:source.ownerUserId},title:magicOccurrenceLabel(magic,allSpells().find(spell=>spell.id===magicCast.spellId)?.namePt??'Ataque mágico'),
       shortDescription:'Combate pausado — decida sobre a Inspiração antes de concluir o ataque mágico.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
-      reference:{pendingId:null,entity:{kind:'character',id:magic.characterId}},createdAt:magicCast.createdAt.toISOString(),
-      inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:character?.version??0,canDecide:magic.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
+      reference:{pendingId:null,entity:source.entity},createdAt:magicCast.createdAt.toISOString(),
+      inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:source.version,canDecide:source.entity.kind==='character'?source.ownerUserId===actor.userId:actor.role==='MASTER',canCancel:actor.role==='MASTER'}});
   }
   const words=(await pendingWordsOperation(prisma,combatId)||await pendingWordsTest(prisma,combatId)||!!magic?.phase||await (await import('../spells/execution/shared-damage-words.js')).pendingSharedWords(prisma,combatId))?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
   if(words)requests.push({id:`cutting-words:${words.id}`,kind:'cutting-words',status:'pending',target:{kind:'character',id:words.characterId,name:words.name,ownerUserId:words.ownerUserId},title:'Palavras de Interrupção',shortDescription:words.context==='damage'?'O dano aguarda a reação antes de ser aplicado.':words.context==='check'?'O teste aguarda a reação, sem revelar o veredito.':'O ataque aguarda a reação, sem revelar o veredito.',ability:null,phase:null,optional:true,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:words.characterId}},createdAt:at,cuttingWords:words});
