@@ -1,3 +1,5 @@
+import {publishEffects} from '../../effects/effects.service.js';
+import type {MechanicalEntity} from '../../shared/conditions.js';
 import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { prisma } from "../../../config/prisma.js";
@@ -24,7 +26,7 @@ import {
   type CombatSourced,
 } from "../../combat/combat.dto.js";
 import { economyOf, spendEconomy } from "../../shared/action-economy.js";
-import { consumeInspirationForRoll } from "../../effects/inspiration-consumption.js";
+import { consumeEntityInspirationForRoll } from "../../effects/inspiration-consumption.js";
 import type { DiceRollDto } from "../../dice/dice.dto.js";
 import { loadEntity } from "../../mechanical/mechanical.service.js";
 import { spellExecutionDefinition } from "./spell-execution-registry.js";
@@ -45,19 +47,19 @@ export async function valorMagicCard(
   const v = cp.valor,
     unit = combat.combatants.find((u) => u.id === v.unitId);
   if (
-    !unit?.character ||
-    (actor.role !== "MASTER" && unit.character.userId !== actor.userId)
+    !unit ||
+    (unit.character?actor.role!=="MASTER"&&unit.character.userId!==actor.userId:actor.role!=="MASTER")
   )
     return null;
   return {
     combatId: combat.id,
     combatVersion: combat.version,
     operationId: cast.id,
-    characterVersion: unit.character.version,
-    beneficiaryId: unit.character.id,
-    ownerUserId: unit.character.userId,
+    characterVersion: unit.character?.version??unit.mechanicalVersion,
+    beneficiaryId: unit.character?.id??unit.id,
+    ownerUserId: unit.character?.userId??null,
     critical: false,
-    canDecide: unit.character.userId === actor.userId,
+    canDecide:unit.character?unit.character.userId===actor.userId:actor.role==='MASTER',
     canCancel: actor.role === "MASTER",
     kind: "armor" as const,
     sides: v.sides,
@@ -80,6 +82,7 @@ export async function decideValorMagic(
 ) {
   let resolution: AttackDamageResult | null = null,
     changedId: string | null = null;
+  let changedNpc:MechanicalEntity|null=null;
   const operationInput = {
     combatId,
     expectedVersion: input.expectedCombatVersion,
@@ -111,11 +114,9 @@ export async function decideValorMagic(
         );
       const unit = combat.combatants.find((u) => u.id === cp.valor!.unitId);
       if (
-        !unit?.character ||
-        (input.action === "use" && unit.character.userId !== actor.userId) ||
-        (input.action !== "use" &&
-          actor.role !== "MASTER" &&
-          unit.character.userId !== actor.userId)
+        !unit ||
+        (input.action==='use'&&(unit.character?unit.character.userId!==actor.userId:actor.role!=='MASTER')) ||
+        (input.action!=='use'&&actor.role!=='MASTER'&&unit.character?.userId!==actor.userId)
       )
         throw new HttpError(
           "A decisão pertence ao beneficiário.",
@@ -160,7 +161,7 @@ export async function decideValorMagic(
             : await db.creature.findUnique({ where: { id: cp.target.id } });
       const execution = spellExecutionDefinition(cast.spellId);
       if (
-        unit.character.version !== input.expectedVersion ||
+        (unit.character?.version??unit.mechanicalVersion) !== input.expectedVersion ||
         source.version !== cp.sourceVersion ||
         combat.turnSequence !== cp.turnSequence ||
         !record ||
@@ -177,7 +178,7 @@ export async function decideValorMagic(
         if (
           !combatantCanReact(unit) ||
           !economyOf(unit.turnEconomy).reactionAvailable ||
-          !(await heldValor(db, unit.character.id))
+          !(await heldValor(db,unit.character?.id??unit.id,unit.character?{kind:'character',id:unit.character.id}:{kind:'combatant',id:unit.id}))
         )
           throw new HttpError(
             "Dado ou Reação indisponível.",
@@ -201,9 +202,9 @@ export async function decideValorMagic(
           lucky: false,
           at: new Date().toISOString(),
         };
-        const inspired = await consumeInspirationForRoll(
+        const inspired = await consumeEntityInspirationForRoll(
             db,
-            unit.character.id,
+            unit.character?{kind:'character',id:unit.character.id}:{kind:'combatant',id:unit.id},
             input.expectedVersion,
             cp.valor.effectId,
             original,
@@ -216,7 +217,7 @@ export async function decideValorMagic(
           where: { id: unit.id },
           data: { turnEconomy: economy },
         });
-        changedId = unit.character.id;
+        if(unit.character)changedId=unit.character.id;else changedNpc={kind:'combatant',id:unit.id};
         await appendCombatJournal(
           {
             combatId,
@@ -251,6 +252,7 @@ export async function decideValorMagic(
       };
     },
   );
+  if(changedNpc)await publishEffects([changedNpc]);
   if (changedId) await publishCharacter(changedId);
   if (resolution) await publishAttackDamageResult(resolution);
   return result;

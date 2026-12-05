@@ -723,3 +723,20 @@ migration ou geração Prisma.
 Continuam pendentes múltiplas ocorrências de ataque mágico, defesas mágicas de
 NPCs e rolagens livres/consumo fora de combate. As limitações dos blocos
 anteriores ficam preservadas como histórico, não como conclusão da classe.
+
+
+## Décimo quinto bloco — defesa de NPC contra ataque mágico único
+
+Inspiração de Combate da Bravura também oferece a decisão de CA ao Mestre
+quando um NPC beneficiário é alvo de uma ocorrência de ataque mágico. O
+SpellCast mantém o mesmo d20, fonte e custos; a continuação resolve o ataque
+original. O Mestre gasta o dado e a Reação do NPC, sem ganhar consentimento
+sobre personagens. A decisão não é entregue aos jogadores pelo read-model.
+
+Seis verificações novas ampliam a suíte NPC para 50: pausa antes da consequência,
+autorização, ausência de convite ao jogador, mudança de acerto em erro, mesmo
+d20, preservação dos PV, consumo de dado/Reação e replay. A suíte anterior da
+Bravura (32 verificações) permanece como regressão selecionada. Builds e
+typechecks exclusivamente isolados; sem novo navegador neste bloco, que
+reutiliza o card NPC conferido anteriormente. Nada publicado ou reiniciado.
+Múltiplas ocorrências e fontes mágicas NPC continuam como próximos fechamentos.

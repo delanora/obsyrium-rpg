@@ -1,3 +1,6 @@
+import {loadEntity} from '../modules/mechanical/mechanical.service.js';
+import {resolveAttackDamageSpell} from '../modules/spells/execution/attack-damage-resolution.js';
+import {FIRE_BOLT_DEFINITION} from '../modules/spells/execution/damage-cantrips.js';
 /** Inspiração por instância NPC: cluster próprio, API e versões canônicas. */
 import assert from "node:assert/strict";
 import {writeFileSync} from "node:fs";
@@ -26,6 +29,7 @@ setBroadcaster({
   presence() {},
   disconnectUser() {},
 });
+const casts:string[]=[];
 const users: string[] = [],
   chars: string[] = [],
   creatures: string[] = [],
@@ -593,8 +597,24 @@ try {
   const declinedSave=await http(`/combat/effect-saves/${failedEffect.id}/inspiration`,{useInspiration:false,expectedVersion:declineCard.characterVersion,expectedTestVersion:declineCard.version,expectedCombatVersion:declineCard.combatVersion,operationId:randomUUID()},master.token);assert.equal(declinedSave.status,200,JSON.stringify(declinedSave.data));
   check('recusa em efeito NPC preserva o dado',(await prisma.effectInstance.findUniqueOrThrow({where:{id:conserved.id}})).status==='active');
   check('falha após decisão aplica o efeito canônico ao NPC',!!await prisma.effectInstance.findFirst({where:{targetEntityKind:'combatant',targetEntityId:a.id,definitionId:'spell.hold-person',status:'active'}}));
+
+  // Inspiração de Combate defensiva também protege o NPC de ataque mágico.
+  await prisma.effectInstance.deleteMany({where:{targetEntityId:a.id}});await prisma.combatant.update({where:{id:a.id},data:{mechanicalState:{},turnEconomy:{actionsGranted:1,movementBudget:9}}});
+  await rearm();gifted=await grant(a.id,master.token,true,{confirmation:{withinRange:true,canHear:true}});assert.equal(gifted.status,200,JSON.stringify(gifted.data));
+  const magicEffect=gifted.data.effect,magicHp=(await npc(a.id)).hpCurrent;
+  const magic=await prisma.$transaction(async db=>{const cast=await db.spellCast.create({data:{spellId:'fire-bolt',casterEntityKind:'character',casterEntityId:bard.c.id,casterLabel:bard.c.name,targets:[{kind:'combatant',id:a.id}],combatId:combat.id,turnSequence:(await db.combat.findUniqueOrThrow({where:{id:combat.id}})).turnSequence,castingTimeKind:'action',spellAttackBonus:6,spellLevel:0,castAtLevel:0,operationId:randomUUID(),fingerprint:randomUUID(),committedAt:new Date()}});casts.push(cast.id);return resolveAttackDamageSpell(db,cast,{caster:await loadEntity({kind:'character',id:bard.c.id},db),assignments:[await loadEntity({kind:'combatant',id:a.id},db)]},FIRE_BOLT_DEFINITION,{roll:sides=>sides===20?10:1});});
+  cards=(await http(`/combat/${combat.id}/resolution-requests`,undefined,master.token)).data.requests;const magicCard=cards.find((c:any)=>c.combatInspiration)?.combatInspiration;
+  check('magia aguarda defesa do NPC antes do veredito',magic.snapshot.attacks.length===0&&magicCard?.kind==='armor'&&magicCard.canDecide&&(await npc(a.id)).hpCurrent===magicHp);
+  check('defesa mágica do NPC não é oferecida ao jogador',!(await http(`/combat/${combat.id}/resolution-requests`,undefined,bard.token)).data.requests.some((c:any)=>c.combatInspiration));
+  const magicBody={action:'use',expectedCombatVersion:await cv(),expectedVersion:magicCard.characterVersion,operationId:randomUUID()},magicPath=`/combat/valor-inspiration/${combat.id}/${magic.cast.id}`;
+  check('jogador não gasta defesa mágica pelo NPC',(await http(magicPath,magicBody,bard.token)).status===403);
+  const defended=await http(magicPath,magicBody,master.token);assert.equal(defended.status,200,JSON.stringify(defended.data));const finalMagic=await prisma.spellCast.findUniqueOrThrow({where:{id:magic.cast.id}}),magicSnapshot=finalMagic.resolutionSnapshot as any;
+  check('CA do NPC impede magia e preserva d20',finalMagic.status==='resolved'&&!magicSnapshot.attacks[0].attack.hit&&magicSnapshot.attacks[0].attack.naturalRoll===10&&(await npc(a.id)).hpCurrent===magicHp);
+  check('magia consome dado e Reação uma única vez',(await prisma.effectInstance.findUniqueOrThrow({where:{id:magicEffect.id}})).status==='ended'&&!economyOf((await npc(a.id)).turnEconomy).reactionAvailable);
+  check('retry da defesa mágica não repete gasto',(await http(magicPath,magicBody,master.token)).data.replayed);
   console.log(checks + " verificações de Inspiração em NPCs aprovadas.");
 } finally {
+  await prisma.spellCast.deleteMany({where:{id:{in:casts}}});
   await prisma.pendingEffectSave.deleteMany({where:{targetEntityId:{in:units}}});
   await prisma.effectInstance.deleteMany({
     where: {
