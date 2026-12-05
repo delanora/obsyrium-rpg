@@ -19,6 +19,13 @@
 
 ### Bardo — continuidade de 05/12/2026
 
+**Publicação em 05/12/2026:** os quinze blocos até `1985f64` foram ativados com
+backup validado e restart autorizado de grimorio.service. 780 verificações
+isoladas, builds e Chromium aprovados; 465 artefatos conferidos, health/logs
+saudáveis, banco e 29 WIPs preservados. Sem migrations/geração Prisma.
+Os registros “sem publicação” abaixo descrevem o momento de cada implementação.
+Classe ainda parcial; aceite manual pendente. Ver `docs/bardo-publicacao.md`.
+
 Nono bloco nos fontes, sem publicação: Perícia Inigualável em testes públicos,
 exploração e iniciativa provisória; Inspiração de Combate no dano de arma e CA,
 incluindo ataques mágicos únicos; Magia de Batalha na Hotbar/Arte do Bardo;
