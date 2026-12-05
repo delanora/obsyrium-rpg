@@ -96,13 +96,14 @@ export async function bardTurnEnd(
   characterId: string,
   combatId: string,
 ) {
+  const ritualChanged=await (await import('./bard-ritual.js')).bardRitualTurnEnd(db,characterId,combatId);
   const row = await db.character.findUniqueOrThrow({
       where: { id: characterId },
     }),
     state = mechanicalStateOf(row.mechanicalState),
     b = bardStateOf(state.bard),
     c = b.countercharm;
-  if (!c) return false;
+  if (!c) return ritualChanged;
   if (c.combatId !== combatId) {
     c.combatId = combatId;
     c.remainingEnds = 1;
@@ -111,7 +112,7 @@ export async function bardTurnEnd(
     where: { id: combatId },
     select: { turnSequence: true },
   });
-  if (c.lastSequence === combat.turnSequence) return false;
+  if (c.lastSequence === combat.turnSequence) return ritualChanged;
   c.lastSequence = combat.turnSequence;
   c.remainingEnds--;
   if (c.remainingEnds <= 0 || !ready(row)) {
@@ -631,6 +632,8 @@ export async function bardPerformanceOptions(actor: Actor, targetId?: string) {
             .then((rows) => rows.map((r) => ({ ...r, kind: "character" })))
       : [];
   return {
+    ritual:await (await import('./bard-ritual.js')).bardRitualOptions(row),
+    combatVersion:combat?.version??null,
     battleMagic:combat&&loaded.combat&&getMulticlassFeatures(normalizeClassEntries(row.classes)).some(f=>f.id==='battle-magic')?await (async()=>{
       const unit=combat.combatants.find(u=>u.characterId===row.id)!;
       const {battleMagicAvailable}=await import('../combat/bard-battle-magic.js');

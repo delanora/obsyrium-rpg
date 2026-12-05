@@ -2,6 +2,8 @@ import { api } from "./api";
 import { newId } from "./utils";
 import type { Character, MechanicalEntity } from "./types";
 export interface BardPerformanceOptions {
+  ritual?:import('./components/BardRitualPanel').BardRitualOptions;
+  combatVersion?:number|null;
   battleMagic?: {
     combatId: string;
     version: number;

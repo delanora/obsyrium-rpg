@@ -1,3 +1,4 @@
+import {BardRitualPanel} from './BardRitualPanel';
 import {api} from "../api";
 import {newId} from "../utils";
 import { useEffect, useState, useRef } from "react";
@@ -64,6 +65,7 @@ export function BardPerformancePanel({
       ) : null}
       {options ? (
         <>
+          {options.ritual&&!readOnly?<BardRitualPanel value={options.ritual} version={options.version} combatVersion={options.combatVersion??null} master={master} targetId={id} onUpdated={onUpdated} refresh={refresh}/>:null}
           {options.pendingRoll&&master&&!readOnly?<div><h4>Rolagem aguardando decisão</h4><p>{options.pendingRoll.label} · total provisório {options.pendingRoll.total}</p><button className="btn btn-small" disabled={busy} onClick={()=>void(async()=>{setBusy(true);try{await api(`/api/characters/${character.id}/features/bard/roll`,{method:'POST',body:{expectedVersion:options.version,operationId:newId(),use:false}});await refresh();}catch(e){setError(e instanceof Error?e.message:'Não foi possível continuar.');}finally{setBusy(false);}})()}>Continuar sem gastar pelo jogador</button></div>:null}
           {!readOnly ? (
             <button

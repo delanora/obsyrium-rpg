@@ -273,7 +273,7 @@ export const LEVEL_4: readonly Spell[] = [
     range: 'Pessoal',
     rangeKind: 'self',
     components: { verbal: true, somatic: true, material: true },
-    material: { text: 'incenso e uma oferenda no valor de 25 PO, consumidos' },
+    material: { text: 'incenso e uma oferenda no valor de 25 PO, consumidos', componentKey: 'divination-incense-offering', costGp: 25, consumed: true },
     componentsText: 'V, S, M (incenso e uma oferenda no valor de 25 PO, consumidos)',
     duration: 'Instantânea',
     concentration: false,

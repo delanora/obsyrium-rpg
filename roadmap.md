@@ -28,6 +28,12 @@ as ordens de decisão e escolhas de parcela aprovadas. 56 verificações novas,
 Rituais, beneficiários NPCs e demais contextos especiais permanecem em conclusão;
 não declarar a classe inteira pronta. Ver `docs/bardo-phb2014.md`.
 
+Conjuração Ritual do Bardo: anúncio, Concentração, componentes e conclusão pelo
+Mestre implementados nos fontes; em combate exige Ação por turno e interrompe
+quando ela falta. Efeitos finais continuam explicitamente assistidos. Corrigidos
+metadados materiais de oito rituais, com 24 verificações novas e Chromium.
+Sem publicação; NPCs e contextos especiais continuam em conclusão.
+
 ## 2. Estado atual em poucas linhas
 
 - **Núcleo jogável:** ficha, inventário, recursos/descansos, iniciativa, Action Economy, ataques, movimento, grid, cobertura parcial, condições, concentração, morte e realtime já têm fundações operacionais.

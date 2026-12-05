@@ -531,3 +531,63 @@ Ainda precisam de fechamento: Conjuração Ritual (controle pelo Mestre aprovado
 NPCs como beneficiários e decisões nos ataques especiais/raios múltiplos e
 contextos privados/externos. A seleção do catálogo completo não equivale à
 execução automática de todas as magias. Nenhum deploy ou restart deste bloco.
+
+## Décimo bloco — Conjuração Ritual
+
+Controle aprovado pelo responsável: o jogador anuncia e o Mestre confirma o
+tempo para concluir ou interrompe. Em **Arte do Bardo**, **Conjuração Ritual**
+oferece somente rituais conhecidos na fonte Bardo, inclusive Segredos Mágicos
+válidos. Uma magia ritual apenas presente no catálogo, conhecida em outra
+classe ou acima do limite da fonte não é liberada.
+
+1. Escolha o ritual e clique **Anunciar ritual**. O servidor valida repertório,
+   estado, mãos/componentes e inicia a mesma Concentração que já recebe testes
+   por dano. A Concentração anterior termina; nenhum espaço é gasto.
+2. Na exploração, o Mestre confirma o tempo normal da magia acrescido de dez
+   minutos e usa **Concluir ritual**. O jogador não pode concluir em seu lugar.
+3. Em combate, iniciar dedica a Ação do turno. Use **Continuar ritual com Ação**
+   a cada turno seguinte. Não é possível contar duas Ações no mesmo turno.
+   Terminar o próprio turno sem dedicar Ação interrompe a conjuração. A conclusão
+   pelo Mestre exige o número de turnos derivado do catálogo, além da confirmação
+   de tempo; não há cronômetro de tempo real. Ao entrar num combate a contagem
+   mecânica começa de forma conservadora, sem inventar quanto tempo de exploração
+   havia passado.
+4. Perder Concentração impede concluir. Use **Interromper ritual** para limpar o
+   registro e recomeçar. Salvaguardas de Concentração pendentes precisam ser
+   resolvidas antes de concluir. Encerrar o registro não encerra outra
+   Concentração que tenha substituído a do ritual.
+5. Ao concluir, os componentes são revalidados. Material consumível específico
+   é debitado uma única vez nessa transação. A interrupção anterior à conclusão
+   não o debita. Se a magia final exige Concentração, ela permanece; caso
+   contrário, a Concentração da conjuração termina.
+
+**Resolução assistida explícita:** este controle não executa automaticamente os
+efeitos de todos os rituais, nem escolhe alvos ou revela informação ao jogador.
+O Mestre resolve alcance, alvos, efeitos, duração e peculiaridades da magia.
+Os controles exibem essa condição; concluir o anúncio não simula uma execução
+automática de uma magia ainda não integrada ao motor. Magia de Batalha não é
+liberada por esse processo longo de conjuração.
+
+A conferência encontrou custos que existiam apenas no texto do catálogo.
+Identificar, Escrita Ilusória, Encontrar Familiar, Augúrio, Boca Mágica,
+Adivinhação, Convocação Instantânea de Drawmij e Proibição receberam metadados
+explícitos de componente, valor e consumo, reutilizando o resolvedor existente.
+Não há parser de texto para regras. O item deve declarar a chave mecânica do
+conjunto específico e o valor mínimo; não basta se chamar “pérola” ou “tinta”.
+Identificar não consome o conjunto; Escrita Ilusória consome sua tinta.
+Proibição exige dez minutos normais e não consome material em cada conjuração:
+o consumo da última após trinta dias no mesmo lugar continua sob controle do
+Mestre, sem calendário automático. Para Familiar, o uso do braseiro e demais
+peculiaridades continuam na resolução assistida.
+
+Referência: [magias das Regras Básicas 2014](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells).
+Os metadados são compartilhados com a conjuração comum; nenhuma migração ou
+conversão de inventários existentes foi feita.
+
+Validação: 24 verificações novas em PostgreSQL/HTTP próprios, incluindo posse,
+componentes, consumo de tinta com retry, ausência de gasto de espaço,
+Concentração, autorização do Mestre e Ação por turno. Chromium com API simulada
+conferiu anúncio, conclusão após confirmação, versão atualizada, clique duplo e
+celular. Builds e typechecks permanecem exclusivamente no espelho isolado.
+A classe inteira continua em implementação; NPCs e demais contextos especiais
+não foram declarados resolvidos por este bloco. Sem publicação/restart.

@@ -13,7 +13,7 @@ await build({
     loader: "tsx",
     contents: `
 import React from'react';import{createRoot}from'react-dom/client';import{BardRollPrompt}from'./src/components/BardRollPrompt';import{BardPerformancePanel}from'./src/components/BardPerformancePanel';import{ValorInspirationCard}from'./src/combat/components/ValorInspirationCard';import{SheetAccessProvider}from'./src/readonly';import'./src/styles.css';
-function App(){const[mode,setMode]=React.useState('peerless');window.mode=setMode;const value={combatId:'combat-fixture',operationId:'attack-fixture',combatVersion:8,characterVersion:4,beneficiaryId:'hero-fixture',ownerUserId:'owner-fixture',critical:mode==='damage',canDecide:mode!=='master',canCancel:mode==='master',kind:mode==='damage'?'damage':'armor',sides:10,total:18,natural:12,label:'Espada Fixture',components:[{index:0,type:'Cortante',total:12},{index:1,type:'Fogo',total:6}]};return <SheetAccessProvider value={{readOnly:false,creationLocked:true,masterView:false}}><main style={{maxWidth:550,margin:'auto',padding:16}}>{mode==='peerless'?<BardRollPrompt character={{id:'hero-fixture',version:4}}/>:mode==='battle'?<BardPerformancePanel character={{id:'hero-fixture',version:4}}/>:<ValorInspirationCard key={mode} value={value} disabled={false}/>}</main></SheetAccessProvider>};createRoot(document.getElementById('root')).render(<App/>);`,
+function App(){const[mode,setMode]=React.useState('peerless');window.mode=setMode;const value={combatId:'combat-fixture',operationId:'attack-fixture',combatVersion:8,characterVersion:4,beneficiaryId:'hero-fixture',ownerUserId:'owner-fixture',critical:mode==='damage',canDecide:mode!=='master',canCancel:mode==='master',kind:mode==='damage'?'damage':'armor',sides:10,total:18,natural:12,label:'Espada Fixture',components:[{index:0,type:'Cortante',total:12},{index:1,type:'Fogo',total:6}]};return <SheetAccessProvider value={{readOnly:false,creationLocked:true,masterView:false}}><main style={{maxWidth:550,margin:'auto',padding:16}}>{mode==='peerless'?<BardRollPrompt character={{id:'hero-fixture',version:4}}/>:(mode==='battle'||mode==='ritual')?<BardPerformancePanel character={{id:'hero-fixture',version:4}} master={mode==='ritual'}/>:<ValorInspirationCard key={mode} value={value} disabled={false}/>}</main></SheetAccessProvider>};createRoot(document.getElementById('root')).render(<App/>);`,
   },
   bundle: true,
   jsx: "automatic",
@@ -38,14 +38,28 @@ try {
     calls = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let pending = true,
-    battle = true;
+    battle = true,
+    ritual = null,
+    ritualVersion = 4;
   await page.route("**/*", async (route) => {
     const req = route.request(),
       p = new URL(req.url()).pathname;
     if (p.endsWith("/features/bard/options"))
       return route.fulfill({
         json: {
-          version: 4,
+          version: ritualVersion,
+          combatVersion: p.includes("/hero-fixture/") ? null : 8,
+          ritual: {
+            known: [
+              {
+                id: "speak-with-animals",
+                name: "Falar com Animais",
+                castingTime: "1 ação",
+                description: "Conversar com animais sob resolução do Mestre.",
+              },
+            ],
+            current: ritual,
+          },
           level: 14,
           canPresent: true,
           soundBlocked: false,
@@ -76,6 +90,23 @@ try {
     if (req.method() === "POST") {
       const body = req.postDataJSON();
       calls.push({ path: p, ...body });
+      if (p.endsWith("/features/bard/ritual")) {
+        ritualVersion++;
+        ritual =
+          body.action === "end"
+            ? null
+            : {
+                id: "ritual-fixture",
+                spellId: "speak-with-animals",
+                name: "Falar com Animais",
+                status: body.action === "complete" ? "active" : "casting",
+                interrupted: false,
+                steps: 0,
+                requiredTurns: 101,
+                combatId: null,
+                lastSequence: -1,
+              };
+      }
       await new Promise((r) => setTimeout(r, 180));
       if (p.endsWith("/features/bard/roll")) pending = false;
       if (p === "/api/combat/attack") battle = false;
@@ -183,6 +214,37 @@ try {
     true,
   );
   await page.screenshot({ path: path.join(temp, "valor-celular.png") });
+  await page.evaluate(() => window.mode("ritual"));
+  await page
+    .getByRole("combobox", { name: "Ritual conhecido" })
+    .selectOption("speak-with-animals");
+  await page.getByRole("button", { name: "Anunciar ritual" }).evaluate((e) => {
+    e.click();
+    e.click();
+  });
+  await page.getByText("Falar com Animais · Em conjuração").waitFor();
+  assert.equal(
+    calls.filter((c) => c.path.endsWith("/features/bard/ritual")).length,
+    1,
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "Concluir ritual" }).isEnabled(),
+    false,
+  );
+  await page
+    .getByLabel("Confirmo que o tempo de conjuração foi cumprido")
+    .check();
+  await page.getByRole("button", { name: "Concluir ritual" }).click();
+  await page
+    .getByText("Falar com Animais · Concluído · resolução assistida")
+    .waitFor();
+  const ritualCalls = calls.filter((c) =>
+    c.path.endsWith("/features/bard/ritual"),
+  );
+  assert.equal(ritualCalls[1].expectedVersion, 5);
+  assert.equal(ritualCalls[1].elapsedConfirmed, true);
+  assert.equal(ritualCalls[1].expectedCombatVersion, null);
+  await page.screenshot({ path: path.join(temp, "ritual-celular.png") });
   assert.deepEqual(errors, []);
   console.log(
     "Chromium: decisões, parcela, crítico, consentimento, versões, clique duplo, Magia de Batalha, foco e celular aprovados. " +

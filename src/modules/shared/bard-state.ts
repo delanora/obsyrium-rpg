@@ -1,5 +1,6 @@
 import { z } from "zod";
 export const bardStateSchema = z.object({
+  ritual:z.object({id:z.string(),spellId:z.string(),status:z.enum(['casting','active']),steps:z.number().int().nonnegative(),combatId:z.string().nullable(),lastSequence:z.number().int()}).nullable().default(null),
   pendingRoll: z
     .object({
       id: z.string(),
