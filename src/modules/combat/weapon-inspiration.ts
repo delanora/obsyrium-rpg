@@ -68,7 +68,7 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
     await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING'));});return;
   }
   const freeCheck=await pendingBardCheck();
-  if(freeCheck&&req.path==='/dice/roll'&&['skill','save'].includes(req.body?.kind)){
+  if(freeCheck&&req.path==='/dice/roll'&&['skill','save','concentration','death-save'].includes(req.body?.kind)){
     const pending=(freeCheck.mechanicalState as {bard?:{pendingRoll?:{roll?:{clientId?:string}}}}|null)?.bard?.pendingRoll;
     if(pending?.roll?.clientId&&pending.roll.clientId===req.body?.clientId)return next();
   }

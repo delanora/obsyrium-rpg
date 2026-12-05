@@ -426,3 +426,13 @@ Preserva privacidade, d20, versões e idempotência. 30 verificações novas e 2
 regressões isoladas aprovadas; detalhes em `docs/bardo-phb2014.md`. Ainda faltam
 os consumidores específicos de Concentração/morte e auditoria final; não
 declarar a classe concluída. Drive pendente de conexão. Sem deploy/restart.
+
+
+### Bardo — salvaguardas específicas (05/12/2026, não publicado)
+
+Inspiração ligada aos finalizadores de Concentração e morte, com o mesmo d20,
+transação única, decisão do dono/Mestre da instância e preservação de 1/20
+naturais. 30 verificações novas e 82 regressões isoladas, tipos, builds e
+Chromium com API simulada aprovados. Detalhes em `docs/bardo-phb2014.md`.
+Próximo passo: auditoria final de cobertura 1–20/Colégios e limites assistidos;
+aceite manual pendente. Sem publicação/restart; Drive sem sessão conectada.

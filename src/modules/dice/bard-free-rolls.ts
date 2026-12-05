@@ -177,7 +177,7 @@ export async function maybeEntityBardRoll(
           "IDEMPOTENCY_KEY_REUSED",
         );
       return {
-        ...(old.snapshot as unknown as { roll: DiceRollDto }),
+        ...(old.snapshot as unknown as { roll: DiceRollDto; specialPublication?: import("./bard-special-saves.js").SpecialSavePublication }),
         replayed: true,
       };
     }
@@ -388,7 +388,7 @@ export async function decideEntityBardRoll(
           "IDEMPOTENCY_KEY_REUSED",
         );
       return {
-        ...(old.snapshot as unknown as { roll: DiceRollDto }),
+        ...(old.snapshot as unknown as { roll: DiceRollDto; specialPublication?: import("./bard-special-saves.js").SpecialSavePublication }),
         replayed: true,
       };
     }
@@ -426,6 +426,8 @@ export async function decideEntityBardRoll(
       next = mechanicalStateOf(fresh.state);
     next.bard = { ...bardStateOf(next.bard), pendingRoll: null };
     await writeBardState(db, fresh, next);
+    let specialPublication: import('./bard-special-saves.js').SpecialSavePublication | undefined;
+    if(pending.resolution){const final=await(await import('./bard-special-saves.js')).finishSpecialBardSave(db,entity,pending.resolution,roll,actor);roll=final.roll;specialPublication=final.publication;}
     const receipts = await db.mechanicalOperation.findMany({
       where: {
         entityKind: entity.kind,
@@ -450,14 +452,15 @@ export async function decideEntityBardRoll(
         entityId: entity.id,
         operationId: input.operationId,
         fingerprint,
-        snapshot: { kind: DECISION, roll } as unknown as Prisma.InputJsonValue,
+        snapshot: { kind: DECISION, roll, ...(specialPublication?{specialPublication}:{}) } as unknown as Prisma.InputJsonValue,
       },
     });
-    return { roll, replayed: false };
+    return { roll, specialPublication, replayed: false };
   });
   if (!result.replayed) {
+    if(result.specialPublication)await(await import("./bard-special-saves.js")).publishSpecialBardSave(actor,result.specialPublication);
     await publishEffects([entity]);
-    (await import("./dice.service.js")).publishFinalRequestedRoll(result.roll);
+    if(!result.specialPublication?.cancelled)(await import("./dice.service.js")).publishFinalRequestedRoll(result.roll);
   }
   return result;
 }

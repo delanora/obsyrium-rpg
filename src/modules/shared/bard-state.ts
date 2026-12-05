@@ -12,6 +12,7 @@ export const bardStateSchema = z.object({
       effectId: z.string().nullable(),
       signature: z.string(),
       roll: z.unknown(),
+      resolution: z.discriminatedUnion('kind',[z.object({kind:z.literal('concentration'),pendingId:z.string()}),z.object({kind:z.literal('death')})]).optional(),
     })
     .nullable()
     .default(null),

@@ -209,16 +209,16 @@ export interface DeathSaveOutcome {
  * • 2–9 → 1 falha;
  * • 1 natural → 2 falhas;
  * • 20 natural → 1 PV e o ciclo é limpo.
- * Nenhum modificador comum se aplica (só características específicas futuras).
+ * Modificadores específicos podem alterar o total, nunca o resultado natural.
  */
-export function deathSaveOutcome(value: number): DeathSaveOutcome {
+export function deathSaveOutcome(value: number, total = value): DeathSaveOutcome {
   if (value === 20) {
     return { successes: 0, failures: 0, revived: true, naturalOne: false, naturalTwenty: true };
   }
   if (value === 1) {
     return { successes: 0, failures: 2, revived: false, naturalOne: true, naturalTwenty: false };
   }
-  if (value >= 10) {
+  if (total >= 10) {
     return { successes: 1, failures: 0, revived: false, naturalOne: false, naturalTwenty: false };
   }
   return { successes: 0, failures: 1, revived: false, naturalOne: false, naturalTwenty: false };

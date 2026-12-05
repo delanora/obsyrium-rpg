@@ -867,3 +867,58 @@ específicas de Concentração e contra a morte, respeitando resultados naturais
 consolidar a auditoria final e o aceite manual. Magias sem handler continuam
 assistidas conforme decisão já aprovada. A sincronização do Roadmap do Drive
 permanece pendente pela indisponibilidade da conexão.
+
+
+## Continuidade — Inspiração em Concentração e testes contra a morte (05/12/2026)
+
+**Fontes validados; não publicados.** As bandejas existentes agora abrem a
+decisão de Inspiração para essas duas salvaguardas. O jogador decide pelo
+controle já existente de Inspiração; o Mestre decide pela instância de NPC.
+Não há mudança na arte das bandejas nem outro motor de salvaguardas.
+
+### Como usar
+
+- **Concentração:** após receber dano, role a pendência normal. Havendo um dado
+  de Inspiração recebido, o total é provisório. Use o dado ou continue sem ele.
+  Só então o servidor mantém/encerra a Concentração pelo total contra a CD e
+  remove a pendência. Modificadores e vantagem continuam derivados do servidor.
+- **Contra a morte:** no início do próprio turno, role normalmente. Em um
+  resultado comum, o dado recebido pode ser somado antes de contar sucesso ou
+  falha. Não exige Ação nem Reação; estar inconsciente a 0 PV não impede essa
+  decisão. O teste continua restrito ao próprio turno e às regras de morte.
+- **1 e 20 naturais na morte:** o dado de Inspiração não muda seus efeitos.
+  O servidor resolve diretamente duas falhas ou retorno a 1 PV, conservando
+  o dado recebido. Um total modificado de 20 não equivale a 20 natural.
+- **NPCs:** o estado e o gasto pertencem à instância do combate. A decisão e
+  os resultados privados continuam restritos ao Mestre, sem mudar o cadastro.
+- **Alteração durante a decisão:** uma versão/contexto diferente impede usar
+  o dado. Continuar sem usar permite concluir ou descartar a pendência que
+  deixou de existir, sem encerrar uma nova Concentração.
+
+O mesmo d20 e os modificadores já rolados são persistidos. Retry da bandeja ou
+da decisão não rerrola nem repete o consumo ou os contadores de morte. O gasto
+do dado e o resultado mecânico usam a mesma transação. Publicações de estado e
+resultado ocorrem depois do commit. As rotas preservam dono, papel, versão e
+idempotência; um jogador não escolhe pelo NPC nem pela ficha de outra pessoa.
+Perícia Inigualável e Palavras de Interrupção não entram nessas salvaguardas.
+
+### Evidências
+
+30 verificações novas no cluster descartável com fixtures próprias, incluindo
+a API real da bandeja, concorrência do início, replay consolidado, propriedade,
+recusa, mudança de contexto, privacidade de NPC, morte na instância,
+inconsciência real a 0 PV e resultados naturais. Mais 82 regressões: exploração
+(30), Perícia Inigualável/Magia de Batalha (24) e conjuradores NPC (28). Banco
+de teste sem usuários/combates antes e depois; campanha não usada como fixture.
+
+Typechecks backend/frontend e builds isolados aprovados. Chromium com API
+simulada conferiu Concentração, morte, NPC, clique duplo e celular, sem erros
+JavaScript. Os avisos existentes de tamanho de bundle/importações dinâmicas
+permanecem; não são declarados resolvidos. Sem migration, geração Prisma,
+deploy ou restart.
+
+A próxima tarefa é consolidar a auditoria final dos níveis 1–20 e dos dois
+Colégios, separando cobertura automática de adjudicação assistida e validação
+manual. Este bloco não declara todas as magias do catálogo automáticas nem
+a classe inteira aceita. O Roadmap do Drive segue pendente: nenhuma sessão
+de documento conectada foi encontrada nesta execução.

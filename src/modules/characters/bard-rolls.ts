@@ -335,6 +335,7 @@ export async function decideBardRoll(
           roll: DiceRollDto;
           finished: boolean;
           combatId: string | null;
+          specialPublication?: import("../dice/bard-special-saves.js").SpecialSavePublication;
         }),
         replayed: true,
       };
@@ -424,7 +425,10 @@ export async function decideBardRoll(
       },
     });
     if (!changed.count) throw new HttpError("A ficha mudou.", 409, "CONFLICT");
+    let specialPublication: import('../dice/bard-special-saves.js').SpecialSavePublication | undefined;
+    if(!next && pending.resolution){const final=await(await import('../dice/bard-special-saves.js')).finishSpecialBardSave(db,{kind:'character',id:row.id},pending.resolution,roll,{userId:actor.userId,username:actor.username,displayName:actor.username,role:actor.role});roll=final.roll;specialPublication=final.publication;}
     const snapshot = {
+      ...(specialPublication?{specialPublication}:{}),
       roll: next ? (pending.roll as DiceRollDto) : roll,
       finished: !next,
       combatId: pending.combatId,
@@ -467,12 +471,13 @@ export async function decideBardRoll(
     );
     await publishCharacter(seed.id);
     if (result.finished) {
+      if(result.specialPublication)await(await import('../dice/bard-special-saves.js')).publishSpecialBardSave({userId:actor.userId,username:actor.username,displayName:actor.username,role:actor.role},result.specialPublication);
       if (result.combatId)
         await finalizeInitiative(result.combatId, actor.role);
       const { publishFinalRequestedRoll } = await import(
         "../dice/dice.service.js"
       );
-      publishFinalRequestedRoll(result.roll);
+      if(!result.specialPublication?.cancelled)publishFinalRequestedRoll(result.roll);
     }
   }
   return result;

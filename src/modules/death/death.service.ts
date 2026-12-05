@@ -694,9 +694,10 @@ export async function applyDeathSave(
   actor: DeathActor,
   entity: MechanicalEntity,
   value: number,
+  options?: { db: Prisma.TransactionClient; total: number },
 ): Promise<DeathSaveResult> {
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const target = await loadTarget(entity);
+    const target = await loadTarget(entity, options?.db);
     const eligibility = deathSaveEligibility(target, actor);
     if (!eligibility.available) {
       throw new HttpError(eligibility.reason || 'Teste contra a Morte indisponível.', 409, 'CONFLICT');
@@ -705,7 +706,7 @@ export async function applyDeathSave(
     if (target.death.saveTurnKey && target.death.saveTurnKey === currentKey) {
       throw new HttpError('O Teste contra a Morte deste turno já foi rolado.', 409, 'CONFLICT');
     }
-    const outcome = deathSaveOutcome(value);
+    const outcome = deathSaveOutcome(value, options?.total ?? value);
     const death = target.death;
     const patch: TargetPatch = { death, hpCurrent: target.hpCurrent };
     let revived = false;
@@ -740,7 +741,7 @@ export async function applyDeathSave(
     // chave do turno já gravada devolve 409 (nunca dois resultados).
     // Inclusão/remoção de participantes pode reindexar o turno. O mesmo lock
     // do combate serializa a escrita da chave, sem reiniciar sua identidade.
-    const applied = await prisma.$transaction(async db => {
+    const apply = async (db: Prisma.TransactionClient) => {
       if (target.combat) {
         const locked = await db.$queryRaw<Array<{ id: string }>>`
           SELECT "id" FROM "combats"
@@ -749,7 +750,8 @@ export async function applyDeathSave(
         if (!locked.length) return false;
       }
       return writeTarget(db, target, patch);
-    }, { timeout: 15000 });
+    };
+    const applied = options ? await apply(options.db) : await prisma.$transaction(apply, {timeout:15000});
     if (!applied) continue;
 
     // REGISTRO lateral do combate: o Teste de PERSONAGEM é público (mesa e
@@ -758,9 +760,9 @@ export async function applyDeathSave(
       await appendCombatJournal({
         combatId: target.combat.id,
         actorName: target.name,
-        message: deathSaveJournalLine(value, outcome, death),
+        message: deathSaveJournalLine(value, outcome, death) + (options && options.total !== value ? ` (total modificado ${options.total})` : ''),
         action: 'death-save',
-      });
+      }, options?.db);
     }
 
     const response: DeathSaveResult = {
@@ -777,8 +779,7 @@ export async function applyDeathSave(
       naturalOne: outcome.naturalOne,
       naturalTwenty: outcome.naturalTwenty,
     };
-    const fresh = await loadTarget(target.entity);
-    await publishTarget(toDeathDto(fresh, actor));
+    if (!options) await publishDeathSaveState(actor, target.entity);
     return response;
   }
   throw new HttpError('Não foi possível rolar o Teste contra a Morte.', 409, 'CONFLICT');
@@ -965,8 +966,9 @@ export async function listPendingDeaths(actor: DeathActor): Promise<DeathDto[]> 
 export async function deathSaveAvailability(
   actor: DeathActor,
   entity: MechanicalEntity,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<{ available: boolean; reason: string; audience: 'table' | 'masters'; name: string }> {
-  const target = await loadTarget(entity);
+  const target = await loadTarget(entity,db);
   const eligibility = deathSaveEligibility(target, actor);
   return {
     available: eligibility.available,
@@ -1319,4 +1321,9 @@ export async function completeRelentlessRageSave(db:Prisma.TransactionClient,pen
   patch={death,hpCurrent:0,mechanical:addHpZeroUnconscious(target.mechanical).state};logDeath(death,actorName,'Fúria Implacável: falha no teste.');
  }
  if(!await writeTarget(db,target,patch))throw new HttpError('O ciclo de morte mudou.',409,'CONFLICT');
+}
+
+/** Publicar apenas depois do commit que resolveu o dado e seu recurso. */
+export async function publishDeathSaveState(actor: DeathActor, entity: MechanicalEntity) {
+ const fresh=await loadTarget(entity);await publishTarget(toDeathDto(fresh,actor));
 }

@@ -352,7 +352,7 @@ function publish(roll: DiceRollDto, actor: { userId: string }): void {
  * A audiência decide a publicação: PERSONAGEM rola para a mesa (público);
  * criatura/NPC rola SÓ para a sala dos mestres (privado de verdade).
  */
-async function rollDeathSave(actor: DiceActor, input: TableRollInput): Promise<DiceRollDto> {
+async function rollDeathSave(actor: DiceActor, input: TableRollInput, prepareOnly = false): Promise<DiceRollDto> {
   const ownCharacter = input.entity
     ? null
     : await prisma.character.findUnique({ where: { userId: actor.userId }, select: { id: true } });
@@ -374,27 +374,27 @@ async function rollDeathSave(actor: DiceActor, input: TableRollInput): Promise<D
   // um NPC não avisa ninguém de que uma rolagem aconteceu.
   if (availability.audience === 'table') markRollTumbling(actor);
 
-  const outcome = await applyDeathSave(deathActor, entity, value);
+  const outcome = prepareOnly ? null : await applyDeathSave(deathActor, entity, value);
   // 20 natural: o personagem volta com 1 PV e SAI do fluxo. O turno dele volta
   // a ter a economia normal (é com o Movimento que ele se levanta; a Queda
   // continua até o "Levantar-se"). Sem isso, o turno iniciado como Teste
   // contra a Morte ficaria com 0 m e não haveria forma de levantar.
-  if (outcome.revived) await restoreTurnEconomyAfterRevival(entity);
+  if (outcome?.revived) await restoreTurnEconomyAfterRevival(entity);
   const roll: DiceRollDto = {
     id: randomUUID(),
     actorUserId: actor.userId,
     clientId: input.clientId ?? null,
     actorName: availability.name,
     kind: 'death-save',
-    deathSaveState: {before,after:deathSavePresentationOf(outcome)},
+    deathSaveState: {before,after:outcome ? deathSavePresentationOf(outcome) : before},
     label: input.label?.trim() || 'Teste contra a Morte',
     dice: [{ sides: 20, value }],
     bonus: 0,
     total: value,
     advantage: false,
     disadvantage: false,
-    isPrivate: outcome.audience === 'masters',
-    audience: outcome.audience,
+    isPrivate: availability.audience === 'masters',
+    audience: availability.audience,
     crit: value === 20,
     // Sortudo (Halfling) sobre um 1 natural no Teste contra a Morte fica para a
     // integração de características (Fase 6.10) — aqui, nenhum rerrolar implícito.
@@ -402,6 +402,7 @@ async function rollDeathSave(actor: DiceActor, input: TableRollInput): Promise<D
     at: new Date().toISOString(),
   };
 
+  if (prepareOnly) return roll;
   history = [roll, ...history].slice(0, HISTORY_LIMIT);
   publish(roll, actor);
 
@@ -415,7 +416,7 @@ async function rollDeathSave(actor: DiceActor, input: TableRollInput): Promise<D
  * combate é republicado com a visão de cada papel, para a etiqueta CONCENTRANDO
  * e a pendência sumirem/atualizarem na hora.
  */
-async function publishConcentrationChange(
+export async function publishConcentrationChange(
   actor: DiceActor,
   entity: MechanicalEntity,
   combatId: string | null,
@@ -457,7 +458,7 @@ async function publishConcentrationChange(
  * neles deixaria qualquer cliente adulterado pedir vantagem num teste de
  * Constituição. As fontes abaixo são só server-side (incluindo Conjurador de Guerra em testes provocados por dano).
  */
-async function rollConcentrationSave(actor: DiceActor, input: TableRollInput): Promise<DiceRollDto> {
+async function rollConcentrationSave(actor: DiceActor, input: TableRollInput, prepareOnly = false): Promise<DiceRollDto> {
   const entity = input.entity;
   if (!entity) throw new HttpError('Informe a criatura que está concentrando.', 400, 'VALIDATION_ERROR');
   if (!input.pendingConcentrationSaveId) {
@@ -474,7 +475,7 @@ async function rollConcentrationSave(actor: DiceActor, input: TableRollInput): P
 
   // Teste de NPC/criatura: o Mestre escolhe público/privado AO ROLAR. Teste de
   // jogador é sempre público (o campo é ignorado).
-  const privateRoll = actor.role === 'MASTER' && input.visibility === 'private';
+  const privateRoll = !target.ownerUserId && actor.role === 'MASTER' && input.visibility === 'private';
   const combatId = target.combat?.id ?? null;
 
   // Mesmas regras de vantagem/desvantagem de qualquer salvaguarda — mas as
@@ -528,28 +529,12 @@ async function rollConcentrationSave(actor: DiceActor, input: TableRollInput): P
   // Natural 1/20 NÃO é sucesso/falha automática: vale o total contra o CD.
   const total = mode.autoFail ? 0 : kept + bonus + effectDiceTotal;
 
-  const outcome = await resolveConcentrationSave(entity, pending.id, total, prisma, actor.displayName);
-  // Falha na concentração encerra o grupo de efeitos que ela mantinha (quando
-  // a concentração aponta explicitamente para um grupo).
-  if (outcome.endedEffectTargets.length > 0) await publishEffects(outcome.endedEffectTargets);
-
-  // Registro de combate: público no teste de jogador/público; privado no de
-  // criatura quando o Mestre escolhe privado (o DTO do jogador descarta).
-  if (combatId) {
-    await appendConcentrationLog(
-      combatId,
-      outcome.name,
-      `CONCENTRAÇÃO ${outcome.label}: ${mode.autoFail ? 'falha automática' : `${total} vs CD ${pending.dc}`} — ${outcome.success ? 'SUCESSO' : 'FALHA; concentração encerrada'}.`,
-      { private: privateRoll },
-    );
-  }
-
   const roll: DiceRollDto = {
     modifierView: await describeRollModifiers({ entity, ability: 'constitution', kind: 'concentration', baseBonus, mods: effectMods, mode, state: target.state, selected: input.selectedEffectModifiers, warCaster }),
     id: randomUUID(),
     actorUserId: actor.userId,
     clientId: input.clientId ?? null,
-    actorName: outcome.name,
+    actorName: target.name,
     kind: 'concentration',
     ...(mode.autoFail ? { autoFail: true } : {}),
     label: concentrationSaveLabel(pending.dc),
@@ -573,6 +558,23 @@ async function rollConcentrationSave(actor: DiceActor, input: TableRollInput): P
     lucky: false,
     at: new Date().toISOString(),
   };
+
+  if (prepareOnly) return roll;
+  const outcome = await resolveConcentrationSave(entity, pending.id, total, prisma, actor.displayName);
+  // Falha na concentração encerra o grupo de efeitos que ela mantinha (quando
+  // a concentração aponta explicitamente para um grupo).
+  if (outcome.endedEffectTargets.length > 0) await publishEffects(outcome.endedEffectTargets);
+
+  // Registro de combate: público no teste de jogador/público; privado no de
+  // criatura quando o Mestre escolhe privado (o DTO do jogador descarta).
+  if (combatId) {
+    await appendConcentrationLog(
+      combatId,
+      outcome.name,
+      `CONCENTRAÇÃO ${outcome.label}: ${mode.autoFail ? 'falha automática' : `${total} vs CD ${pending.dc}`} — ${outcome.success ? 'SUCESSO' : 'FALHA; concentração encerrada'}.`,
+      { private: privateRoll },
+    );
+  }
 
   history = [roll, ...history].slice(0, HISTORY_LIMIT);
   publish(roll, actor);
@@ -801,13 +803,14 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
   }
   if(!deferPublication&&(input.kind==='skill'||input.kind==='save')){const{maybeBardFreeRoll}=await import('../characters/bard-rolls.js');const result=await maybeBardFreeRoll({userId:actor.userId,username:actor.displayName,role:actor.role},input,canonical=>rollTableDice(actor,canonical,true));if(result)return result.roll;}
   if(!deferPublication){const{maybeEntityBardRoll}=await import('./bard-free-rolls.js');const staged=await maybeEntityBardRoll(actor,input,canonical=>rollTableDice(actor,canonical,true));if(staged)return staged.roll;}
+  if(!deferPublication){const {maybeSpecialBardSave}=await import('./bard-special-saves.js');const staged=await maybeSpecialBardSave(actor,input,canonical=>rollTableDice(actor,canonical,true));if(staged)return staged.roll;}
   const kind: DiceRollKind = input.kind ?? 'free';
 
   // Teste contra a Morte (Fase 6.3): caminho PRÓPRIO e server-authoritative.
-  if (kind === 'death-save') return rollDeathSave(actor, input);
+  if (kind === 'death-save') return rollDeathSave(actor, input, deferPublication);
 
   // Teste de CONCENTRAÇÃO (Fase 6.4): resolve uma pendência derivada de dano.
-  if (kind === 'concentration') return rollConcentrationSave(actor, input);
+  if (kind === 'concentration') return rollConcentrationSave(actor, input, deferPublication);
 
   // SALVAGUARDA de aplicação de efeito (Fase 6.5H): Hold Person e futuros
   // efeitos com save inicial resolvem por aqui, com atributo/CD do servidor.
