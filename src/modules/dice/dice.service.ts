@@ -796,9 +796,10 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
 export async function rollTableDice(actor: DiceActor, input: TableRollInput, deferPublication = false): Promise<DiceRollDto> {
   if (input.pendingCombatTestId) {
     const outcome = await resolveCombatTest(actor, input, canonical => rollTableDice(actor, canonical, true));
-    if (!outcome.replayed && !outcome.roll.inspirationPending && !outcome.roll.cuttingWordsPending && !outcome.roll.cuttingWordsQueued) { history = [outcome.roll, ...history].slice(0, HISTORY_LIMIT); publish(outcome.roll, actor); }
+    if (!outcome.replayed && !outcome.roll.inspirationPending && !outcome.roll.peerlessPending && !outcome.roll.peerlessQueued && !outcome.roll.cuttingWordsPending && !outcome.roll.cuttingWordsQueued) { history = [outcome.roll, ...history].slice(0, HISTORY_LIMIT); publish(outcome.roll, actor); }
     return outcome.roll;
   }
+  if(!deferPublication&&input.kind==='skill'){const{maybeBardFreeRoll}=await import('../characters/bard-rolls.js');const result=await maybeBardFreeRoll({userId:actor.userId,username:actor.displayName,role:actor.role},input,canonical=>rollTableDice(actor,canonical,true));if(result)return result.roll;}
   const kind: DiceRollKind = input.kind ?? 'free';
 
   // Teste contra a Morte (Fase 6.3): caminho PRÓPRIO e server-authoritative.

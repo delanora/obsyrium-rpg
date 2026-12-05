@@ -132,6 +132,7 @@ combatRouter.post('/:combatId/tests/:requestId/cancel', authenticate, requireRol
   res.json(await cancelCombatTest(actorFrom(req), String(req.params.combatId), String(req.params.requestId), parsed.data));
 });
 
+combatRouter.post('/:combatId/tests/:requestId/peerless',authenticate,async(req,res)=>{const p=inspirationDecisionSchema.safeParse(req.body);if(!p.success){res.status(400).json({error:'VALIDATION_ERROR',issues:p.error.issues});return;}const{decidePeerless}=await import('./peerless-skill.js');res.json(await decidePeerless(actorFrom(req),String(req.params.combatId),String(req.params.requestId),p.data));});
 combatRouter.post('/:combatId/tests/:requestId/inspiration', authenticate, async (req, res) => {
   const parsed = inspirationDecisionSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.issues }); return; }
@@ -687,3 +688,5 @@ combatRouter.post('/:combatId/creature-area-preview', authenticate, requireRole(
   }
   res.json(await previewCreatureArea(actorFrom(req), String(req.params.combatId), parsed.data.combatantId, parsed.data.abilityId, parsed.data.placement));
 });
+
+combatRouter.post('/valor-inspiration/:combatId/:operationId',authenticate,async(req,res)=>{const{valorDecisionSchema,decideValor}=await import('./valor-inspiration.js');const p=valorDecisionSchema.safeParse(req.body);if(!p.success){res.status(400).json({error:'VALIDATION_ERROR',issues:p.error.issues});return;}res.json(await decideValor(actorFrom(req),String(req.params.combatId),String(req.params.operationId),p.data));});

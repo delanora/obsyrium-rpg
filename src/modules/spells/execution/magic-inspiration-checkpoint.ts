@@ -25,7 +25,9 @@ const checkpointSchema = z.object({
   sides: z
     .union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)])
     .nullable(),
-  phase: z.enum(["cutting-words", "cutting-words-damage"]).optional(),
+  phase: z.enum(["cutting-words", "cutting-words-damage", "valor-armor"]).optional(),
+  valorArmorHandled: z.boolean().optional(),
+  valor: z.object({effectId:z.string(),characterId:z.string(),unitId:z.string(),sides:z.number().int()}).optional(),
   wordsSourceHash: z.string().optional(),
   wordsTargetHash: z.string().nullable().optional(),
   receipts: z.array(z.string()).optional(),

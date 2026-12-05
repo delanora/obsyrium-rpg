@@ -1,3 +1,4 @@
+import {sharedWordsCheckpoint,stageSharedWords} from './shared-damage-words.js';
 import { slotScaledDiceCount } from '../../shared/spells/slot-scaling.js';
 import { conditionBlockedReason } from '../../mechanical/condition-instances.js';
 import { applyEffectConditions } from '../../effects/effect-conditions.js';
@@ -103,7 +104,7 @@ function resultsFromSnapshot(snapshot: SaveDamageCastSnapshot | null) {
 export async function finalizeSaveDamageCast(
   castId: string,
   db: Prisma.TransactionClient,
-  options: { roll?: (sides: number) => number; sourceKind?:SaveDamageSourceKind } = {},
+  options: { roll?: (sides: number) => number; sourceKind?:SaveDamageSourceKind; wordsApproved?:boolean } = {},
 ): Promise<SaveDamageFinalization> {
   const roll = options.roll ?? rollDie;
   const sourceKind=options.sourceKind??'spell';
@@ -113,6 +114,8 @@ export async function finalizeSaveDamageCast(
   const cast = await loadSaveDamageSource(castId,db,sourceKind);
   if (!cast) return emptyResult(castId, true);
 
+  const words=sharedWordsCheckpoint(cast.resolutionSnapshot);
+  if(words&&!options.wordsApproved)return emptyResult(castId,false);
   const stored = parseSpellResolutionSnapshot(cast.resolutionSnapshot);
   const storedSnapshot = stored?.kind === 'save-damage' ? stored : null;
   if (cast.status !== 'resolving') {
@@ -203,7 +206,7 @@ export async function finalizeSaveDamageCast(
   const castAtLevel=cast.kind==='spell' ? cast.castAtLevel??0 : 0;
 
   // ROLL COMPARTILHADO: cada componente é rolado UMA vez para TODOS os alvos.
-  const damageRoll = needsDamage
+  const damageRoll = words?.damage ?? (needsDamage
     ? (() => {
         const components = resolution.damage.components.map((component) => {
           const dice = component.slotScaling
@@ -222,7 +225,8 @@ export async function finalizeSaveDamageCast(
           rawDamage: components.reduce((sum, component) => sum + component.raw, 0),
         };
       })()
-    : null;
+    : null);
+  if(damageRoll&&!words&&await stageSharedWords(db,cast,damageRoll))return emptyResult(castId,false);
 
   const publications = new Set<string>();
   const deathTargets: MechanicalEntity[] = [];

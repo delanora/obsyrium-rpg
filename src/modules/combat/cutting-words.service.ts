@@ -120,6 +120,7 @@ export async function openCuttingWords(
   testContext?: {
     testRequestId?: string;
     spellCastId?: string;
+    sharedDamageId?:string; sourceKind?:'spell'|'creature-ability';
     sourceHash?: string;
     turnSequence?: number;
   },
@@ -178,10 +179,11 @@ export async function cuttingWordsCard(
       (await (
         await import("./cutting-words-tests.js")
       ).cuttingWordsTestCard(actor, combat)) ??
-      (
+      await (
         await import("../spells/execution/cutting-words-magic.js")
-      ).cuttingWordsMagicCard(actor, combat)
+      ).cuttingWordsMagicCard(actor, combat) ?? (await import("../spells/execution/shared-damage-words.js")).sharedWordsCard(actor,combat)
     );
+  if(cp.valor)return null;
   const row = (await pendingRows(prisma, combat.id, op.operationId))[0];
   if (!row) return null;
   const bard = combat.combatants.find((u) => u.id === row.reactorCombatantId),
@@ -248,6 +250,7 @@ export async function decideCuttingWords(
       rowId,
       input,
     );
+  if((seed.resolution as {sharedDamageId?:string}|null)?.sharedDamageId)return (await import("../spells/execution/shared-damage-words.js")).decideSharedWords(actor,combatId,rowId,input);
   if ((seed.resolution as { spellCastId?: string } | null)?.spellCastId)
     return (
       await import("../spells/execution/cutting-words-magic.js")

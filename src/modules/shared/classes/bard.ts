@@ -13,15 +13,8 @@ import { SKILL_CHOICE_OPTIONS } from './option-lists.js';
 // completo de Carisma, magias conhecidas, desde o nível 1), então não há uma
 // característica "Conjuração" na lista — é a mesma decisão das outras classes.
 //
-// PENDENTES registrados nas características (mantidos aqui para consulta):
-//   • Fase 5 (combate por ação/reação/rolagem de dado): gastar a Inspiração de
-//     Bardo e rolar o dado dela, a Canção de Descanso, o Contra-encanto e a
-//     Inspiração Superior (recuperar um uso ao rolar iniciativa).
-//   • Fase 4 (catálogo de magias): os Segredos Mágicos (+2 magias de qualquer
-//     classe nos níveis 10, 14 e 18).
-//
-// SUBCLASSES: os Colégios de Bardo ainda são `[]` — só as características de
-// CLASSE estão cadastradas aqui.
+// Recursos executáveis usam os mesmos serviços de efeitos, descanso e combate.
+// Consulte docs/bardo-phb2014.md para cobertura validada e limites assistidos.
 // ---------------------------------------------------------------------------
 
 const BARD_FEATURES: ClassFeatureDefinition[] = [
@@ -45,7 +38,7 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
       },
     ],
   },
-  // Concessão possui executor; consumo do dado após o d20 permanece assistido.
+  // Concessão e decisões pós-d20 reutilizam o mesmo dado persistido.
   {
     id: 'jack-of-all-trades',
     name: 'Pau para Toda Obra',
@@ -54,8 +47,7 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
       'Some METADE do seu bônus de proficiência (arredondado para baixo) a qualquer teste de habilidade que ainda não inclua o bônus completo — vale para as perícias em que você não é proficiente e para a iniciativa.',
     effect: { type: 'halfProficiency', target: 'checks', name: 'Pau para Toda Obra' },
   },
-  // PENDENTE (Fase 5): a Canção de Descanso muda a cura de um descanso curto
-  // (d6 no 2º nível, d8 no 9º, d10 no 13º e d12 no 17º) — depende do descanso.
+  // A Canção integra a conclusão do descanso com audiência confirmada.
   {
     id: 'song-of-rest',
     name: 'Canção de Descanso',
@@ -143,7 +135,7 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
     level: 18,
     description: 'Aprenda mais duas magias de qualquer classe (de um nível que você possa lançar).',
   },
-  // PENDENTE (Fase 5): recuperar um uso ao rolar iniciativa (sem usos restantes).
+  // Inspiração Superior é recuperada pelo executor canônico de iniciativa.
   {
     id: 'superior-inspiration',
     name: 'Inspiração Superior',
@@ -156,8 +148,7 @@ const BARD_FEATURES: ClassFeatureDefinition[] = [
 // ---------------------------------------------------------------------------
 // Colégios de Bardo (subclasse escolhida no 3º nível)
 //
-// PENDENTE (Fase 5): Palavras de Interrupção, Inspiração de Combate e Magia de
-// Batalha acontecem em combate (reação, dano extra, magia + ataque).
+// As decisões das subclasses reutilizam as filas de rolagens e Reações.
 // Segredos Mágicos Adicionais usam o catálogo PHB e o mesmo fluxo do Level Up.
 // ---------------------------------------------------------------------------
 
@@ -218,7 +209,7 @@ const BARD_SUBCLASSES: SubclassDefinition[] = [
       tools: [],
     },
     features: [
-      // PENDENTE (Fase 5): a inspiração usada como dano/CA extra é ação bônus.
+      // O dado já foi concedido: dano não cobra economia; CA usa a Reação do alvo.
       {
         id: 'combat-inspiration',
         name: 'Inspiração de Combate',
@@ -238,7 +229,7 @@ const BARD_SUBCLASSES: SubclassDefinition[] = [
         name: 'Magia de Batalha',
         level: 14,
         description:
-          'Depois de lançar uma magia com uma ação, você pode fazer um ataque corpo a corpo com arma como ação bônus.',
+          'Depois de usar sua Ação para conjurar uma magia de Bardo, você pode fazer um ataque de arma como Ação Bônus, inclusive à distância ou com golpe desarmado.',
       },
     ],
   },

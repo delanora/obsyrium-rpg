@@ -18131,3 +18131,5 @@ body:has(.app-shell.has-ongoing-combat) .roll-log-fab:is(:hover, :focus-visible)
 .cutting-words-components legend { margin-bottom: .35rem; }
 .cutting-words-components label { display: flex; align-items: center; gap: .5rem; padding: .45rem .65rem; border: 1px solid var(--gold-hair); border-radius: 4px; }
 .cutting-words-components label:has(input:checked) { border-color: var(--gold); }
+
+.bard-roll-prompt { z-index: 15000; }

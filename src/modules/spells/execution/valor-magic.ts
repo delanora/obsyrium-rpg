@@ -1,0 +1,257 @@
+import type { Prisma } from "@prisma/client";
+import type { z } from "zod";
+import { prisma } from "../../../config/prisma.js";
+import { HttpError } from "../../../lib/http-error.js";
+import {
+  magicCheckpoint,
+  magicContextHash,
+  pendingMagicAttack,
+} from "./magic-inspiration-checkpoint.js";
+import {
+  heldValor,
+  type valorDecisionSchema,
+} from "../../combat/valor-inspiration.js";
+import {
+  loadCombatById,
+  runCombatOperation,
+  publishCharacter,
+  type CombatActor,
+} from "../../combat/combat.service.js";
+import {
+  combatantCanReact,
+  hideMasterPrivateState,
+  toCombatDto,
+  type CombatSourced,
+} from "../../combat/combat.dto.js";
+import { economyOf, spendEconomy } from "../../shared/action-economy.js";
+import { consumeInspirationForRoll } from "../../effects/inspiration-consumption.js";
+import type { DiceRollDto } from "../../dice/dice.dto.js";
+import { loadEntity } from "../../mechanical/mechanical.service.js";
+import { spellExecutionDefinition } from "./spell-execution-registry.js";
+import {
+  resolveAttackDamageSpell,
+  publishAttackDamageResult,
+  type AttackDamageResult,
+} from "./attack-damage-resolution.js";
+import { toSpellCastDto } from "./spell-cast.dto.js";
+import { appendCombatJournal } from "../../combat/combat-journal.js";
+export async function valorMagicCard(
+  actor: CombatActor,
+  combat: CombatSourced,
+) {
+  const cast = await pendingMagicAttack(prisma, combat.id),
+    cp = magicCheckpoint(cast?.resolutionSnapshot);
+  if (!cast || cp?.phase !== "valor-armor" || !cp.valor) return null;
+  const v = cp.valor,
+    unit = combat.combatants.find((u) => u.id === v.unitId);
+  if (
+    !unit?.character ||
+    (actor.role !== "MASTER" && unit.character.userId !== actor.userId)
+  )
+    return null;
+  return {
+    combatId: combat.id,
+    combatVersion: combat.version,
+    operationId: cast.id,
+    characterVersion: unit.character.version,
+    beneficiaryId: unit.character.id,
+    ownerUserId: unit.character.userId,
+    critical: false,
+    canDecide: unit.character.userId === actor.userId,
+    canCancel: actor.role === "MASTER",
+    kind: "armor" as const,
+    sides: v.sides,
+    total:
+      cp.selection.naturalRoll +
+      (cast.spellAttackBonus ?? 0) +
+      cp.effectBonus +
+      cp.effectDice.reduce((n, d) => n + d.value * d.sign, 0),
+    natural: cp.selection.naturalRoll,
+    label: "Ataque mágico",
+    components: [],
+  };
+}
+/** Retoma o SpellCast original; não conjura nem paga seu custo novamente. */
+export async function decideValorMagic(
+  actor: CombatActor,
+  combatId: string,
+  castId: string,
+  input: z.infer<typeof valorDecisionSchema>,
+) {
+  let resolution: AttackDamageResult | null = null,
+    changedId: string | null = null;
+  const operationInput = {
+    combatId,
+    expectedVersion: input.expectedCombatVersion,
+    operationId: input.operationId,
+    castId,
+    action: input.action,
+    characterVersion: input.expectedVersion,
+    answeringUserId: actor.userId,
+  };
+  const result = await runCombatOperation(
+    actor,
+    operationInput,
+    "combat-inspiration-decision",
+    async (db, combat) => {
+      await db.$queryRaw`SELECT id FROM spell_casts WHERE id=${castId} FOR UPDATE`;
+      const cast = await db.spellCast.findUnique({ where: { id: castId } }),
+        cp = magicCheckpoint(cast?.resolutionSnapshot);
+      if (
+        !cast ||
+        cast.combatId !== combatId ||
+        cast.status !== "resolving" ||
+        cp?.phase !== "valor-armor" ||
+        !cp.valor
+      )
+        throw new HttpError(
+          "Magia não aguarda Inspiração de Combate.",
+          409,
+          "CONFLICT",
+        );
+      const unit = combat.combatants.find((u) => u.id === cp.valor!.unitId);
+      if (
+        !unit?.character ||
+        (input.action === "use" && unit.character.userId !== actor.userId) ||
+        (input.action !== "use" &&
+          actor.role !== "MASTER" &&
+          unit.character.userId !== actor.userId)
+      )
+        throw new HttpError(
+          "A decisão pertence ao beneficiário.",
+          403,
+          "FORBIDDEN",
+        );
+      if (input.action === "cancel") {
+        if (actor.role !== "MASTER")
+          throw new HttpError("Somente o Mestre cancela.", 403, "FORBIDDEN");
+        const cancelled = await db.spellCast.update({
+          where: { id: castId },
+          data: {
+            status: "cancelled",
+            outcome: "cancelled",
+            resolvedAt: new Date(),
+            resolutionReason: "master-cancelled-after-d20",
+          },
+        });
+        await appendCombatJournal(
+          {
+            combatId,
+            actorName: actor.username,
+            action: "combat-inspiration",
+            message:
+              "Ataque mágico cancelado; custos comprometidos preservados e dado defensivo não gasto.",
+          },
+          db,
+        );
+        return {
+          combat: hideMasterPrivateState(toCombatDto(combat, "MASTER")),
+          cast: toSpellCastDto(cancelled),
+        };
+      }
+      const source = await db.character.findUniqueOrThrow({
+        where: { id: cp.characterId },
+      });
+      const record =
+        cp.target.kind === "character"
+          ? await db.character.findUnique({ where: { id: cp.target.id } })
+          : cp.target.kind === "combatant"
+            ? await db.combatant.findUnique({ where: { id: cp.target.id } })
+            : await db.creature.findUnique({ where: { id: cp.target.id } });
+      const execution = spellExecutionDefinition(cast.spellId);
+      if (
+        unit.character.version !== input.expectedVersion ||
+        source.version !== cp.sourceVersion ||
+        combat.turnSequence !== cp.turnSequence ||
+        !record ||
+        magicContextHash(record) !== cp.contextHash ||
+        !execution ||
+        magicContextHash(execution) !== cp.definitionHash
+      )
+        throw new HttpError(
+          "O contexto mudou; o Mestre pode cancelar.",
+          409,
+          "ATTACK_CONTEXT_CHANGED",
+        );
+      if (input.action === "use") {
+        if (
+          !combatantCanReact(unit) ||
+          !economyOf(unit.turnEconomy).reactionAvailable ||
+          !(await heldValor(db, unit.character.id))
+        )
+          throw new HttpError(
+            "Dado ou Reação indisponível.",
+            409,
+            "REACTION_UNAVAILABLE",
+          );
+        const original: DiceRollDto = {
+          id: castId,
+          actorUserId: actor.userId,
+          clientId: null,
+          actorName: unit.name,
+          kind: "free",
+          label: "Inspiração de Combate",
+          dice: [],
+          bonus: 0,
+          total: 0,
+          advantage: false,
+          disadvantage: false,
+          isPrivate: false,
+          crit: false,
+          lucky: false,
+          at: new Date().toISOString(),
+        };
+        const inspired = await consumeInspirationForRoll(
+            db,
+            unit.character.id,
+            input.expectedVersion,
+            cp.valor.effectId,
+            original,
+          ),
+          die = inspired.effectModifiers!.dice.at(-1)!;
+        cp.targetAc += die.value;
+        const economy = economyOf(unit.turnEconomy);
+        spendEconomy(economy, "reaction");
+        await db.combatant.update({
+          where: { id: unit.id },
+          data: { turnEconomy: economy },
+        });
+        changedId = unit.character.id;
+        await appendCombatJournal(
+          {
+            combatId,
+            actorName: unit.name,
+            action: "combat-inspiration",
+            message: `Inspiração de Combate: d${die.sides} = ${die.value}; bônus de CA somente contra este ataque mágico.`,
+          },
+          db,
+        );
+      }
+      cp.valorArmorHandled = true;
+      cp.receipts = [...(cp.receipts ?? []), input.operationId];
+      resolution = await resolveAttackDamageSpell(
+        db,
+        cast,
+        {
+          caster: await loadEntity({ kind: "character", id: source.id }, db),
+          assignments: [await loadEntity(cp.target, db)],
+        },
+        execution,
+        { inspirationContinuation: { checkpoint: cp } },
+      );
+      if (resolution.snapshot.attacks.length)
+        await (
+          await import("./cutting-words-magic.js")
+        ).finishReceipts(db, combatId, cp, toSpellCastDto(resolution.cast));
+      return {
+        combat: hideMasterPrivateState(
+          toCombatDto(await loadCombatById(combatId, db), "MASTER"),
+        ),
+        cast: toSpellCastDto(resolution.cast),
+      };
+    },
+  );
+  if (changedId) await publishCharacter(changedId);
+  if (resolution) await publishAttackDamageResult(resolution);
+  return result;
+}

@@ -2,6 +2,23 @@ import { api } from "./api";
 import { newId } from "./utils";
 import type { Character, MechanicalEntity } from "./types";
 export interface BardPerformanceOptions {
+  battleMagic?: {
+    combatId: string;
+    version: number;
+    attackerId: string;
+    available: boolean;
+    attacks: { id: string; name: string }[];
+    targets: { id: string; name: string }[];
+  } | null;
+  pendingRoll?: {
+    id: string;
+    context: string;
+    phase: string;
+    label: string;
+    total: number;
+    natural: number;
+    sides: number;
+  } | null;
   version: number;
   level: number;
   canPresent: boolean;

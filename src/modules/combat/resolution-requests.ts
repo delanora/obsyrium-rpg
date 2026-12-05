@@ -38,7 +38,7 @@ import { orderCombatants } from './combat.dto.js';
  */
 
 /** Tipos implementados nesta fase. */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words' | 'combat-inspiration';
 
 /** Status de um card (só `pending` é emitido hoje; os demais são histórico). */
 export type CombatResolutionStatus =
@@ -84,8 +84,9 @@ export interface CombatResolutionCountersDto {
 
 export interface CombatResolutionCardDto {
   cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
-  inspirationDecision?: { magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
-  requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number };
+  combatInspiration?:NonNullable<Awaited<ReturnType<typeof import('./valor-inspiration.js').valorCard>>>;
+  inspirationDecision?: { peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number | null };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
   id: string;
   kind: CombatResolutionKind;
@@ -369,21 +370,22 @@ export async function resolutionRequestsForCombat(
     const isCharacter = target.entity.kind === 'character';
     const pending = request.result as unknown as InspirationRoll | null;
     if(pending?.cuttingWordsPending)continue;
-    const choice = pending?.inspirationPending && pending.inspiration;
+    const peerless=pending?.peerlessPending;
+    const choice = peerless?{sides:(await import('../effects/definitions/bardic-inspiration.js')).bardicInspirationDie((await import('../shared/classes.js')).bardLevel((await import('../shared/classes.js')).normalizeClassEntries((await prisma.character.findUniqueOrThrow({where:{id:target.entity.id}})).classes)))}:pending?.inspirationPending && pending.inspiration;
     const owner = isCharacter ? await prisma.character.findUnique({ where: { id: target.entity.id }, select: { version: true, userId: true } }) : null;
     const canDecide = !!owner && owner.userId === actor.userId;
-    requests.push({ ...(choice ? { inspirationDecision: { combatId, total: pending!.total,
+    requests.push({ ...(choice ? { inspirationDecision: { peerless:!!peerless,combatId, total: pending!.total,
       natural: pending!.dice.find(d => d.sides === 20 && !d.dropped)?.value ?? 0,
       sides: choice.sides, characterVersion: owner?.version ?? 0, canDecide } } : {}), id: `requested-test:${request.id}`, kind: 'requested-test', status: 'pending',
       target: { ...target.entity, name: target.name, ownerUserId: target.ownerUserId },
-      title: definition.label, shortDescription: choice ? 'D20 rolado — aguardando decisão de Inspiração antes de concluir.' : `Solicitado pelo Mestre — CD ${request.dc}`,
+      title: definition.label, shortDescription: choice ? 'D20 rolado — aguardando decisão de Inspiração antes de concluir.' : (actor.role==='MASTER'?`Solicitado pelo Mestre — CD ${request.dc}`:'Solicitado pelo Mestre'),
       ability: definition.ability, phase: null, optional: false, canResolve: true,
       actions: choice ? (actor.role === 'MASTER' ? [{ kind: 'decline', actor: 'master', visibility: null }] : []) : [ { kind: 'roll', actor: actor.role === 'MASTER' ? 'master' : 'owner', visibility: isCharacter ? null : 'public' },
         ...(actor.role === 'MASTER' && !isCharacter ? [{ kind: 'roll' as const, actor: 'master' as const, visibility: 'private' as const }] : []),
         ...(actor.role === 'MASTER' ? [{ kind: 'decline' as const, actor: 'master' as const, visibility: null }] : []) ],
       presentation: { tone: 'arcane', icon: 'sparkle' }, counters: null,
       reference: { pendingId: null, entity: target.entity }, createdAt: request.createdAt.toISOString(),
-      requestedTest: { id: request.id, version: request.version, kind: request.kind as RequestedTestKind, key: request.key, dc: request.dc } });
+      requestedTest: { id: request.id, version: request.version, kind: request.kind as RequestedTestKind, key: request.key, dc: actor.role==='MASTER'?request.dc:null } });
   }
   const pendingAttack=await pendingWeaponOperation(prisma,combatId);
   const weapon=weaponCheckpoint(pendingAttack?.snapshot);
@@ -405,8 +407,10 @@ export async function resolutionRequestsForCombat(
       reference:{pendingId:null,entity:{kind:'character',id:magic.characterId}},createdAt:magicCast.createdAt.toISOString(),
       inspirationDecision:{magicCastId:magicCast.id,combatId,combatVersion:combat.version,version:1,total:magic.selection.naturalRoll+(magicCast.spellAttackBonus??0)+magic.effectBonus+magic.effectDice.reduce((total,die)=>total+die.sign*die.value,0),natural:magic.selection.naturalRoll,sides:magic.sides,characterVersion:character?.version??0,canDecide:magic.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
-  const words=(await pendingWordsOperation(prisma,combatId)||await pendingWordsTest(prisma,combatId)||!!magic?.phase)?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
+  const words=(await pendingWordsOperation(prisma,combatId)||await pendingWordsTest(prisma,combatId)||!!magic?.phase||await (await import('../spells/execution/shared-damage-words.js')).pendingSharedWords(prisma,combatId))?await cuttingWordsCard(actor,await loadCombatById(combatId)):null;
   if(words)requests.push({id:`cutting-words:${words.id}`,kind:'cutting-words',status:'pending',target:{kind:'character',id:words.characterId,name:words.name,ownerUserId:words.ownerUserId},title:'Palavras de Interrupção',shortDescription:words.context==='damage'?'O dano aguarda a reação antes de ser aplicado.':words.context==='check'?'O teste aguarda a reação, sem revelar o veredito.':'O ataque aguarda a reação, sem revelar o veredito.',ability:null,phase:null,optional:true,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:words.characterId}},createdAt:at,cuttingWords:words});
+  const valor=await (await import('./valor-inspiration.js')).valorCard(actor,await loadCombatById(combatId));
+  if(valor)requests.push({id:`valor:${valor.operationId}`,kind:'combat-inspiration',status:'pending',target:{kind:'character',id:valor.beneficiaryId,name:'Beneficiário',ownerUserId:valor.ownerUserId},title:'Inspiração de Combate',shortDescription:'Decida antes de concluir esta resolução.',ability:null,phase:null,optional:true,canResolve:valor.canDecide||actor.role==='MASTER',actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:valor.beneficiaryId}},createdAt:at,combatInspiration:valor});
   return { combatId, requests, at };
 }
 

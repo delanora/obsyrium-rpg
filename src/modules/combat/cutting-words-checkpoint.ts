@@ -14,6 +14,7 @@ export interface WeaponDamageCheckpoint {
 }
 export interface CuttingWordsCheckpoint {
   damage?: WeaponDamageCheckpoint;
+  valor?:{kind:'armor'|'damage';effectId:string;unitId:string;opportunityId:string;sides:number};
   status: "pending";
   base: WeaponInspirationCheckpoint;
   actor: CombatActor;
@@ -34,6 +35,7 @@ export function wordsCheckpoint(
       }),
       sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
       receipts: z.array(z.string().min(1)).min(1).max(64),
+      valor:z.object({kind:z.enum(['armor','damage']),effectId:z.string(),unitId:z.string(),opportunityId:z.string(),sides:z.number().int()}).optional(),
       damage: z
         .object({
           components: z
@@ -85,6 +87,8 @@ export const pendingWordsTest = (
       status: "pending",
       combat: { status: "ACTIVE" },
       OR: [
+        {result:{path:["peerlessPending"],equals:true}},
+        {result:{path:["peerlessQueued"],equals:true}},
         { result: { path: ["cuttingWordsPending"], equals: true } },
         { result: { path: ["cuttingWordsQueued"], equals: true } },
       ],

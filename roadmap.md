@@ -17,6 +17,17 @@
 
 **Atualização deste documento:** ao finalizar uma fase, conferir o commit remoto e os testes, atualizar **somente as linhas afetadas** aqui e no Roadmap compartilhado, sem apagar trabalho de outros agentes. Não transformar uma ideia em ✅ apenas porque há código.
 
+### Bardo — continuidade de 05/12/2026
+
+Nono bloco nos fontes, sem publicação: Perícia Inigualável em testes públicos,
+exploração e iniciativa provisória; Inspiração de Combate no dano de arma e CA,
+incluindo ataques mágicos únicos; Magia de Batalha na Hotbar/Arte do Bardo;
+Palavras no dano compartilhado público de magias e habilidades de área. Mantidas
+as ordens de decisão e escolhas de parcela aprovadas. 56 verificações novas,
+744 regressões, Chromium com API simulada e builds/typechecks isolados aprovados.
+Rituais, beneficiários NPCs e demais contextos especiais permanecem em conclusão;
+não declarar a classe inteira pronta. Ver `docs/bardo-phb2014.md`.
+
 ## 2. Estado atual em poucas linhas
 
 - **Núcleo jogável:** ficha, inventário, recursos/descansos, iniciativa, Action Economy, ataques, movimento, grid, cobertura parcial, condições, concentração, morte e realtime já têm fundações operacionais.

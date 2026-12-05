@@ -1,7 +1,7 @@
 import type { Character, CombatantDto } from '../types';
 import type { CombatHotbarEntry } from './hotbar';
 
-export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm';
+export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm' | 'battle-magic';
 /** Apresentação apenas: posse, saldo e efeitos são revalidados pelo executor. */
 export function resourceHotbarEntries(character: Character | null | undefined, own: CombatantDto | null, ownTurn: boolean): CombatHotbarEntry[] {
   if (!character) return [];
@@ -26,6 +26,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
   const has=(id:string)=>character.activeFeatures?.some(feature=>feature.id===id);
   const choices=character.classState.choices??{};
   const extra:[ExecutableResourceId,string,CombatHotbarEntry['cost'],CombatHotbarEntry['icon'],boolean][]=[
+    ['battle-magic','Magia de Batalha','bonus-action','sword',!!has('battle-magic')],
     ['countercharm','Contra-encanto','action','music',!!has('countercharm')],
     ['reckless-attack','Ataque Descuidado','other','sword',!!has('reckless-attack')],
     ['frenzy','Ataque de Frenesi','bonus-action','sword',!!has('frenzy')],
@@ -34,14 +35,14 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
     ['wolf-knockdown','Derrubar · Lobo','bonus-action','sword',!!has('totemic-attunement')&&choices['totemic-attunement']?.includes('wolf')===true],
     ['eagle-flight-start','Voo da Águia','other','wind',!!has('totemic-attunement')&&choices['totemic-attunement']?.includes('eagle')===true],
   ];
-  const barbarian=extra.filter(([, , , ,available])=>available).map(([id,label,cost,icon])=>({id:`feature:${id}`,kind:'feature' as const,sourceId:id,label,cost,icon,detail:'Recursos do Bárbaro; validação no servidor.',disabledReason:!ownTurn?'Aguarde seu turno.':character.hpCurrent<=0||character.conditionEffects.incapacitated?'O personagem não pode agir.':undefined}));
+  const barbarian=extra.filter(([, , , ,available])=>available).map(([id,label,cost,icon])=>({id:`feature:${id}`,kind:'feature' as const,sourceId:id,label,cost,icon,detail:['countercharm','battle-magic'].includes(id)?'Arte do Bardo; validação no servidor.':'Recursos do Bárbaro; validação no servidor.',disabledReason:!ownTurn?'Aguarde seu turno.':character.hpCurrent<=0||character.conditionEffects.incapacitated?'O personagem não pode agir.':undefined}));
   return [...base,...barbarian];
 }
 
 /** Despacha somente para os executores existentes; não calcula efeito ou custo. */
 export async function executeHotbarResource(id: string, version: number, combatId: string) {
   if (['rage','reckless-attack','frenzy','intimidating-presence','eagle-dash','wolf-knockdown','eagle-flight-start'].includes(id)) return { barbarian: true };
-  if (id === 'countercharm') return {bardPerformance:true};
+  if (id === 'countercharm'||id==='battle-magic') return {bardPerformance:true};
   if (id === 'bardic-inspiration') return { bardicInspiration: true };
   if (id === 'lay-on-hands') return { layOnHands: true };
   if (id === 'second-wind') return { character: (await (await import('../featuresApi')).useSecondWind(version)).character };

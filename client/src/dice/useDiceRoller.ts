@@ -538,6 +538,7 @@ export function useDiceRoller(user: SessionUser, options: DiceRollerOptions = {}
         // não vira aviso para ninguém — ela já aparece dentro do assistente.
         if (roll.kind === 'creation') return;
 
+        if(roll.actorUserId===user.id)setResult(current=>current?.id===roll.id?roll:current);
         applyRemoteRoll(roll);
 
         // A própria rolagem já aparece na janela: não vira aviso para o autor.
@@ -564,7 +565,7 @@ export function useDiceRoller(user: SessionUser, options: DiceRollerOptions = {}
         );
       },
     }),
-    [isMaster, applyRemote, applyRemoteRoll, applyRemotePresence],
+    [isMaster, user.id, applyRemote, applyRemoteRoll, applyRemotePresence],
   );
 
   return {

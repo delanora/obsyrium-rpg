@@ -1,5 +1,18 @@
 import { z } from "zod";
 export const bardStateSchema = z.object({
+  pendingRoll: z
+    .object({
+      id: z.string(),
+      context: z.enum(["initiative", "check"]),
+      combatId: z.string().nullable(),
+      combatantId: z.string().nullable(),
+      phase: z.enum(["inspiration", "peerless"]),
+      effectId: z.string().nullable(),
+      signature: z.string(),
+      roll: z.unknown(),
+    })
+    .nullable()
+    .default(null),
   soundBlocked: z.boolean().default(false),
   songPerformance: z
     .object({ sessionId: z.string(), id: z.string() })
@@ -46,6 +59,7 @@ export function publicBardState<T extends object>(state: T): T {
         ...state,
         bard: {
           ...bard,
+          pendingRoll: null,
           counterListeners: [],
           songPerformance: null,
           songListener: null,

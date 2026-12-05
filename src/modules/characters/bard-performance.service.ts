@@ -12,6 +12,7 @@ import {
   type MechanicalState,
 } from "../shared/conditions.js";
 import {
+  getMulticlassFeatures,
   normalizeClassEntries,
   bardLevel,
   songOfRestDie,
@@ -630,6 +631,13 @@ export async function bardPerformanceOptions(actor: Actor, targetId?: string) {
             .then((rows) => rows.map((r) => ({ ...r, kind: "character" })))
       : [];
   return {
+    battleMagic:combat&&loaded.combat&&getMulticlassFeatures(normalizeClassEntries(row.classes)).some(f=>f.id==='battle-magic')?await (async()=>{
+      const unit=combat.combatants.find(u=>u.characterId===row.id)!;
+      const {battleMagicAvailable}=await import('../combat/bard-battle-magic.js');
+      const {combatantAttacks}=await import('../combat/combat.dto.js');
+      return{combatId:combat.id,version:combat.version,attackerId:unit.id,available:await prisma.$transaction(db=>battleMagicAvailable(db,combat,unit)),attacks:combatantAttacks(unit).filter(a=>!a.id.startsWith('offhand:')&&!a.blocked).map(a=>({id:a.id,name:a.name})),targets:combat.combatants.filter(u=>u.id!==unit.id&&(actor.role==='MASTER'||u.spatialVisibility!=='master-only')).map(u=>({id:u.id,name:u.name}))};
+    })():null,
+    pendingRoll:await (await import('./bard-rolls.js')).bardPendingOptions(row),
     version: row.version,
     level: level(row),
     countercharm: b.countercharm,

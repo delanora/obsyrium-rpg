@@ -762,7 +762,7 @@ export function CombatTracker({
   async function rollSpellSave(card: CombatResolutionCardDto, selected: string[], visibility: 'public' | 'private' | null): Promise<void> {
     if (onRollTest && card.requestedTest && card.reference.entity && card.ability) {
       onRollTest({ kind: card.requestedTest.kind === 'save' ? 'save' : 'skill',
-        label: `${card.title} — CD ${card.requestedTest.dc}`, bonus: 0,
+        label: card.requestedTest.dc == null ? card.title : `${card.title} — CD ${card.requestedTest.dc}`, bonus: 0,
         entity: card.reference.entity, ability: card.ability,
         pendingCombatTestId: card.requestedTest.id, expectedTestVersion: card.requestedTest.version,
         selectedEffectModifiers: selected, visibility: visibility ?? 'public' });

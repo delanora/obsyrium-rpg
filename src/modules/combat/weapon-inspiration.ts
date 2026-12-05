@@ -1,3 +1,4 @@
+import {pendingSharedWords} from '../spells/execution/shared-damage-words.js';
 import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
 import { pendingMagicAttack } from '../spells/execution/magic-inspiration-checkpoint.js';
 import { BARDIC_INSPIRATION_IDS } from '../effects/definitions/bardic-inspiration.js';
@@ -16,6 +17,7 @@ import type { combatantAttacks } from './combat.dto.js';
 import type { AttackRollSelection } from './attack-resolution.js';
 
 export interface WeaponInspirationCheckpoint {
+  valorArmorHandled?:boolean;
   opportunityId?: string;
   status: 'pending'; version: 1; ownerUserId: string; characterId: string;
   attackerId: string; targetId: string; attackerName: string; attackName: string;
@@ -27,6 +29,7 @@ export interface WeaponInspirationCheckpoint {
   attackTotal: number;
 }
 const checkpointSchema=z.object({
+  valorArmorHandled:z.boolean().optional(),
   opportunityId:z.string().min(1).optional(),
   status:z.literal('pending'),version:z.literal(1),ownerUserId:z.string().min(1),characterId:z.string().min(1),attackerId:z.string().min(1),targetId:z.string().min(1),attackerName:z.string(),attackName:z.string(),
   pauseCombatVersion:z.number().int().nonnegative(),sourceVersion:z.number().int().nonnegative(),targetRecordHash:z.string().regex(/^[a-f0-9]{64}$/),input:attackIntentSchema,turnSequence:z.number().int().nonnegative(),effectId:z.string().min(1),sides:z.union([z.literal(6),z.literal(8),z.literal(10),z.literal(12)]),
@@ -44,11 +47,11 @@ export async function pendingWeaponOperation(db: Prisma.TransactionClient | type
 }
 /** Guardas dentro das transações canônicas; a decisão é a única exceção. */
 export async function assertNoPendingWeapon(db: Prisma.TransactionClient | typeof prisma, combatId: string) {
-  if (await pendingWeaponOperation(db,combatId) || await pendingMagicAttack(db,combatId) || await pendingWordsOperation(db,combatId) || await pendingWordsTest(db,combatId)) throw new HttpError('Aguarde as decisões do ataque no registro de combate.',409,'ATTACK_INSPIRATION_PENDING');
+  if (await pendingWeaponOperation(db,combatId) || await pendingMagicAttack(db,combatId) || await pendingWordsOperation(db,combatId) || await pendingWordsTest(db,combatId)||await pendingBardCheck(db,combatId)||await pendingSharedWords(db,combatId)) throw new HttpError('Aguarde as decisões do ataque no registro de combate.',409,'ATTACK_INSPIRATION_PENDING');
 }
 /** Pausa as escritas mecânicas HTTP; leitura, música e navegação permanecem disponíveis. */
 export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) => {
-  if (['GET','HEAD','OPTIONS'].includes(req.method) || req.path === '/combat/end' || (req.path.startsWith('/combat/cutting-words/') || req.path.startsWith('/combat/weapon-inspiration/') || req.path.startsWith('/combat/magic-inspiration/')) || req.path.endsWith('/preview')) return next();
+  if (req.path.endsWith('/features/bard/roll')||['GET','HEAD','OPTIONS'].includes(req.method) || req.path === '/combat/end' || (req.path.startsWith('/combat/valor-inspiration/')||req.path.startsWith('/combat/cutting-words/') || req.path.startsWith('/combat/weapon-inspiration/') || req.path.startsWith('/combat/magic-inspiration/')) || req.path.endsWith('/preview')) return next();
   const root=req.path.split('/')[1];
   const mechanical=['combat','characters','creatures','custom-races','items','scenes','localities','regions','game','users','spells','effects','mechanical','death','rest','encounters'];
   if (!mechanical.includes(root) && req.path !== '/dice/roll') return next();
@@ -59,11 +62,17 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
   if(retaliation&&!reactionAnswer&&!deathAnswer&&!adjudication){
     await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING'));});return;
   }
+  const freeCheck=await pendingBardCheck();
+  if(freeCheck&&req.path==='/dice/roll'&&req.body?.kind==='skill'){
+    const pending=(freeCheck.mechanicalState as {bard?:{pendingRoll?:{roll?:{clientId?:string}}}}|null)?.bard?.pendingRoll;
+    if(pending?.roll?.clientId&&pending.roll.clientId===req.body?.clientId)return next();
+  }
   const test=await pendingWordsTest();
   if(test){
     const originalRoll=test.result as {clientId?:string;inspirationPending?:boolean}|null;
     const inspirationPath=req.path===`/combat/${test.combatId}/tests/${test.id}/inspiration`;
     const cancelledPath=req.path===`/combat/${test.combatId}/tests/${test.id}/cancel`;
+    if(req.path===`/combat/${test.combatId}/tests/${test.id}/peerless`)return next();
     if(cancelledPath||inspirationPath&&originalRoll?.inspirationPending)return next();
     if(inspirationPath&&typeof req.body?.operationId==='string'&&await prisma.characterOperation.findFirst({where:{operationId:req.body.operationId,type:'bardic-inspiration-decision'}}))return next();
     if(req.path==='/dice/roll'&&req.body?.pendingCombatTestId===test.id&&req.body?.clientId===originalRoll?.clientId)return next();
@@ -72,7 +81,7 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
   const magic=await pendingMagicAttack();
   if(magic && ['/spells/cast','/spells/cast-proof'].includes(req.path) && req.body?.operationId===magic.operationId)return next();
   if (pending && req.path==='/combat/attack' && req.body?.operationId===pending.operationId && req.body?.combatId===pending.combatId) return next();
-  if (pending || magic || test || await pendingWordsOperation()) {
+  if (pending || magic || test || await pendingWordsOperation()||await pendingBardCheck()||await pendingSharedWords()) {
     await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda as decisões do ataque no registro.',409,'ATTACK_INSPIRATION_PENDING'));});
     return;
   }
@@ -88,4 +97,9 @@ export function weaponTargetHash(target: CombatantSourced): string {
 export async function activeWeaponInspiration(db: Prisma.TransactionClient, characterId: string) {
   const effect=await db.effectInstance.findFirst({where:{targetEntityKind:'character',targetEntityId:characterId,status:'active',definitionId:{in:[...BARDIC_INSPIRATION_IDS]}},orderBy:{createdAt:'asc'}});
   return effect ? {effectId:effect.id,sides:Number(effect.definitionId!.split('.d')[1])} : null;
+}
+
+export async function pendingBardCheck(db:Prisma.TransactionClient|typeof prisma=prisma,combatId?:string){
+ const id=combatId??(await db.combat.findFirst({where:{status:'ACTIVE'},select:{id:true}}))?.id;if(!id)return null;
+ return db.character.findFirst({where:{AND:[{mechanicalState:{path:['bard','pendingRoll','context'],equals:'check'}},{mechanicalState:{path:['bard','pendingRoll','combatId'],equals:id}}]},select:{id:true,mechanicalState:true}});
 }

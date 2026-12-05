@@ -1,3 +1,4 @@
+import {deferPeerless} from './peerless-skill.js';
 import {deferCuttingWordsTest} from './cutting-words-tests.js';
 import {finalizeRequestedTest} from './requested-tests.service.js';
 import { consumeInspirationForRoll } from '../effects/inspiration-consumption.js';
@@ -45,7 +46,7 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     if (input.useInspiration) {
       Object.assign(result, await consumeInspirationForRoll(db, character.id, input.expectedVersion, pending.inspiration.effectId, result));
     }
-    result=await deferCuttingWordsTest(db,request.id,result,actor)??await finalizeRequestedTest(db,request.id,result);
+    result=await deferPeerless(db,request.id,result)??await deferCuttingWordsTest(db,request.id,result,actor)??await finalizeRequestedTest(db,request.id,result);
     await db.combat.update({ where: { id: combatId }, data: { version: { increment: 1 } } });
     const snapshot = { roll: result };
     await db.characterOperation.create({ data: { characterId: character.id, operationId: input.operationId, type: 'bardic-inspiration-decision', requestFingerprint: fingerprint, result: snapshot as unknown as Prisma.InputJsonValue } });
@@ -56,7 +57,7 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     await publishEffects([{ kind: 'character', id: outcome.characterId }]);
     emitCombat(ServerEvents.COMBAT_UPDATED, toCombatDto(await loadCombatById(combatId), 'MASTER'));
     const { publishFinalRequestedRoll } = await import('../dice/dice.service.js');
-    if(!outcome.roll.cuttingWordsPending&&!outcome.roll.cuttingWordsQueued)publishFinalRequestedRoll(outcome.roll);
+    if(!outcome.roll.peerlessPending&&!outcome.roll.peerlessQueued&&!outcome.roll.cuttingWordsPending&&!outcome.roll.cuttingWordsQueued)publishFinalRequestedRoll(outcome.roll);
     } catch (error) { console.error('[Inspiração] decisão confirmada; falha na notificação:', error); }
   }
   return { roll: outcome.roll, replayed: outcome.replayed };

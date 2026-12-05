@@ -444,3 +444,90 @@ Perícia Inigualável, Inspiração de Combate e Magia de Batalha seguem pendent
 Rollback futuro deve compreender a fase de dano e os dados congelados; não usar
 um backend que trate essa espera como decisão de ataque ou Inspiração, nem
 apagar preferências/pendências. Bardo continua em implementação e sem publicação.
+
+## Nono bloco — decisões de Conhecimento e Bravura
+
+Fontes implementados e validados em 05/12/2026, sem publicação. Este bloco não
+encerra a classe inteira: rituais, concessão a NPCs e demais contextos especiais
+continuam na frente de conclusão. Nenhuma migration ou geração Prisma.
+
+### Perícia Inigualável
+
+No Colégio do Conhecimento, a partir de Bardo 14, um teste de habilidade usa a
+ordem aprovada: Inspiração recebida de outro Bardo, Perícia Inigualável própria
+e Palavras de Interrupção. A escolha vem depois do d20 e antes do veredito.
+Cada recurso soma seu próprio dado sem repetir o d20; Perícia Inigualável não
+consome Ação nem Reação. Ela não pode ser usada numa salvaguarda ou ataque.
+
+Testes solicitados pelo Mestre mostram a decisão no Registro. Testes livres
+públicos da própria ficha mostram um diálogo com o total provisório, **Usar dado**
+e **Continuar sem usar**. O servidor calcula atributo/perícia e proficiência;
+números enviados pelo cliente não determinam esse cálculo. Na iniciativa, a
+ordem permanece provisória até concluir a decisão, inclusive depois da
+recuperação de Inspiração Superior. Não existe cronômetro real para responder.
+
+A decisão pertence ao jogador. O Mestre pode continuar sem gastar pelo jogador,
+mas não forçar o gasto. Mudanças mecânicas no contexto impedem gastar um dado
+sobre o contexto antigo; continuar sem usar ou cancelar preserva a segurança.
+Reload e retry usam a rolagem persistida. Testes privados e adjudicações externas
+não recebem uma falsa resolução automática. Na exploração, sem um teste
+solicitado com CD, o veredito continua pertencendo ao Mestre.
+
+### Inspiração de Combate
+
+A concessão feita por um Bardo da Bravura registra essa capacidade no mesmo dado
+recebido. Não cria uma segunda reserva. Dados legados concedidos antes deste
+contrato continuam sendo Inspiração básica, sem conversão retroativa.
+
+- **Defesa:** após Inspiração do atacante e Palavras de Interrupção, o defensor
+  decide se usa o dado recebido e a própria Reação para aumentar a CA somente
+  contra aquele ataque. Não recebe informação de acerto/erro entre decisões.
+  Funciona nos ataques comuns e ataques mágicos únicos de personagem cobertos
+  pelo executor. 1/20 naturais não oferecem aumento de CA que não mudaria o caso.
+- **Dano de arma:** o beneficiário escolhe a parcela que recebe o dado antes das
+  resistências e antes de Palavras de Interrupção no dano. Não gasta novamente
+  Ação Bônus nem Reação. No crítico, esse dado de dano também dobra, gastando
+  apenas uma Inspiração. Recusar na jogada de ataque permite reservá-la para
+  o dano; gastar no ataque impede gastar o mesmo dado no dano.
+- Somente o beneficiário pode gastar. O Mestre pode recusar ou cancelar uma
+  resolução travada, preservando custos já comprometidos. Usar, recusar,
+  repetir ou cancelar não rola a arma ou o d20 novamente.
+
+### Magia de Batalha
+
+Bardo da Bravura 14 encontra **Magia de Batalha** na Hotbar e em **Arte do Bardo**.
+Depois de concluir uma magia da fonte Bardo com Ação naquele turno, escolha um
+ataque e um alvo e use **Atacar com Ação Bônus**. Vale ataque à distância e golpe
+desarmado, que é ataque com arma nas regras 2014. Uma magia de outra classe não
+libera a característica. O servidor consulta o histórico daquele turno, cobra
+uma Ação Bônus e reutiliza o executor de ataque, munição, alcance e Reações.
+Não concede a Ação Atacar nem uma sequência de Ataque Extra. Ataque Extra da
+Bravura 6 mantém dois ataques; multiclasses usam o maior limite, sem somá-los.
+
+### Palavras no dano compartilhado
+
+Depois de todos os saves iniciais, uma área pública aguarda a janela de Palavras
+antes de aplicar dano. A origem pode ser uma magia ou habilidade de área de
+criatura pública. O servidor conserva a única rolagem compartilhada; o Bardo
+escolhe a parcela e a redução fica limitada a zero, sem transferir sobra.
+Somente depois entram a fração do save e as resistências de cada alvo. Nenhum PV
+é escrito enquanto a janela está pendente. A confirmação de visão, audição e
+imunidade continua explícita pelo Mestre. Cancelar não devolve custos anteriores.
+Origens e alvos privados não são expostos por esse fluxo público.
+
+### Validação e limites
+
+56 verificações novas (24 de Magia de Batalha/Perícia Inigualável e 32 de Bravura
+e dano compartilhado) e 744 regressões aprovadas em cluster e servidor próprios,
+com fixtures descartáveis e limpeza seletiva. Incluem Bardo, Bárbaro e lote de
+áreas. A falha SQL controlada no teste de áreas é a prova de rollback, não erro
+ignorado. Typechecks e builds backend/frontend executados somente no espelho.
+Chromium com API simulada: decisões, escolha de parcela, crítico, consentimento,
+versões, clique duplo, Magia de Batalha, foco por teclado e celular; capturas
+conferidas. Teste de operationId aprovado. As duas falhas anteriores da suíte
+ampla de UI continuam registradas; não foi declarada aprovação dessa suíte.
+
+Ainda precisam de fechamento: Conjuração Ritual (controle pelo Mestre aprovado),
+NPCs como beneficiários e decisões nos ataques especiais/raios múltiplos e
+contextos privados/externos. A seleção do catálogo completo não equivale à
+execução automática de todas as magias. Nenhum deploy ou restart deste bloco.

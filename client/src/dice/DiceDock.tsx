@@ -217,6 +217,7 @@ export function DiceDock({ roller }: DiceDockProps) {
                       <span className="dice-total-value">{result.autoFail ? 'Falha automática' : result.total}</span>
                       <span className="dice-total-detail">{resultBreakdown(result)}</span>
                       {result.cuttingWordsPending ? <><span className="dice-total-detail">Total provisório — aguardando Palavras de Interrupção no registro de combate.</span><button className="btn btn-small" onClick={close}>Continuar no registro</button></> : null}
+                      {result.peerlessPending?<><span className="dice-total-detail">Total provisório — decida sobre Perícia Inigualável no registro.</span><button className="btn btn-small" onClick={close}>Continuar no registro</button></>:null}
                       {result.inspirationPending ? <>
                         <span className="dice-total-detail">Total provisório — decida sobre a Inspiração no registro de combate.</span>
                         <button className="btn btn-small" onClick={close}>Continuar no registro</button>

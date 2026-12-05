@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { HttpError } from '../../lib/http-error.js';
-import { normalizeClassEntries, normalizeClassState } from '../shared/classes.js';
+import { getMulticlassFeatures,normalizeClassEntries, normalizeClassState } from '../shared/classes.js';
 import { deathStateOf } from '../shared/death.js';
 import { deriveConditionEffects } from '../shared/conditions.js';
 import { loadEntity } from '../mechanical/mechanical.service.js';
@@ -105,7 +105,7 @@ export async function grantBardicInspiration(actor: Actor, input: z.infer<typeof
       state.used['bardic-inspiration'] = c.resource.used + 1;
       const written = await db.character.updateMany({ where: { id: owner.id, version: input.expectedVersion }, data: { classState: state as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
       if (written.count !== 1) throw new HttpError('A ficha mudou; nenhum uso foi gasto.', 409, 'CONFLICT');
-      const definition = BARDIC_INSPIRATION_DEFINITIONS[`feature.bardic-inspiration.d${c.sides}`]!;
+      const definition = BARDIC_INSPIRATION_DEFINITIONS[`feature.bardic-inspiration.${getMulticlassFeatures(normalizeClassEntries(c.character.classes)).some(f=>f.id==='combat-inspiration')?'valor.':''}d${c.sides}`]!;
       const combat = input.combatId?await db.combat.findUniqueOrThrow({ where: { id: input.combatId } }):null;
       const duration = buildDurationSnapshot({ definition: { kind: 'timed', amount: 10, unit: 'minute' }, combat: combat&&turn?{
         combatId: combat.id, anchorCombatantId: turn.combatantId, roundNumber: combat.round, turnSequence: turn.turnSequence,

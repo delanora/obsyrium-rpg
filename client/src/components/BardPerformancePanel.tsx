@@ -1,3 +1,5 @@
+import {api} from "../api";
+import {newId} from "../utils";
 import { useEffect, useState, useRef } from "react";
 import {
   fetchBardPerformance,
@@ -24,8 +26,10 @@ export function BardPerformancePanel({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [target, setTarget] = useState(""),
+    [battleWeapon,setBattleWeapon]=useState(""),[battleTarget,setBattleTarget]=useState(""),
     [inspiration, setInspiration] = useState(false);
   const inFlight = useRef(false);
+  const battleIds=useRef<Record<string,string>>({});
   const refresh = () =>
     fetchBardPerformance(id)
       .then(setOptions)
@@ -60,6 +64,7 @@ export function BardPerformancePanel({
       ) : null}
       {options ? (
         <>
+          {options.pendingRoll&&master&&!readOnly?<div><h4>Rolagem aguardando decisão</h4><p>{options.pendingRoll.label} · total provisório {options.pendingRoll.total}</p><button className="btn btn-small" disabled={busy} onClick={()=>void(async()=>{setBusy(true);try{await api(`/api/characters/${character.id}/features/bard/roll`,{method:'POST',body:{expectedVersion:options.version,operationId:newId(),use:false}});await refresh();}catch(e){setError(e instanceof Error?e.message:'Não foi possível continuar.');}finally{setBusy(false);}})()}>Continuar sem gastar pelo jogador</button></div>:null}
           {!readOnly ? (
             <button
               className="btn btn-small"
@@ -68,6 +73,7 @@ export function BardPerformancePanel({
               Inspiração de Bardo
             </button>
           ) : null}
+          {options.battleMagic&&!readOnly?<div><h4>Magia de Batalha</h4><p>Depois de conjurar uma magia de Bardo com Ação, faça um ataque com arma como Ação Bônus.</p><select aria-label="Arma de Magia de Batalha" value={battleWeapon} onChange={e=>setBattleWeapon(e.target.value)}><option value="">Escolha a arma</option>{options.battleMagic.attacks.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label="Alvo de Magia de Batalha" value={battleTarget} onChange={e=>setBattleTarget(e.target.value)}><option value="">Escolha o alvo</option>{options.battleMagic.targets.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button className="btn btn-small" disabled={busy||!options.battleMagic.available||!battleWeapon||!battleTarget} onClick={()=>void(async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');try{const b=options.battleMagic!;const key=[b.combatId,b.version,battleWeapon,battleTarget].join(':');battleIds.current[key]??=newId();await api('/api/combat/attack',{method:'POST',body:{combatId:b.combatId,expectedVersion:b.version,operationId:battleIds.current[key],attackerCombatantId:b.attackerId,attackId:battleWeapon,targetCombatantId:battleTarget,bardBattleMagic:true}});await refresh();}catch(e){setError(e instanceof Error?e.message:'Não foi possível atacar.');}finally{inFlight.current=false;setBusy(false);}})()}>Atacar com Ação Bônus</button></div>:null}
           {options.level >= 2 ? (
             <div>
               <h4>Canção de Descanso</h4>
