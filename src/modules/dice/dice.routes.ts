@@ -126,3 +126,12 @@ diceRouter.post('/roll', async (req, res) => {
 
   res.status(201).json({ roll });
 });
+
+/** Decisão pós-d20 de criaturas: autorização e custos permanecem no servidor. */
+diceRouter.get('/bard/pending',async(req,res)=>{res.json(await (await import('./bard-free-rolls.js')).entityBardPending(actor(req)));});
+diceRouter.post('/bard/decide',async(req,res)=>{const mod=await import('./bard-free-rolls.js'),parsed=mod.entityBardDecisionSchema.safeParse(req.body);if(!parsed.success){res.status(400).json({error:'VALIDATION_ERROR',issues:parsed.error.issues});return;}res.json(await mod.decideEntityBardRoll(actor(req),parsed.data));});
+
+diceRouter.get('/bard/exploration',async(req,res)=>res.json(await(await import('./bard-exploration-words.js')).explorationWordsOptions(actor(req))));
+diceRouter.post('/bard/exploration/open',requireRole('MASTER'),async(req,res)=>{const mod=await import('./bard-exploration-words.js'),p=mod.openExplorationWordsSchema.safeParse(req.body);if(!p.success){res.status(400).json({error:'VALIDATION_ERROR',issues:p.error.issues});return;}res.json(await mod.openExplorationWords(actor(req),p.data));});
+diceRouter.post('/bard/exploration/decide',async(req,res)=>{const mod=await import('./bard-exploration-words.js'),p=mod.decideExplorationWordsSchema.safeParse(req.body);if(!p.success){res.status(400).json({error:'VALIDATION_ERROR',issues:p.error.issues});return;}res.json(await mod.decideExplorationWords(actor(req),p.data));});
+diceRouter.post('/bard/exploration/reset-reaction',requireRole('MASTER'),async(req,res)=>{const mod=await import('./bard-exploration-words.js'),p=mod.resetExplorationReactionSchema.safeParse(req.body);if(!p.success){res.status(400).json({error:'VALIDATION_ERROR',issues:p.error.issues});return;}res.json(await mod.resetExplorationReaction(actor(req),p.data));});

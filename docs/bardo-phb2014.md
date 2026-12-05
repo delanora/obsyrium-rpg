@@ -822,3 +822,48 @@ Sem publicação/restart, migrations ou geração Prisma. WIPs preservados. Segu
 pendentes os consumidores de Inspiração em rolagens livres e exploração, além
 das magias assistidas sem handler. Atualização do Roadmap no Drive continua
 pendente por indisponibilidade da conexão; registro correspondente mantido no Git.
+
+
+## Continuidade — decisões na exploração e rolagens livres (05/12/2026)
+
+**Implementação ainda não publicada.** Em rolagens tipadas de perícia, atributo
+e salvaguarda, o servidor determina o d20 e o bônus; valores fornecidos pelo
+cliente não substituem a ficha. Criaturas beneficiadas por Inspiração têm uma
+decisão do Mestre após o d20, persistida e retomável ao recarregar. Personagens
+decidem pelo próprio fluxo da Arte do Bardo. Perícia Inigualável não se aplica
+a salvaguardas. Decisões pendentes em combate impedem outras resoluções; encerrar
+o combate cancela a pendência sem gastar o dado.
+
+### Palavras de Interrupção fora de combate
+
+1. O Mestre abre a bandeja de dados e escolhe **Palavras na exploração**.
+2. Seleciona o Bardo e um teste de habilidade já rolado pelo sistema, antes de
+   determinar sucesso ou falha. Não se aplica a salvaguardas.
+3. Confirma visão, alcance de 18 m, audição, ausência de imunidade a encanto e
+   Reação disponível. Fatos narrativos continuam sob sua adjudicação.
+4. O jogador recebe a oportunidade e escolhe usar ou recusar. O Mestre pode
+   cancelar; não pode gastar o recurso de outro jogador.
+5. Usar desconta o dado do mesmo teste, sem rerrolar o d20, e gasta uma
+   Inspiração e a Reação. Repetir a requisição não repete o gasto.
+6. Fora de combate, a Reação permanece gasta até o Mestre selecionar o Bardo
+   e confirmar sua renovação. Isso não restaura usos de Inspiração e não cria
+   cronômetro nem calendário automáticos.
+
+Testes privados geram um convite reservado sem nome da origem, total, d20 ou
+CD. A resposta e o replay ao Bardo não revelam a rolagem. O resultado reservado
+continua no canal do Mestre. As janelas próprias de Inspiração/Perícia
+Inigualável precisam ser concluídas antes desta oportunidade. Mudanças no
+contexto invalidam o uso; recusar ou cancelar continuam disponíveis.
+
+Validação deste bloco: 30 verificações novas em API/cluster próprios e 24
+regressões de Perícia Inigualável/Magia de Batalha, com fixtures e limpeza
+seletivas. Typechecks backend/frontend e builds executados somente no espelho.
+O banco da campanha não foi usado como fixture. Sem migration, geração Prisma
+ou reinicialização. Chromium com API simulada aprovou abertura confirmada, convite reservado,
+decisões e viewport móvel; sem erros JavaScript.
+
+**Pendências para concluir a classe:** integrar Inspiração às salvaguardas
+específicas de Concentração e contra a morte, respeitando resultados naturais;
+consolidar a auditoria final e o aceite manual. Magias sem handler continuam
+assistidas conforme decisão já aprovada. A sincronização do Roadmap do Drive
+permanece pendente pela indisponibilidade da conexão.

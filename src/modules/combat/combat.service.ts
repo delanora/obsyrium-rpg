@@ -2748,6 +2748,7 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
       data: { status: 'ENDED', legendaryWindow: Prisma.DbNull, endedAt: new Date(), version: { increment: 1 } },
     });
     for (const unit of combat.combatants) {
+      await (await import('../dice/bard-free-rolls.js')).cancelEntityFreeRoll(db,unit.characterId?{kind:'character',id:unit.characterId}:{kind:'combatant',id:unit.id},combat.id);
       if (!unit.characterId) continue;
       const row = await db.character.findUniqueOrThrow({ where: { id: unit.characterId } });
       const state = mechanicalStateOf(row.mechanicalState);

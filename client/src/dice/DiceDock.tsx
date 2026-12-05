@@ -1,3 +1,5 @@
+import {BardExplorationWords} from './BardExplorationWords';
+import {CreatureInspirationPrompt} from './CreatureInspirationPrompt';
 import { RollModifierCards } from './RollModifierCards';
 import { DiceTrayHelp } from './DiceTrayHelp';
 import { RemoteRollPreview } from './RemoteRollPreview';
@@ -117,6 +119,8 @@ export function DiceDock({ roller }: DiceDockProps) {
 
   return (
     <>
+      <CreatureInspirationPrompt enabled={isMaster} refreshKey={result?.id}/>
+      <BardExplorationWords master={isMaster} controlsVisible={open} refreshKey={result?.id}/>
       {visibleToasts.length > 0 ? (
         <div className="dice-toasts" aria-live="polite">
           {visibleToasts.map((toast) => (
@@ -300,6 +304,7 @@ export function DiceDock({ roller }: DiceDockProps) {
                   </div>
                 ) : null}
 
+                {isMaster&&!deathSave?<div id="dice-bard-exploration-slot"/>:null}
                 <div className={`dice-controls${deathSave ? '' : ' dice-controls-common'}`}>
                   {context?.pendingEffectSaveId || context?.kind === 'concentration' || deathSave ? null : (
                     <button

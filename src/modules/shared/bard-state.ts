@@ -1,10 +1,11 @@
 import { z } from "zod";
 export const bardStateSchema = z.object({
+  explorationReactionUsed:z.boolean().default(false),
   ritual:z.object({id:z.string(),spellId:z.string(),status:z.enum(['casting','active']),steps:z.number().int().nonnegative(),combatId:z.string().nullable(),lastSequence:z.number().int()}).nullable().default(null),
   pendingRoll: z
     .object({
       id: z.string(),
-      context: z.enum(["initiative", "check"]),
+      context: z.enum(["initiative", "check", "save"]),
       combatId: z.string().nullable(),
       combatantId: z.string().nullable(),
       phase: z.enum(["inspiration", "peerless"]),

@@ -69,7 +69,7 @@ export async function stageBardRoll(
   db: Prisma.TransactionClient,
   row: Character,
   roll: DiceRollDto,
-  context: "initiative" | "check",
+  context: "initiative" | "check" | "save",
   combatId: string | null = null,
   combatantId: string | null = null,
 ) {
@@ -83,7 +83,7 @@ export async function stageBardRoll(
     },
     orderBy: { createdAt: "asc" },
   });
-  if (!held && !hasPeerless(row)) return null;
+  if (!held && (context==='save'||!hasPeerless(row))) return null;
   const state = mechanicalStateOf(row.mechanicalState),
     b = bardStateOf(state.bard);
   if (b.pendingRoll)
@@ -126,7 +126,7 @@ export async function maybeBardFreeRoll(
   roll: (input: TableRollInput) => Promise<DiceRollDto>,
 ) {
   if (
-    input.kind !== "skill" ||
+    !["skill","save"].includes(input.kind??'') ||
     !input.clientId ||
     input.pendingCombatTestId ||
     input.pendingEffectSaveId ||
@@ -149,7 +149,7 @@ export async function maybeBardFreeRoll(
         },
       },
     })) &&
-    !hasPeerless(seed) &&
+    (input.kind==='save'||!hasPeerless(seed)) &&
     !(await prisma.effectInstance.findFirst({
       where: {
         targetEntityKind: "character",
@@ -199,13 +199,13 @@ export async function maybeBardFreeRoll(
       );
     const derived = toCharacterDto(row).derived,
       ability = input.skillKey ? SKILL_ABILITY[input.skillKey] : input.ability;
-    if (!ability || (input.skillKey && !derived.skills[input.skillKey]))
+    if (!ability || (input.skillKey && !Object.hasOwn(derived.skills,input.skillKey)))
       throw new HttpError(
         "Informe uma perícia ou atributo válido.",
         400,
         "VALIDATION_ERROR",
       );
-    const bonus = input.skillKey
+    const bonus = input.kind==='save'?await (await import('../shared/saving-throws.js')).savingThrowBonus({kind:'character',id:row.id},ability,db):input.skillKey
       ? derived.skills[input.skillKey].total
       : derived.modifiers[ability] +
         (input.toolKey && row.toolProficiencies.includes(input.toolKey)
@@ -230,7 +230,7 @@ export async function maybeBardFreeRoll(
         db,
         row,
         original,
-        "check",
+        input.kind==='save'?'save':'check',
         unit?.combatId ?? null,
         unit?.id ?? null,
       )) ?? original;
@@ -240,7 +240,7 @@ export async function maybeBardFreeRoll(
         operationId,
         type: "bard-roll-start",
         requestFingerprint: fingerprint,
-        result: { roll: result } as unknown as Prisma.InputJsonValue,
+        result: { roll: result,signature:bardRollSignature(row) } as unknown as Prisma.InputJsonValue,
       },
     });
     return { roll: result, replayed: false };
@@ -377,7 +377,7 @@ export async function decideBardRoll(
       where: { id: row.id },
     });
     const next =
-      sameContext && pending.phase === "inspiration" && hasPeerless(fresh);
+      sameContext && pending.context!=='save' && pending.phase === "inspiration" && hasPeerless(fresh);
     if (next) {
       pending.phase = "peerless";
       pending.effectId = null;
@@ -428,6 +428,7 @@ export async function decideBardRoll(
       roll: next ? (pending.roll as DiceRollDto) : roll,
       finished: !next,
       combatId: pending.combatId,
+      signature:bardRollSignature(fresh),
     };
     await db.characterOperation.create({
       data: {
@@ -438,6 +439,7 @@ export async function decideBardRoll(
         result: snapshot as unknown as Prisma.InputJsonValue,
       },
     });
+    if(!next){const receipts=await db.mechanicalOperation.findMany({where:{entityKind:'character',entityId:row.id,snapshot:{path:['roll','id'],equals:roll.id}}});for(const receipt of receipts)await db.mechanicalOperation.update({where:{id:receipt.id},data:{snapshot:{...(receipt.snapshot as object),roll,signature:await (await import('../dice/bard-free-rolls.js')).bardEntitySignature(db,{kind:'character',id:row.id})} as unknown as Prisma.InputJsonValue}});}
     if (!next) {
       const prior = await db.characterOperation.findMany({
         where: {

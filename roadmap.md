@@ -416,3 +416,13 @@ npm run test:operation-id
 7. Não reescrever o Roadmap inteiro: atualizar apenas status, dívida, resumo da entrega e próxima ação.
 
 > **Lembrete:** GitHub diz **o que existe**; o Roadmap compartilhado diz **onde estamos e para onde vamos**; PHB 2014 determina **as regras**; o Mestre mantém **a palavra final**.
+
+
+### Bardo — exploração (05/12/2026, não publicado)
+
+Inspiração em testes livres de criaturas e salvaguardas tipadas; Palavras de
+Interrupção na exploração com abertura e renovação da Reação pelo Mestre.
+Preserva privacidade, d20, versões e idempotência. 30 verificações novas e 24
+regressões isoladas aprovadas; detalhes em `docs/bardo-phb2014.md`. Ainda faltam
+os consumidores específicos de Concentração/morte e auditoria final; não
+declarar a classe concluída. Drive pendente de conexão. Sem deploy/restart.

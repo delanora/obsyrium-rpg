@@ -56,7 +56,7 @@ export async function assertNoPendingWeapon(db: Prisma.TransactionClient | typeo
 }
 /** Pausa as escritas mecânicas HTTP; leitura, música e navegação permanecem disponíveis. */
 export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) => {
-  if (req.path.endsWith('/features/bard/roll')||['GET','HEAD','OPTIONS'].includes(req.method) || req.path === '/combat/end' || (req.path.startsWith('/combat/valor-inspiration/')||req.path.startsWith('/combat/cutting-words/') || req.path.startsWith('/combat/weapon-inspiration/') || req.path.startsWith('/combat/magic-inspiration/')) || req.path.endsWith('/preview')) return next();
+  if (req.path.startsWith('/dice/bard/')||req.path.endsWith('/features/bard/roll')||['GET','HEAD','OPTIONS'].includes(req.method) || req.path === '/combat/end' || (req.path.startsWith('/combat/valor-inspiration/')||req.path.startsWith('/combat/cutting-words/') || req.path.startsWith('/combat/weapon-inspiration/') || req.path.startsWith('/combat/magic-inspiration/')) || req.path.endsWith('/preview')) return next();
   const root=req.path.split('/')[1];
   const mechanical=['combat','characters','creatures','custom-races','items','scenes','localities','regions','game','users','spells','effects','mechanical','death','rest','encounters'];
   if (!mechanical.includes(root) && req.path !== '/dice/roll') return next();
@@ -68,7 +68,7 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
     await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING'));});return;
   }
   const freeCheck=await pendingBardCheck();
-  if(freeCheck&&req.path==='/dice/roll'&&req.body?.kind==='skill'){
+  if(freeCheck&&req.path==='/dice/roll'&&['skill','save'].includes(req.body?.kind)){
     const pending=(freeCheck.mechanicalState as {bard?:{pendingRoll?:{roll?:{clientId?:string}}}}|null)?.bard?.pendingRoll;
     if(pending?.roll?.clientId&&pending.roll.clientId===req.body?.clientId)return next();
   }
@@ -107,5 +107,6 @@ export async function activeWeaponInspiration(db: Prisma.TransactionClient, char
 
 export async function pendingBardCheck(db:Prisma.TransactionClient|typeof prisma=prisma,combatId?:string){
  const id=combatId??(await db.combat.findFirst({where:{status:'ACTIVE'},select:{id:true}}))?.id;if(!id)return null;
- return db.character.findFirst({where:{AND:[{mechanicalState:{path:['bard','pendingRoll','context'],equals:'check'}},{mechanicalState:{path:['bard','pendingRoll','combatId'],equals:id}}]},select:{id:true,mechanicalState:true}});
+ const where={AND:[{OR:[{mechanicalState:{path:['bard','pendingRoll','context'],equals:'check'}},{mechanicalState:{path:['bard','pendingRoll','context'],equals:'save'}}]},{mechanicalState:{path:['bard','pendingRoll','combatId'],equals:id}}]};
+ return (await db.character.findFirst({where,select:{id:true,mechanicalState:true}}))??db.combatant.findFirst({where,select:{id:true,mechanicalState:true}});
 }
