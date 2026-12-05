@@ -1,3 +1,4 @@
+import {bardAttackContinuation} from './bard-attack-continuation.js';
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -188,6 +189,7 @@ export async function decideValor(
     );
   if (input.action === "cancel" && actor.role !== "MASTER")
     throw new HttpError("Somente o Mestre cancela.", 403, "FORBIDDEN");
+  const attackFlow=bardAttackContinuation(cp.base,sourceActor,input.operationId);
   const continuation = { operationId: parentId, checkpoint: cp.base };
   let changedCharacter: string | null = null;
   const apply = async (db: Prisma.TransactionClient, combat: CombatSourced) => {
@@ -201,6 +203,8 @@ export async function decideValor(
       target = combat.combatants.find((u) => u.id === live.base.targetId),
       beneficiary = combat.combatants.find((u) => u.id === v.unitId);
     if (input.action === "cancel") {
+      await attackFlow.cancel(db,combat);
+      Object.assign(combat,await loadCombatById(combat.id,db));
       await db.reactionOpportunity.updateMany({
         where: { id: v.opportunityId, status: "pending" },
         data: { status: "cancelled", resolvedAt: new Date() },
@@ -233,6 +237,7 @@ export async function decideValor(
       );
     if (beneficiary.character.version !== input.expectedVersion)
       throw new HttpError("A ficha mudou.", 409, "CONFLICT");
+    await attackFlow.assert(db,combat);
     if (input.action === "use") {
       if (
         v.kind === "armor" &&
@@ -374,6 +379,8 @@ export async function decideValor(
       operationType: "combat-inspiration-decision",
       operationInput,
       inspirationContinuation: continuation,
+      forcedReaction:attackFlow.forcedReaction,
+      onResolved:attackFlow.onResolved,
       cuttingWordsResolved: true,
       valorResolved: true,
       cuttingWordsDamage: cp.damage,
@@ -381,6 +388,7 @@ export async function decideValor(
       cuttingWordsReceipts: [...cp.receipts, input.operationId],
       beforeAttack: async ({ db, combat }) => apply(db, combat),
     });
+  await attackFlow.publish();
   if (changedCharacter) await publishCharacter(changedCharacter);
   return clean(result);
 }

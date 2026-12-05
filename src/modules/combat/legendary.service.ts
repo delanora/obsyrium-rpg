@@ -37,7 +37,7 @@ async function chargeLegendary(db:Prisma.TransactionClient,combat:CombatSourced,
  await appendEconomyLog(db,combat,unit,ability.description?`${ability.name}: ${ability.description}`:ability.name,'legendary-action',{private:unit.spatialVisibility==='master-only'});
  return ability;
 }
-export async function useLegendaryAction(actor:CombatActor,input:z.infer<typeof legendaryUseSchema>) {
+export async function useLegendaryAction(actor:CombatActor,input:z.infer<typeof legendaryUseSchema>,options:{roll?:import('./attack-resolution.js').AttackRollSource}={}) {
  requireMaster(actor);
  const replay=await replayCombatOperation(actor,input,'legendary-use');if(replay)return replay;
  const current=await loadCombatById(input.combatId);
@@ -46,7 +46,7 @@ export async function useLegendaryAction(actor:CombatActor,input:z.infer<typeof 
  if(definition?.execution==='legendary-attack') {
   if(!input.targetCombatantId)throw new HttpError('Escolha o alvo do ataque lendário.',400,'LEGENDARY_TARGET_REQUIRED');
   const attackId=definition.legendaryAttackId!;
-  return resolveAttack(actor,{...input,attackerCombatantId:input.combatantId,attackId,targetCombatantId:input.targetCombatantId},{operationType:'legendary-use',operationInput:input,legendaryAction:true,beforeAttack:async({db,combat})=>{
+  return resolveAttack(actor,{...input,attackerCombatantId:input.combatantId,attackId,targetCombatantId:input.targetCombatantId},{roll:options.roll,operationType:'legendary-use',operationInput:input,legendaryAction:true,beforeAttack:async({db,combat})=>{
    const ability=await chargeLegendary(db,combat,input);
    if(ability.execution!=='legendary-attack'||ability.legendaryAttackId!==attackId)throw new HttpError('O cadastro mudou. Atualize a janela lendária.',409,'CONFLICT');
   }});

@@ -34,6 +34,12 @@ quando ela falta. Efeitos finais continuam explicitamente assistidos. Corrigidos
 metadados materiais de oito rituais, com 24 verificações novas e Chromium.
 Sem publicação; NPCs e contextos especiais continuam em conclusão.
 
+Ataques especiais do Bardo: janelas de Palavras e Bravura integradas a preparado,
+Ataques Múltiplos, lendário, oportunidade e Retaliação, conservando custos e o
+movimento pausado até concluir as decisões. 19 verificações novas e 376 regressões
+aprovadas; typecheck/build backend isolado. Sem publicação. NPCs, raios múltiplos
+e adjudicações privadas/externas continuam pendentes de fechamento.
+
 ## 2. Estado atual em poucas linhas
 
 - **Núcleo jogável:** ficha, inventário, recursos/descansos, iniciativa, Action Economy, ataques, movimento, grid, cobertura parcial, condições, concentração, morte e realtime já têm fundações operacionais.

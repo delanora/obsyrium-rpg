@@ -591,3 +591,35 @@ conferiu anúncio, conclusão após confirmação, versão atualizada, clique du
 celular. Builds e typechecks permanecem exclusivamente no espelho isolado.
 A classe inteira continua em implementação; NPCs e demais contextos especiais
 não foram declarados resolvidos por este bloco. Sem publicação/restart.
+
+## Décimo primeiro bloco — ataques especiais e movimento pausado
+
+As mesmas janelas de Palavras de Interrupção e Inspiração de Combate passam a
+acompanhar ataques preparados, golpes de Ataques Múltiplos e ataques lendários,
+além das oportunidades e da Retaliação que usam o executor compartilhado.
+A ordem de decisões permanece a aprovada; não surge um menu com regras paralelas.
+
+Custos são comprometidos antes da pausa: ataque preparado já usa sua Reação,
+o golpe múltiplo já foi debitado da sequência e o ataque lendário já foi cobrado
+do pool. Retomar não repete esse gasto, a munição ou o d20. Uma janela lendária
+aberta permite resolver as decisões daquele ataque, mas não avançar a resolução
+por outro caminho enquanto ela estiver pendente.
+
+Na oportunidade ou Retaliação, o checkpoint preserva a identidade da Reação
+original. O ataque só a conclui depois das decisões de ataque, CA e dano. O
+movimento permanece no checkpoint até esse momento; a retomada usa o serviço
+existente, revalida o estado e publica sua animação após o commit. Cancelar pelo
+Mestre preserva os custos anteriores e resolve a janela original, inclusive a
+retomada do movimento quando possível. O DTO já reflete a posição consolidada.
+
+Validação: 19 verificações novas em PostgreSQL/HTTP próprios: preparado,
+Ataques Múltiplos, cobrança lendária real, Retaliação, oportunidade com movimento
+pausado, cancelamento e defesa com Inspiração de Combate após Palavras. Mais 376
+regressões de ataques, dano, Bravura, Perícia Inigualável, Inspiração em armas e
+oportunidades e Bárbaro aprovadas. Typecheck e build backend isolado aprovados.
+Os controles visuais foram reutilizados; este bloco não declara novo teste de
+navegador. Sem publicação, restart, migrations ou geração Prisma.
+
+Permanecem em conclusão os beneficiários NPCs, múltiplas ocorrências de ataque
+mágico e a adjudicação de contextos privados/externos. Isso não transforma todas
+as magias do catálogo em execuções automáticas.

@@ -549,7 +549,7 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       const combat = await loadCombatById(input.combatId, db);
       if (!['weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
       if(!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
-      if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
+      if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
         combatId: combat.id, operationId: input.operationId, fingerprint,
@@ -1681,6 +1681,8 @@ export async function resolveAttack<TReaction = never>(
     if (target.id === attacker.id) throw new HttpError('Escolha outro alvo.', 400);
 
     const continuation = options.inspirationContinuation;
+    const bardOpportunity=options.inspirationOpportunityId??continuation?.checkpoint.opportunityId;
+    const bardWindowSupported=(!options.forcedReaction||!!bardOpportunity)&&(!options.onResolved||!!bardOpportunity);
     const attack = continuation?.checkpoint.attack ?? combatantAttacks(attacker).find((item) => item.id === input.attackId);
     if(continuation && weaponTargetHash(target)!==continuation.checkpoint.targetRecordHash)throw new HttpError('O estado do alvo mudou durante a espera; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
     if (!attack) {
@@ -1945,12 +1947,13 @@ export async function resolveAttack<TReaction = never>(
       }
     }
     // A decisão de Inspiração precede esta janela. Nenhum veredito ou dano saiu ainda.
-    if(target.spatialVisibility!=='master-only'&&!options.cuttingWordsResolved&&!options.forcedReaction&&!options.legendaryAction&&!options.onResolved&&!input.multiattackId&&!input.prepared&&!automaticOutcome.autoMiss&&!automaticOutcome.autoHit&&!automaticOutcome.critical){
+    if(target.spatialVisibility!=='master-only'&&!options.cuttingWordsResolved&&bardWindowSupported&&!automaticOutcome.autoMiss&&!automaticOutcome.autoHit&&!automaticOutcome.critical){
       const liveCombat=await loadCombatById(combat.id,db),liveSource=liveCombat.combatants.find(u=>u.id===attacker.id)!,liveTarget=liveCombat.combatants.find(u=>u.id===target.id)!;
       const parentId=(options.operationInput??input).operationId;
-      const base:WeaponInspirationCheckpoint={valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+      const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
       const pendingWords:CuttingWordsCheckpoint={status:'pending',base,actor,sourceHash:weaponTargetHash(liveSource),receipts:[...new Set([...(continuation?[continuation.operationId]:[]),parentId])]};
       if(await openCuttingWords(db,liveCombat,attacker.id,parentId,pendingWords)){
+        if(options.onInspirationPending)await options.onInspirationPending(db);
         const dto=toCombatDto(liveCombat,'MASTER');
         if(continuation)await db.combatOperation.update({where:{combatId_operationId:{combatId:combat.id,operationId:continuation.operationId}},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,cuttingWordsPending:true} as unknown as Prisma.InputJsonValue}});
         return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords};
@@ -1958,12 +1961,12 @@ export async function resolveAttack<TReaction = never>(
     }
     const valorBase=async()=>{
       const live=await loadCombatById(combat.id,db),source=live.combatants.find(u=>u.id===attacker.id)!,dest=live.combatants.find(u=>u.id===target.id)!;
-      const base:WeaponInspirationCheckpoint={valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:source.character?.version??source.creature?.version??0,targetRecordHash:weaponTargetHash(dest),input,turnSequence:combat.turnSequence??0,effectId:'valor',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};return{live,base};
+      const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:source.character?.version??source.creature?.version??0,targetRecordHash:weaponTargetHash(dest),input,turnSequence:combat.turnSequence??0,effectId:'valor',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};return{live,base};
     };
-    if(!options.valorResolved&&!continuation?.checkpoint.valorArmorHandled&&!options.forcedReaction&&!options.legendaryAction&&!options.onResolved&&!input.prepared&&!input.multiattackId&&!automaticOutcome.autoMiss&&!automaticOutcome.autoHit&&!automaticOutcome.critical){
+    if(!options.valorResolved&&!continuation?.checkpoint.valorArmorHandled&&bardWindowSupported&&!automaticOutcome.autoMiss&&!automaticOutcome.autoHit&&!automaticOutcome.critical){
       const{live,base}=await valorBase(),parentId=(options.operationInput??input).operationId;
       const{stageValor}=await import('./valor-inspiration.js');const cp=await stageValor(db,live,actor,base,'armor',[...new Set([...(options.cuttingWordsReceipts??[]),...(continuation?[continuation.operationId]:[]),parentId])]);
-      if(cp){const dto=toCombatDto(live,'MASTER');for(const operationId of cp.receipts)if(operationId!==parentId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,valorActor:actor} as unknown as Prisma.InputJsonValue}});return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords:cp};}
+      if(cp){if(options.onInspirationPending)await options.onInspirationPending(db);const dto=toCombatDto(live,'MASTER');for(const operationId of cp.receipts)if(operationId!==parentId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,valorActor:actor} as unknown as Prisma.InputJsonValue}});return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords:cp};}
     }
     const { hit, critical } = resolveAttackOutcome({
       naturalRoll: attackRoll,
@@ -2187,18 +2190,19 @@ export async function resolveAttack<TReaction = never>(
 
       hasSneak=!!sneakRoll;
       }
-      if(!options.cuttingWordsDamage&&attack.id!=='unarmed'&&!options.forcedReaction&&!options.legendaryAction&&!options.onResolved&&!input.prepared&&!input.multiattackId&&rolls.some(r=>r.kind==='damage'&&r.rolls.length>0)){
+      if(!options.cuttingWordsDamage&&attack.id!=='unarmed'&&bardWindowSupported&&rolls.some(r=>r.kind==='damage'&&r.rolls.length>0)){
         const{live,base}=await valorBase(),parentId=(options.operationInput??input).operationId;const{stageValor}=await import('./valor-inspiration.js');
         const cp=await stageValor(db,live,actor,base,'damage',[...new Set([...(options.cuttingWordsReceipts??[]),...(continuation?[continuation.operationId]:[]),parentId])],{components:pendingComponents,breakdowns:pendingBreakdowns,rolls:rolls.filter(r=>r.kind==='damage'),sneak:sneakAttackResult});
-        if(cp){const dto=toCombatDto(live,'MASTER');for(const operationId of cp.receipts)if(operationId!==parentId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,valorActor:actor} as unknown as Prisma.InputJsonValue}});return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords:cp};}
+        if(cp){if(options.onInspirationPending)await options.onInspirationPending(db);const dto=toCombatDto(live,'MASTER');for(const operationId of cp.receipts)if(operationId!==parentId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,valorActor:actor} as unknown as Prisma.InputJsonValue}});return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords:cp};}
       }
       // Dano já rolado, mas ainda sem resistências, PV, concentração ou morte.
-      if((!options.cuttingWordsDamage||options.offerCuttingWordsDamage) && target.spatialVisibility!=='master-only'&&!options.forcedReaction&&!options.legendaryAction&&!options.onResolved&&!input.multiattackId&&!input.prepared && pendingComponents.some(c=>c.rawAmount>0)&&rolls.some(r=>r.kind==='damage'&&r.rolls.length>0)){
+      if((!options.cuttingWordsDamage||options.offerCuttingWordsDamage) && target.spatialVisibility!=='master-only'&&bardWindowSupported && pendingComponents.some(c=>c.rawAmount>0)&&rolls.some(r=>r.kind==='damage'&&r.rolls.length>0)){
         const liveCombat=await loadCombatById(combat.id,db),liveSource=liveCombat.combatants.find(u=>u.id===attacker.id)!,liveTarget=liveCombat.combatants.find(u=>u.id===target.id)!;
         const parentId=(options.operationInput??input).operationId;
-        const base:WeaponInspirationCheckpoint={valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+        const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
         const pendingWords:CuttingWordsCheckpoint={status:'pending',base,actor,sourceHash:weaponTargetHash(liveSource),receipts:[...new Set([...(options.cuttingWordsReceipts??[]),...(continuation?[continuation.operationId]:[]),parentId])],damage:{components:pendingComponents,breakdowns:pendingBreakdowns,rolls:rolls.filter(r=>r.kind==='damage'),sneak:sneakAttackResult}};
         if(await openCuttingWords(db,liveCombat,attacker.id,parentId,pendingWords)){
+          if(options.onInspirationPending)await options.onInspirationPending(db);
           const dto=toCombatDto(liveCombat,'MASTER');
           for(const operationId of pendingWords.receipts)if(operationId!==parentId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,cuttingWordsPending:true} as unknown as Prisma.InputJsonValue}});
           return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords};

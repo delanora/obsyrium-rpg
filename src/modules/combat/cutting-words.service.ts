@@ -1,3 +1,4 @@
+import {bardAttackContinuation} from './bard-attack-continuation.js';
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
@@ -330,6 +331,7 @@ export async function decideCuttingWords(
   const last =
     remaining.length === 1 && !["confirm", "cancel"].includes(input.action);
   const continuation = { operationId: original.parentId, checkpoint: cp.base };
+  const attackFlow=bardAttackContinuation(cp.base,original.sourceActor,input.operationId);
   let changedCharacter: string | null = null;
   async function apply(db: Prisma.TransactionClient, combat: CombatSourced) {
     const live = wordsCheckpoint(
@@ -339,6 +341,7 @@ export async function decideCuttingWords(
         })
       ).snapshot,
     );
+    if(input.action!=="cancel")await attackFlow.assert(db,combat);
     const rows = await pendingRows(db, combatId, original.parentId),
       head = rows[0];
     if (
@@ -349,6 +352,8 @@ export async function decideCuttingWords(
     )
       throw new HttpError("A fila ou o turno mudou.", 409, "CONFLICT");
     if (input.action === "cancel") {
+      await attackFlow.cancel(db,combat);
+      Object.assign(combat,await loadCombatById(combat.id,db));
       await db.reactionOpportunity.updateMany({
         where: { combatId, kind: "cutting-words", status: "pending" },
         data: { status: "cancelled", resolvedAt: new Date() },
@@ -507,6 +512,8 @@ export async function decideCuttingWords(
       operationType: "cutting-words-decision",
       operationInput,
       inspirationContinuation: continuation,
+      forcedReaction:attackFlow.forcedReaction,
+      onResolved:attackFlow.onResolved,
       cuttingWordsResolved: true,
       cuttingWordsDamage: cp.damage,
       cuttingWordsReceipts: cp.receipts,
@@ -526,6 +533,7 @@ export async function decideCuttingWords(
         };
       },
     );
+  await attackFlow.publish();
   if (changedCharacter) await publishCharacter(changedCharacter);
   return sanitize(result);
 }
