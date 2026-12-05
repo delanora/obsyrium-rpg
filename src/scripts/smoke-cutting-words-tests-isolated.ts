@@ -716,6 +716,19 @@ try {
         .hpCurrent === null,
   );
   await reset();
+  const privateRequest=async(allowed:boolean,token=master.token)=>http(`/combat/${combat.id}/participants/${npc.id}/tests`,{kind:'ability',key:'strength',dc:99,privateWordsAllowed:allowed,expectedVersion:await version(),operationId:randomUUID()},token);
+  check('Jogador não abre oportunidade de rolagem privada',(await privateRequest(true,bard.token)).status===403);
+  const plain=await privateRequest(false);assert.equal(plain.status,200,JSON.stringify(plain.data));let privateTest=await prisma.combatTestRequest.findFirstOrThrow({where:{combatId:combat.id,status:'pending'}});let privateRoll=(await http('/dice/roll',{...body(privateTest),visibility:'private'},master.token)).data.roll;
+  check('Privado sem autorização não oferece Palavras',privateRoll.isPrivate&&!privateRoll.cuttingWordsPending&&!await word());
+  await reset();const opened=await privateRequest(true);assert.equal(opened.status,200,JSON.stringify(opened.data));privateTest=await prisma.combatTestRequest.findFirstOrThrow({where:{combatId:combat.id,status:'pending'}});const privateInput={...body(privateTest),visibility:'private'};const marker=delivered.length;privateRoll=(await http('/dice/roll',privateInput,master.token)).data.roll;
+  check('Mestre abre janela antes do veredito',privateRoll.isPrivate&&privateRoll.cuttingWordsPending&&(await verdicts())===0&&(await prisma.combatTestRequest.findUniqueOrThrow({where:{id:privateTest.id}})).status==='pending');
+  const hiddenCard=await word();check('Convite não contém total nem d20',hiddenCard.privateRoll&&hiddenCard.total===null&&hiddenCard.natural===null&&hiddenCard.attackName==='Rolagem reservada autorizada pelo Mestre');check('Outros jogadores não recebem convite',!await word(owner.token));
+  check('Retry não rola novamente no privado',(await http('/dice/roll',privateInput,master.token)).data.roll.id===privateRoll.id);
+  const confirmedPrivate=await action(hiddenCard,'confirm',master.token,{applies:true});assert.equal(confirmedPrivate.status,200,JSON.stringify(confirmedPrivate.data));const usePrivate={action:'use',expectedVersion:(await row()).version,expectedCombatVersion:await version(),operationId:randomUUID()};const privatePath=`/combat/cutting-words/${combat.id}/${hiddenCard.id}`;const reducedPrivate=await http(privatePath,usePrivate,bard.token);assert.equal(reducedPrivate.status,200,JSON.stringify(reducedPrivate.data));const storedPrivate=(await prisma.combatTestRequest.findUniqueOrThrow({where:{id:privateTest.id}})).result as any;
+  check('Resposta ao Bardo não expõe rolagem privada',reducedPrivate.data.roll===null);check('Servidor aplica dado e registra Reação no privado',storedPrivate.total<privateRoll.total&&!economyOf((await prisma.combatant.findUniqueOrThrow({where:{id:bardUnit.id}})).turnEconomy).reactionAvailable);check('Replay também esconde resultado',(await http(privatePath,usePrivate,bard.token)).data.roll===null);
+  await new Promise(resolve=>setTimeout(resolve,100));check('Rolagem privada não é emitida para jogador',!delivered.slice(marker).some((e:any)=>e.id===privateRoll.id||e.roll?.id===privateRoll.id));
+  await reset();await prisma.combatant.update({where:{id:npc.id},data:{spatialVisibility:'master-only'}});await privateRequest(true);privateTest=await prisma.combatTestRequest.findFirstOrThrow({where:{combatId:combat.id,status:'pending'}});privateRoll=(await http('/dice/roll',{...body(privateTest),visibility:'private'},master.token)).data.roll;check('Origem oculta não é revelada pela autorização',!privateRoll.cuttingWordsPending&&!await word());await prisma.combatant.update({where:{id:npc.id},data:{spatialVisibility:'visible'}});
+  await reset();
   r = await request();
   const parsed = tableRollSchema.parse(body(r));
   const forced = await resolveCombatTest(

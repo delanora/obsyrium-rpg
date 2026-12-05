@@ -118,6 +118,7 @@ export interface DeathSavePresentation {
 }
 
 export interface DiceRollDto {
+  masterOpenedWords?:boolean;
   /** Piso derivado: aplicado após todos os bônus, inclusive Inspiração posterior. */
   minimumTotal?: { value:number; baseTotal:number; label:string };
   /** D20 provisório: aguarda decisão antes de concluir o teste. */

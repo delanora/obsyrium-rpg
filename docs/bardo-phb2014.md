@@ -623,3 +623,36 @@ navegador. Sem publicação, restart, migrations ou geração Prisma.
 Permanecem em conclusão os beneficiários NPCs, múltiplas ocorrências de ataque
 mágico e a adjudicação de contextos privados/externos. Isso não transforma todas
 as magias do catálogo em execuções automáticas.
+
+## Décimo segundo bloco — oportunidade em teste reservado do Mestre
+
+Adjudicação aprovada: uma rolagem privada não anuncia automaticamente sua
+existência. Ao solicitar um teste de habilidade de uma origem visível, o Mestre
+pode marcar **Se eu rolar em privado, abrir uma oportunidade de Palavras sem
+revelar números**. A opção não existe para salvaguardas, que Palavras não altera.
+Ela também não oferece convite para uma origem escondida dos jogadores.
+
+Se o Mestre rolar em privado sem essa autorização, o fluxo reservado anterior
+permanece. Com a autorização, o servidor guarda o d20 e aguarda a decisão antes
+de registrar o veredito. O Bardo elegível recebe um convite reservado, sem valor
+do d20, total, CD ou nome específico do teste. Continuam necessárias a visão,
+audição, distância e ausência de imunidade a encanto; o Mestre confirma o que
+não é comprovável. Somente o Bardo decide gastar seu recurso e a Reação.
+
+Usar Palavras aplica o dado no servidor à rolagem persistida. O Mestre recebe o
+resultado reservado, enquanto a resposta HTTP ao Bardo e seu replay não contêm
+a rolagem. Ela não é publicada no canal de dados dos jogadores; o resultado no
+Registro permanece privado. O gasto da característica continua registrado.
+Recusar, cancelar e repetir não geram outro d20.
+
+Validação: 11 verificações novas e 227 regressões aprovadas no cluster/servidor
+próprios, incluindo o teste de WebSocket, autorização, ausência de convite sem
+consentimento, ocultação do total e replay, origem escondida e custos. A suíte
+ampliada de testes solicitados totaliza 53 verificações. Chromium com API
+simulada conferiu a escolha do Mestre, o payload, o convite sem números e o uso
+em celular; captura conferida. Typechecks e builds backend/frontend isolados
+aprovados. Nenhuma publicação ou reinicialização.
+
+Este bloco cobre testes de habilidade solicitados em combate. Não transforma
+ataques, dano ou rolagens externas privadas em resoluções automáticas. A
+conclusão do Bardo ainda inclui beneficiários NPCs e múltiplos ataques mágicos.

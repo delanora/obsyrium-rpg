@@ -40,7 +40,7 @@ async function context(
   if (
     request.kind === "save" ||
     request.status !== "pending" ||
-    roll.isPrivate ||
+    (roll.isPrivate && !roll.masterOpenedWords) ||
     roll.autoFail
   )
     return null;
@@ -141,9 +141,14 @@ export async function cuttingWordsTestCard(
     name: bard.name,
     ownerUserId: head.reactorUserId,
     rollerName: roller.name,
-    attackName: roll.label,
-    total: roll.total,
-    natural: roll.dice.find((d) => d.sides === 20 && !d.dropped)?.value ?? 0,
+    attackName: roll.isPrivate
+      ? "Rolagem reservada autorizada pelo Mestre"
+      : roll.label,
+    privateRoll: !!roll.isPrivate,
+    total: roll.isPrivate ? null : roll.total,
+    natural: roll.isPrivate
+      ? null
+      : (roll.dice.find((d) => d.sides === 20 && !d.dropped)?.value ?? 0),
     sides: bardicInspirationDie(f.level),
     canUse:
       head.reactorUserId === actor.userId &&
@@ -351,5 +356,9 @@ export async function decideCuttingWordsTest(
   }
   return actor.role === "MASTER"
     ? outcome
-    : { ...outcome, combat: hideMasterPrivateState(outcome.combat) };
+    : {
+        ...outcome,
+        roll: outcome.roll?.isPrivate ? null : outcome.roll,
+        combat: hideMasterPrivateState(outcome.combat),
+      };
 }

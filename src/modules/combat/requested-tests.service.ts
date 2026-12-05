@@ -29,7 +29,7 @@ export async function requestCombatTest(actor: CombatActor, combatId: string, co
   requireMaster(actor);
   return runSpatialOperation(actor, { ...input, combatId, combatantId }, 'combat-test-request', async (db, combat) => {
     if (!combat.combatants.some(item => item.id === combatantId)) throw new HttpError('Participante não encontrado.', 404);
-    await db.combatTestRequest.create({ data: { combatId, combatantId, kind: input.kind, key: input.key, dc: input.dc } });
+    await db.combatTestRequest.create({ data: { combatId, combatantId, kind: input.kind, key: input.key, dc: input.dc,...(input.privateWordsAllowed?{result:{kind:'requested-test-options',privateWordsAllowed:true}}:{}) } });
     return { combat: toCombatDto(combat, actor.role) };
   });
 }
@@ -71,7 +71,8 @@ export async function resolveCombatTest(
       return { roll: request.result as unknown as DiceRollDto, replayed: true };
     if (request.result && (request.result as unknown as DiceRollDto).clientId === input.clientId)
       throw new HttpError('Chave de rolagem reutilizada com outro payload.', 409, 'IDEMPOTENCY_KEY_REUSED');
-    if (request.result || request.status !== 'pending' || request.version !== input.expectedTestVersion || request.combat.status === 'ENDED')
+    const configured=(request.result as {kind?:string;privateWordsAllowed?:boolean}|null)?.kind==='requested-test-options';
+    if (request.result&&!configured || request.status !== 'pending' || request.version !== input.expectedTestVersion || request.combat.status === 'ENDED')
       throw new HttpError('Solicitação já resolvida, cancelada ou desatualizada.', 409, 'CONFLICT');
     await assertNoPendingWeapon(db,seed.combatId);
     const definition = requestedTestDefinition(request.kind as RequestedTestKind, request.key);
@@ -88,10 +89,11 @@ export async function resolveCombatTest(
       bonus = abilityModifier(unit.creature[definition.ability]);
     }
     const privateRoll = actor.role === 'MASTER' && input.visibility === 'private';
-    const result = await roll({ ...input, pendingCombatTestId: undefined, pendingEffectSaveId: undefined,
+    const rolled = await roll({ ...input, pendingCombatTestId: undefined, pendingEffectSaveId: undefined,
       pendingConcentrationSaveId: undefined, entity, ability: definition.ability,
       kind: request.kind === 'save' ? 'save' : 'skill', skillKey: request.kind === 'skill' ? request.key : undefined, toolKey: undefined, dice: [{ sides: 20 }], bonus,
       private: privateRoll, label: definition.label });
+    const result:DiceRollDto={...rolled,...(privateRoll&&configured&&(request.result as {privateWordsAllowed?:boolean}).privateWordsAllowed?{masterOpenedWords:true}:{})};
     // A rolagem fica persistida, sem decidir sucesso nem permitir um segundo d20.
     const inspiration = unit.character && !result.autoFail && !result.isPrivate ? await db.effectInstance.findFirst({ where: {
       targetEntityKind: 'character', targetEntityId: unit.character.id, status: 'active',

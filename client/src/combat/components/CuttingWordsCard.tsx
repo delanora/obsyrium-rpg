@@ -61,7 +61,7 @@ export function CuttingWordsCard({
         {value.rollerName} · {value.attackName}
       </p>
       <p>
-        {value.context === "damage" ? (
+        {value.privateRoll ? "O Mestre abriu esta oportunidade sem revelar a rolagem ou seu resultado." : value.context === "damage" ? (
           `Dano rolado: ${value.total}. Ainda não aplicado.`
         ) : (
           <>

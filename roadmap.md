@@ -40,6 +40,12 @@ movimento pausado até concluir as decisões. 19 verificações novas e 376 regr
 aprovadas; typecheck/build backend isolado. Sem publicação. NPCs, raios múltiplos
 e adjudicações privadas/externas continuam pendentes de fechamento.
 
+Teste reservado do Mestre: autorização explícita para oferecer Palavras, convite
+sem d20/total/CD, resultado e replay privados, custos no servidor. Sem convite
+para origem oculta; salvaguardas não entram. 11 verificações novas e 227 regressões,
+Chromium e builds/typechecks isolados aprovados. Sem publicação. Beneficiários
+NPCs e múltiplos ataques mágicos continuam em conclusão.
+
 ## 2. Estado atual em poucas linhas
 
 - **Núcleo jogável:** ficha, inventário, recursos/descansos, iniciativa, Action Economy, ataques, movimento, grid, cobertura parcial, condições, concentração, morte e realtime já têm fundações operacionais.

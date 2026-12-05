@@ -549,8 +549,9 @@ export interface CuttingWordsCardDto {
   ownerUserId: string | null;
   rollerName: string;
   attackName: string;
-  total: number;
-  natural: number;
+  privateRoll?:boolean;
+  total: number|null;
+  natural: number|null;
   sides: number;
   canUse: boolean;
   canDecline: boolean;
