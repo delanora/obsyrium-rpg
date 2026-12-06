@@ -2065,7 +2065,10 @@ export async function resolveAttack<TReaction = never>(
 
         // A expressão textual é derivada só para a rolagem (o crítico dobra os
         // DADOS da parcela e o modificador entra uma vez).
-        const damage = rollDice(damageExpression(spec), { crit: critical });
+        const damage = rollDice(damageExpression(spec), {
+          crit: critical,
+          rerollOnesAndTwos: index === 0 && attack.greatWeaponReroll === true,
+        });
         if (!damage) continue;
 
         let componentTotal = damage.total;
@@ -2079,7 +2082,9 @@ export async function resolveAttack<TReaction = never>(
         if (spec.count > 0 && spec.sides > 0) {
           breakdownParts.push({
             source: isPrimary ? 'weapon' : 'extra',
-            label: isPrimary ? 'Arma' : 'Dano extra',
+            label: damage.rerolls
+              ? `Arma · Armas Grandes (${damage.rerolls.map(({ index, original, replacement }) => `#${index + 1}: ${original}→${replacement}`).join(', ')})`
+              : isPrimary ? 'Arma' : 'Dano extra',
             // O número de dados reflete o crítico (o dado dobrado sai como 2d8).
             dice: `${damage.rolls.length}d${spec.sides}`,
             rolls: damage.rolls,

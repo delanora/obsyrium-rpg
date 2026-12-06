@@ -8,7 +8,6 @@ import type { FeatureChoiceOption } from './types.js';
 // Fica em módulo próprio para os três nunca saírem de sincronia.
 //
 // Defesa, Arquearia, Duelismo e Combate com Duas Armas têm efeitos derivados.
-// Armas Grandes aguarda um pipeline de rerrolagem de dados de arma (Fase 6).
 // Proteção aguarda reação, alcance e seleção de alvo (Fase 6).
 //
 // O livro proíbe escolher o MESMO estilo duas vezes: se o personagem receber
@@ -45,7 +44,8 @@ export const FIGHTING_STYLE_DUELING: FeatureChoiceOption = {
 export const FIGHTING_STYLE_GREAT_WEAPON: FeatureChoiceOption = {
   key: 'great-weapon-fighting',
   name: 'Combate com Armas Grandes',
-  description: 'Pode rerrolar 1 e 2 nos dados de dano de armas de duas mãos (usa o novo valor).',
+  description: 'Nos dados de dano da arma corpo a corpo de duas mãos ou versátil empunhada com duas mãos, rerrole cada 1 ou 2 uma vez e conserve o novo resultado.',
+  effect: { type: 'weaponAttackModifier', weaponCondition: 'greatWeapon', name: 'Combate com Armas Grandes' },
 };
 
 export const FIGHTING_STYLE_PROTECTION: FeatureChoiceOption = {

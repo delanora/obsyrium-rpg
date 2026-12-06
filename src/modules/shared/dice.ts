@@ -22,6 +22,7 @@ export interface DiceRollResult {
   rolls: number[];
   total: number;
   crit: boolean;
+  rerolls?: { index: number; original: number; replacement: number }[];
 }
 
 /** Rola um dado de `sides` lados (1..sides). */
@@ -92,13 +93,21 @@ export function parseDiceExpression(expression: string): DiceSpec | null {
  */
 export function rollDice(
   expression: string,
-  options: { crit?: boolean } = {},
+  options: { crit?: boolean; rerollOnesAndTwos?: boolean } = {},
+  draw: (sides: number) => number = rollDie,
 ): DiceRollResult | null {
   const spec = parseDiceExpression(expression);
   if (!spec) return null;
 
   const count = spec.count * (options.crit ? 2 : 1);
-  const rolls = Array.from({ length: count }, () => rollDie(spec.sides));
+  const rerolls: NonNullable<DiceRollResult['rerolls']> = [];
+  const rolls = Array.from({ length: count }, (_, index) => {
+    const original = draw(spec.sides);
+    if (!options.rerollOnesAndTwos || original > 2) return original;
+    const replacement = draw(spec.sides);
+    rerolls.push({ index, original, replacement });
+    return replacement;
+  });
   const diceTotal = rolls.reduce((sum, value) => sum + value, 0);
 
   return {
@@ -110,5 +119,6 @@ export function rollDice(
     // Dano nunca é negativo, mesmo com modificador negativo alto.
     total: Math.max(0, diceTotal + spec.modifier),
     crit: Boolean(options.crit),
+    ...(rerolls.length ? { rerolls } : {}),
   };
 }

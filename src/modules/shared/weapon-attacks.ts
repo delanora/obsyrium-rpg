@@ -286,6 +286,7 @@ export function deriveWeaponAttacks(input: WeaponAttackInput): CombatAttack[] {
   const arquearia = ajustes.find((item) => item.condition === 'rangedWeapon');
   const duelismo = ajustes.find((item) => item.condition === 'dueling');
   const duasArmas = ajustes.some((item) => item.condition === 'offhandAbility');
+  const armasGrandes = ajustes.some((item) => item.condition === 'greatWeapon');
 
   for (const slot of WEAPON_SLOTS) {
     const weapon = equippedWeaponIn(input.inventory, slot);
@@ -331,31 +332,32 @@ export function deriveWeaponAttacks(input: WeaponAttackInput): CombatAttack[] {
     const kind: WeaponAttackKind = details.weaponType === 'ranged' ? 'ranged' : 'melee';
     const choice = abilityFor(kind, finesse, modifiers);
 
-    attacks.push(
-      makeWeaponAttack({
-        id: `weapon:${weapon.id}`,
-        name: weapon.name,
-        weapon,
+    const ataquePrincipal = makeWeaponAttack({
+      id: `weapon:${weapon.id}`,
+      name: weapon.name,
+      weapon,
+      kind,
+      attackBonus: clampAttackBonus(choice.modifier + profBonus + magicAttack + bonusArquearia),
+      damageBonus: choice.modifier + magicDamage + bonusDuelismo,
+      ability: choice.ability,
+      abilityModifier: choice.modifier,
+      die,
+      dieCount,
+      notes: attackNote({
         kind,
-        attackBonus: clampAttackBonus(choice.modifier + profBonus + magicAttack + bonusArquearia),
-        damageBonus: choice.modifier + magicDamage + bonusDuelismo,
         ability: choice.ability,
-        abilityModifier: choice.modifier,
+        modifier: choice.modifier,
+        proficiency: profBonus,
+        twoHands,
         die,
-        dieCount,
-        notes: attackNote({
-          kind,
-          ability: choice.ability,
-          modifier: choice.modifier,
-          proficiency: profBonus,
-          twoHands,
-          die,
-          estilos: [...(bonusArquearia ? [`Arquearia +${bonusArquearia} (ataque)`] : []), ...(bonusDuelismo ? [`Duelismo +${bonusDuelismo} (dano)`] : [])],
-        }),
-        proficient,
-        ...(blocked === undefined ? {} : { blocked }),
+        estilos: [...(bonusArquearia ? [`Arquearia +${bonusArquearia} (ataque)`] : []), ...(bonusDuelismo ? [`Duelismo +${bonusDuelismo} (dano)`] : [])],
       }),
-    );
+      proficient,
+      ...(blocked === undefined ? {} : { blocked }),
+    });
+    if (armasGrandes && kind === 'melee' && !blocked && (twoHanded || twoHands))
+      ataquePrincipal.greatWeaponReroll = true;
+    attacks.push(ataquePrincipal);
 
     // Arremesso: variante à distância da arma arremessável.
     if (thrown && !blocked) {

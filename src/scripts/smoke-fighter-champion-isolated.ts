@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { prisma } from '../config/prisma.js';
+import { finalizeInitiative, nextTurn } from '../modules/combat/combat.service.js';
+import { aplicarSobrevivente } from '../modules/combat/fighter-turn.js';
+import { deriveAttackActionLimit, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
+import { computeMulticlassAdjustments, getClassDefinition, normalizeClassState, pendingFeatureChoices, restoreLongRestResources, restoreShortRestResources } from '../modules/shared/classes.js';
+import { halfProficiencyForAbility } from '../modules/shared/dnd5e.js';
+import { rollDice } from '../modules/shared/dice.js';
+import { deriveWeaponAttacks, type WeaponInventoryItem } from '../modules/shared/weapon-attacks.js';
+import { itemDetailsSchema } from '../modules/shared/item-details.js';
+import { setBroadcaster } from '../realtime/hub.js';
+
+const campeao = (level: number) => ({ classKey: 'fighter', subclass: 'champion', level });
+const ajustes = (nivel: number) => computeMulticlassAdjustments([campeao(nivel)], normalizeClassState({}));
+for (const [nivel, limite] of [[4, 1], [5, 2], [11, 3], [20, 4]]) {
+  assert.equal(deriveAttackActionLimit([campeao(nivel)]), limite);
+}
+assert.equal(deriveAttackActionLimit([campeao(5), { classKey: 'barbarian', subclass: '', level: 5 }]), 2);
+const economia = onTurnStart(9);
+for (const id of ['ataque', 'surto']) {
+  if (id === 'surto') grantActionSurge(economia);
+  recordAttack(economia, 3, id);
+  recordAttack(economia, 3, id, id);
+  recordAttack(economia, 3, id, id);
+  assert.throws(() => recordAttack(economia, 3, id, id));
+}
+assert.throws(() => grantActionSurge(economia));
+assert.equal(ajustes(2).critThreshold, null);
+assert.equal(ajustes(3).critThreshold, 19);
+assert.equal(ajustes(14).critThreshold, 19);
+assert.equal(ajustes(15).critThreshold, 18);
+const multiclasse = computeMulticlassAdjustments(
+  [campeao(7), { classKey: 'bard', subclass: '', level: 2 }], normalizeClassState({}),
+);
+for (const atributo of ['strength', 'dexterity', 'constitution'] as const)
+  assert.equal(halfProficiencyForAbility(multiclasse.halfProficiency, 3, atributo), 2);
+assert.equal(halfProficiencyForAbility(multiclasse.halfProficiency, 3, 'wisdom'), 1);
+const estilos = pendingFeatureChoices(getClassDefinition('fighter')!, 10, {
+  'fighter-fighting-style': ['archery'], 'paladin-fighting-style': ['defense'],
+}, 'champion').find((item) => item.featureId === 'champion-fighting-style');
+assert.ok(estilos && estilos.options.every((opcao) => !['archery', 'defense'].includes(opcao.key)));
+for (const [nivel, maximo] of [[9, 1], [12, 1], [13, 2], [16, 2], [17, 3], [20, 3]])
+  assert.equal(ajustes(nivel).resources.find((item) => item.id === 'indomitable')?.max, maximo);
+assert.equal(ajustes(17).resources.find((item) => item.id === 'action-surge')?.max, 2);
+const gasto = normalizeClassState({ used: { 'second-wind': 1, 'action-surge': 2, indomitable: 3 } });
+const breve = restoreShortRestResources(gasto, ajustes(17).resources);
+assert.equal(breve.used.indomitable, 3);
+assert.equal(breve.used['second-wind'] ?? 0, 0);
+assert.equal(breve.used['action-surge'] ?? 0, 0);
+assert.equal(restoreLongRestResources(gasto, ajustes(17).resources).used.indomitable ?? 0, 0);
+
+const dados = [1, 2, 2, 1, 3, 6];
+const critico = rollDice('2d6+3', { crit: true, rerollOnesAndTwos: true }, () => dados.shift()!);
+assert.deepEqual(critico?.rolls, [2, 1, 3, 6]);
+assert.deepEqual(critico?.rerolls, [
+  { index: 0, original: 1, replacement: 2 }, { index: 1, original: 2, replacement: 1 },
+]);
+assert.equal(critico?.total, 15);
+assert.equal(dados.length, 0);
+
+const espada: WeaponInventoryItem = {
+  id: 'lanca', name: 'Lança', slot: 'hand1', category: 'Arma',
+  details: itemDetailsSchema.parse({
+    weaponType: 'melee', properties: ['versatile', 'thrown'], damageDie: 6, versatileDie: 8,
+    rangeNormal: 6, rangeLong: 18,
+  }),
+};
+const escudo: WeaponInventoryItem = {
+  id: 'escudo', name: 'Escudo', slot: 'hand2', category: 'Escudo', details: itemDetailsSchema.parse({}),
+};
+const armas = (inventario: WeaponInventoryItem[], classe: 'fighter' | 'paladin') => deriveWeaponAttacks({
+  inventory: inventario, level: 2, weaponProficiencies: [],
+  abilities: { strength: 16, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
+  weaponAttackModifiers: computeMulticlassAdjustments(
+    [{ classKey: classe, level: 2, subclass: '' }],
+    normalizeClassState({ choices: { [`${classe}-fighting-style`]: ['great-weapon-fighting'] } }),
+  ).weaponAttackModifiers,
+});
+for (const classe of ['fighter', 'paladin'] as const) {
+  const ataques = armas([espada], classe);
+  assert.equal(ataques.find(a => a.id === 'weapon:lanca')?.greatWeaponReroll, true);
+  assert.equal(ataques.find(a => a.id === 'thrown:lanca')?.greatWeaponReroll, undefined);
+  assert.equal(ataques.find(a => a.id === 'unarmed')?.greatWeaponReroll, undefined);
+  assert.equal(armas([espada, escudo], classe)[0].greatWeaponReroll, undefined);
+}
+const duasMaos = { ...espada, details: itemDetailsSchema.parse({ weaponType: 'melee', properties: ['two-handed'], damageDie: 6 }) };
+assert.equal(armas([duasMaos], 'fighter')[0].greatWeaponReroll, true);
+assert.equal(armas([duasMaos, escudo], 'fighter')[0].greatWeaponReroll, undefined);
+
+const url = new URL(process.env.DATABASE_URL!);
+assert.equal(url.port, '55439');
+assert.equal(url.searchParams.get('schema'), 'smoke_cure_wounds');
+const [sentinela] = await prisma.$queryRaw<{ diretorio: string; esquema: string }[]>`
+  SELECT current_setting('data_directory') AS diretorio, current_schema() AS esquema
+`;
+assert.deepEqual(sentinela, { diretorio: '/tmp/obsyrium-cura-pg', esquema: 'smoke_cure_wounds' });
+assert.equal(await prisma.user.count(), 0);
+assert.equal(await prisma.combat.count(), 0);
+setBroadcaster({
+  toUser() {},
+  toPlayers() {},
+  toMasters() {},
+  toTable() {},
+  presence() {},
+  disconnectUser() {},
+});
+const usuarios: string[] = [];
+const combates: string[] = [];
+try {
+  const criar = async (role: 'MASTER' | 'PLAYER', nivel: number) => {
+    const usuario = await prisma.user.create({
+      data: { username: randomUUID(), passwordHash: 'fixture', displayName: 'Fixture Guerreiro', role },
+    });
+    usuarios.push(usuario.id);
+    const ficha = await prisma.character.create({
+      data: { userId: usuario.id, name: 'Campeão fixture', classes: [campeao(nivel)], hpCurrent: 50, hpMax: 100, constitution: 16 },
+    });
+    return { usuario, ficha };
+  };
+  const { usuario: mestre } = await criar('MASTER', 1);
+  const { usuario, ficha } = await criar('PLAYER', 18);
+  const outro = await criar('PLAYER', 17);
+  const combate = await prisma.combat.create({
+    data: { status: 'PENDING_INITIATIVE', combatants: { create: [
+      { kind: 'CHARACTER', name: ficha.name, characterId: ficha.id, ownerUserId: usuario.id, initiative: 20, initiativeRoll: 20, dexterityMod: 0 },
+      { kind: 'CHARACTER', name: outro.ficha.name, characterId: outro.ficha.id, ownerUserId: outro.usuario.id, initiative: 10, initiativeRoll: 10, dexterityMod: 0 },
+    ] } },
+  });
+  combates.push(combate.id);
+  const atual = () => prisma.character.findUniqueOrThrow({ where: { id: ficha.id } });
+  await Promise.all([finalizeInitiative(combate.id, 'MASTER'), finalizeInitiative(combate.id, 'MASTER')]);
+  assert.equal((await atual()).hpCurrent, 58);
+  const ator = { userId: mestre.id, username: mestre.username, role: 'MASTER' as const };
+  const avancar = async () => {
+    const estado = await prisma.combat.findUniqueOrThrow({ where: { id: combate.id } });
+    const pedido = { combatId: combate.id, operationId: randomUUID(), expectedVersion: estado.version };
+    await nextTurn(ator, pedido);
+    await nextTurn(ator, pedido);
+  };
+  await avancar();
+  assert.equal((await prisma.character.findUniqueOrThrow({ where: { id: outro.ficha.id } })).hpCurrent, 50);
+  await prisma.character.update({ where: { id: ficha.id }, data: { hpCurrent: 1, hpMax: 3 } });
+  await avancar();
+  assert.equal((await atual()).hpCurrent, 3);
+  const registro = await prisma.combat.findUniqueOrThrow({ where: { id: combate.id } });
+  assert.equal((registro.economyLog as { action?: string }[]).filter((item) => item.action === 'survivor').length, 2);
+  await prisma.character.update({ where: { id: ficha.id }, data: { hpCurrent: 0 } });
+  assert.equal(await prisma.$transaction(db => aplicarSobrevivente(db, ficha.id)), 0);
+  assert.equal((await atual()).hpCurrent, 0);
+  console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
+} finally {
+  await prisma.combat.deleteMany({ where: { id: { in: combates } } });
+  await prisma.character.deleteMany({ where: { userId: { in: usuarios } } });
+  await prisma.user.deleteMany({ where: { id: { in: usuarios } } });
+  await prisma.$disconnect();
+}

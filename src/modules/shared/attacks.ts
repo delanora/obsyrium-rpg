@@ -148,6 +148,7 @@ export type Attack = z.infer<typeof attackSchema>;
  * `parseJson` do que está gravado os descarta.
  */
 export interface CombatAttack extends Attack {
+  greatWeaponReroll?: true;
   derived?: boolean;
   blocked?: string;
   /**

@@ -193,7 +193,7 @@ export interface ClassFeatureResource {
     | 'spell'
     | 'other';
   /** Condição do ajuste derivado de arma (PHB 2014). */
-  weaponCondition?: 'rangedWeapon' | 'dueling' | 'offhandAbility';
+  weaponCondition?: 'rangedWeapon' | 'dueling' | 'offhandAbility' | 'greatWeapon';
   /** Identificador do toggle/recurso (ex.: 'rage'). Vazio = id da feature. */
   id?: string;
   /**
