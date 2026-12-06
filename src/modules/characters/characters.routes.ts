@@ -6,7 +6,8 @@ import { actionSurgeSchema, useActionSurge } from './action-surge.service.js';
 import { breathOptionsSchema, breathPreviewSchema, breathUseSchema, breathOptions, previewBreath, useBreath, assertBreathManualUseAllowed } from './dragonborn-breath.service.js';
 import { secondWindSchema, useSecondWind } from './second-wind.service.js';
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from './know-your-enemy.service.js';
-import { Router } from 'express';
+import { executarVinculo, opcoesVinculo, weaponBondSchema } from './weapon-bond.service.js';
+import { Router, type Request, type Response } from 'express';
 import { authenticate, requireRole } from '../auth/auth.middleware.js';
 import {
   createCharacterSchema,
@@ -786,3 +787,21 @@ charactersRouter.post('/:id/features/know-your-enemy', authenticate, requireRole
   }
   res.json(await conhecerInimigo(String(req.params.id), input.data));
 });
+
+charactersRouter.get('/me/features/weapon-bond/options', authenticate, async (req, res) => {
+  res.json(await opcoesVinculo({ ...actorFrom(req), role: req.user!.role }));
+});
+charactersRouter.get('/:id/features/weapon-bond/options', authenticate, requireRole('MASTER'), async (req, res) => {
+  res.json(await opcoesVinculo({ ...actorFrom(req), role: req.user!.role }, String(req.params.id)));
+});
+async function alterarVinculo(req: Request, res: Response) {
+  const parsed = weaponBondSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten() });
+    return;
+  }
+  res.json(await executarVinculo({ ...actorFrom(req), role: req.user!.role }, parsed.data,
+    req.params.id ? String(req.params.id) : undefined));
+}
+charactersRouter.post('/me/features/weapon-bond', authenticate, alterarVinculo);
+charactersRouter.post('/:id/features/weapon-bond', authenticate, requireRole('MASTER'), alterarVinculo);

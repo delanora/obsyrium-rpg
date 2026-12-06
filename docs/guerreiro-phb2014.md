@@ -131,4 +131,12 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
   servidor, com confirmação do Mestre quando a visão é indeterminada.
   O smoke verificou gastos, alcance, ocupação, permissões e replay. O
   Chromium conferiu o formulário de destino e a confirmação.
-- Os executores de Vínculo com Arma e Golpe Místico seguem pendentes.
+- Vínculo com Arma permite anunciar o ritual, confirmá-lo como Mestre,
+  manter duas armas identificadas pelo ID do inventário e substituir um
+  vínculo. A invocação coloca a arma original do inventário numa mão livre,
+  gastando Ação Bônus em combate. O smoke verificou arma mágica, limite,
+  permissões, custo e replay. O Chromium conferiu anúncio, confirmação
+  e invocação.
+- A invocação de arma fora do inventário ainda exige recuperação pelo
+  Mestre. A proteção contra desarme deve entrar no executor de Ataque
+  Desarmante. Golpe Místico segue pendente.

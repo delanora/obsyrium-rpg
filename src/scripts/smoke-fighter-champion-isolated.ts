@@ -23,6 +23,7 @@ import { levelDownCharacter, levelUpDraft } from '../modules/characters/characte
 import { usarCargaArcana } from '../modules/combat/arcane-charge.service.js';
 import { reunir } from '../modules/combat/battle-master-maneuvers.service.js';
 import { useActionSurge } from '../modules/characters/action-surge.service.js';
+import { executarVinculo, opcoesVinculo } from '../modules/characters/weapon-bond.service.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -371,6 +372,42 @@ try {
   assert.equal(narrado.assistido, true);
   assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 3);
   console.log('Reunir: elegibilidade, uso único, bônus de Carisma e reserva de PV temporários aprovados.');
+  const armas = ['lanca-fixture', 'adaga-fixture', 'espada-fixture'].map((id, indice) => ({
+    id, name: id, category: 'Arma', pair: indice, rarity: indice === 2 ? 'rare' : null,
+    slot: null, quantity: 1, details: { weaponType: 'melee' },
+  }));
+  await prisma.character.update({
+    where: { id: ficha.id },
+    data: { classes: [{ classKey: 'fighter', level: 3, subclass: 'eldritch-knight' }], classState: {}, inventory: armas },
+  });
+  const pedidoVinculo = async (armaId: string) => ({
+    armaId, operationId: randomUUID(), expectedVersion: (await atual()).version,
+  });
+  await executarVinculo(jogador, { ...await pedidoVinculo('lanca-fixture'), action: 'start' });
+  const confirmacao = { ...await pedidoVinculo('lanca-fixture'), action: 'confirm' as const, ritualConfirmado: true as const };
+  await assert.rejects(executarVinculo(jogador, confirmacao), /confirmada pelo Mestre/);
+  await executarVinculo(ator, confirmacao, ficha.id);
+  assert.equal((await executarVinculo(ator, confirmacao, ficha.id)).replayed, true);
+  await executarVinculo(jogador, { ...await pedidoVinculo('adaga-fixture'), action: 'start' });
+  await executarVinculo(ator, { ...await pedidoVinculo('adaga-fixture'), action: 'confirm', ritualConfirmado: true }, ficha.id);
+  await executarVinculo(jogador, { ...await pedidoVinculo('espada-fixture'), action: 'start' });
+  const terceira = { ...await pedidoVinculo('espada-fixture'), action: 'confirm' as const, ritualConfirmado: true as const };
+  await assert.rejects(executarVinculo(ator, terceira, ficha.id), /qual dos dois vínculos/);
+  await executarVinculo(ator, { ...terceira, substituirId: 'lanca-fixture' }, ficha.id);
+  assert.deepEqual((await opcoesVinculo(jogador)).vinculos.map(item => item.id), ['adaga-fixture', 'espada-fixture']);
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { turnEconomy: onTurnStart(9) } });
+  const invocar = {
+    ...await pedidoVinculo('espada-fixture'), action: 'summon' as const, mao: 'hand1' as const,
+    expectedCombatVersion: (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version,
+  };
+  await Promise.all([executarVinculo(jogador, invocar), executarVinculo(jogador, invocar)]);
+  const equipado = (await opcoesVinculo(jogador)).armas.find(arma => arma.id === 'espada-fixture');
+  assert.equal(equipado?.slot, 'hand1');
+  assert.equal((await opcoesVinculo(jogador)).armas.length, 3);
+  const aposInvocacao = await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } });
+  assert.equal(economyOf(aposInvocacao.turnEconomy).bonusActionUsed, true);
+  assert.equal(economyOf(aposInvocacao.turnEconomy).actionsUsed, 0);
+  console.log('Vínculo com Arma: ritual, arma mágica, substituição, invocação e replay aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.combat.deleteMany({ where: { id: { in: combates } } });

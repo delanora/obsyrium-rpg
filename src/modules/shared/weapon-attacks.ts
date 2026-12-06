@@ -78,7 +78,7 @@ const KIND_LABEL: Record<WeaponAttackKind, string> = {
   thrown: 'Arremesso',
 };
 
-function isWeaponCategory(category: string): boolean {
+export function isWeaponCategory(category: string): boolean {
   return category === 'Arma' || category === 'Cajado';
 }
 
