@@ -8,7 +8,7 @@ export const bardStateSchema = z.object({
       context: z.enum(["initiative", "check", "save"]),
       combatId: z.string().nullable(),
       combatantId: z.string().nullable(),
-      phase: z.enum(["inspiration", "peerless"]),
+      phase: z.enum(["inspiration", "peerless", "indomitable"]),
       effectId: z.string().nullable(),
       signature: z.string(),
       roll: z.unknown(),

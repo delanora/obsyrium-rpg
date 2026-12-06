@@ -5,7 +5,7 @@ import { newId } from "../utils";
 import type { Character } from "../types";
 type Pending = {
   id: string;
-  phase: "inspiration" | "peerless";
+  phase: "inspiration" | "peerless" | "indomitable";
   label: string;
   total: number;
   natural: number;
@@ -68,6 +68,8 @@ export function BardRollPrompt({
     }
   }
   if (masterView || !pending) return null;
+  const indomavel = pending.phase === "indomitable";
+  const titulo = indomavel ? "Indomável" : pending.phase === "peerless" ? "Perícia Inigualável" : "Inspiração de Bardo";
   return createPortal(
     <div className="modal-backdrop bard-roll-prompt">
       <section
@@ -96,24 +98,17 @@ export function BardRollPrompt({
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-label={
-          pending.phase === "peerless"
-            ? "Perícia Inigualável"
-            : "Inspiração de Bardo"
-        }
+        aria-label={titulo}
       >
-        <h3>
-          {pending.phase === "peerless"
-            ? "Perícia Inigualável"
-            : "Inspiração de Bardo"}
-        </h3>
+        <h3>{titulo}</h3>
         <p>
           {pending.label}: d20 {pending.natural} · total provisório{" "}
           {pending.total}
         </p>
         <p>
-          Decida antes de conhecer o resultado. Os dados já rolados serão
-          preservados.
+          {indomavel
+            ? "A salvaguarda falhou. Se usar Indomável, o novo resultado será obrigatório."
+            : "Decida antes de conhecer o resultado. Os dados já rolados serão preservados."}
         </p>
         {error ? <p role="alert">{error}</p> : null}
         <button
@@ -121,7 +116,7 @@ export function BardRollPrompt({
           disabled={busy}
           onClick={() => void decide(true)}
         >
-          Usar d{pending.sides}
+          {indomavel ? "Rerrolar salvaguarda" : `Usar d${pending.sides}`}
         </button>
         <button
           className="btn"

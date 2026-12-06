@@ -620,8 +620,78 @@ try {
       })
     ).status !== "active",
   );
+  const guerreiro = await make("PLAYER");
+  const alvo = { kind: "character" as const, id: guerreiro.c.id };
+  const ficha = () => prisma.character.findUniqueOrThrow({ where: { id: alvo.id } });
+  const desafio = state();
+  desafio.pendingConcentrationSaves[0].dc = 30;
+  await prisma.character.update({
+    where: { id: alvo.id },
+    data: { classes: [{ classKey: "fighter", level: 9 }], mechanicalState: json(desafio) },
+  });
+  await gift("character", alvo.id);
+  const tentativa = { ...input, entity: alvo, clientId: randomUUID(), pendingConcentrationSaveId: desafio.pendingConcentrationSaves[0].id };
+  const provisoria = await maybeSpecialBardSave(guerreiro.actor, tentativa, async () => ({
+    ...roll(2, "concentration"), actorUserId: guerreiro.u.id, clientId: tentativa.clientId,
+  }));
+  check("Inspiração vem antes de Indomável", provisoria?.roll.inspirationPending);
+  const decidiu = await decideBardRoll(guerreiro.actor, {
+    expectedVersion: (await ficha()).version, operationId: randomUUID(), use: true,
+  });
+  check("Falha após Inspiração preserva a Concentração para decidir",
+    decidiu.roll.bardRollPending && !decidiu.roll.inspirationPending &&
+    mechanicalStateOf((await ficha()).mechanicalState).concentration?.id === desafio.concentration?.id);
+  check("A janela de Indomável omite a CD", !decidiu.roll.label.includes("CD"));
+  const pedido = { expectedVersion: (await ficha()).version, operationId: randomUUID(), use: true };
+  const dois = await Promise.all([decideBardRoll(guerreiro.actor, pedido), decideBardRoll(guerreiro.actor, pedido)]);
+  check("Retry conserva o rerrolado e cobra um uso",
+    dois[0].roll.total === dois[1].roll.total && dois[0].replayed !== dois[1].replayed &&
+    (await ficha()).classState && ((await ficha()).classState as { used: Record<string, number> }).used.indomitable === 1);
+  check("O novo resultado não usa a Inspiração já consumida",
+    !(dois[0].roll.effectModifiers?.dice ?? []).some((item) => item.label === "Inspiração de Bardo"));
+  check("Concentração somente encerra após Indomável",
+    !mechanicalStateOf((await ficha()).mechanicalState).concentration);
+  const proxima = state();
+  proxima.pendingConcentrationSaves[0].dc = 30;
+  await prisma.character.update({ where: { id: alvo.id }, data: { mechanicalState: json(proxima) } });
+  const exausto = await maybeSpecialBardSave(guerreiro.actor, {
+    ...tentativa, clientId: randomUUID(), pendingConcentrationSaveId: proxima.pendingConcentrationSaves[0].id,
+  }, async () => roll(2, "concentration"));
+  check("Sem saldo, o teste resolve sem outra janela", !exausto?.roll.bardRollPending);
+  await prisma.character.update({
+    where: { id: alvo.id },
+    data: {
+      hpCurrent: 0, classState: {}, mechanicalState: json(addHpZeroUnconscious({}).state),
+      deathState: deathStateOf({ deathSaves: true }),
+    },
+  });
+  const combateIndomavel = await prisma.combat.create({
+    data: {
+      status: "ACTIVE", round: 1, currentIndex: 0, turnSequence: 1,
+      combatants: { create: { kind: "CHARACTER", characterId: alvo.id, name: "Guerreiro fixture", initiative: 20, dexterityMod: 0 } },
+    },
+  });
+  combats.push(combateIndomavel.id);
+  const risco = { ...deathInput, entity: alvo, clientId: randomUUID() };
+  const naturalUm = await maybeSpecialBardSave(guerreiro.actor, risco, async () => roll(1, "death-save"));
+  check("Um natural espera Indomável antes das duas falhas",
+    naturalUm?.roll.bardRollPending && deathStateOf((await ficha()).deathState).failures === 0);
+  await assert.rejects(
+    decideBardRoll(other.actor, { expectedVersion: (await ficha()).version, operationId: randomUUID(), use: true }, alvo.id),
+    (error: unknown) => (error as { status?: number }).status === 403,
+  );
+  const novo = await decideBardRoll(guerreiro.actor, {
+    expectedVersion: (await ficha()).version, operationId: randomUUID(), use: true,
+  });
+  const naturalNovo = novo.roll.dice.find((item) => item.sides === 20 && !item.dropped)!.value;
+  const veredito = deathSaveOutcome(naturalNovo, novo.roll.total);
+  const fichaFinal = await ficha();
+  check("A morte aplica as consequências naturais do novo dado", veredito.revived
+    ? fichaFinal.hpCurrent === 1
+    : deathStateOf(fichaFinal.deathState).failures === veredito.failures &&
+      deathStateOf(fichaFinal.deathState).successes === veredito.successes);
   console.log(
-    count + " verificações de Inspiração em Concentração/morte aprovadas.",
+    count + " verificações de Inspiração e Indomável em Concentração/morte aprovadas.",
   );
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: effects } } });

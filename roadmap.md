@@ -215,7 +215,7 @@
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |
-| Guerreiro | 🟡 Retomar o Fôlego e Surto de Ação publicados. Sobrevivente, Armas Grandes e ajustes do Campeão nos fontes | Indomável, Proteção e seus controles de resolução |
+| Guerreiro | 🟡 Retomar o Fôlego e Surto de Ação publicados. Campeão, Armas Grandes e Indomável em Concentração e morte nos fontes | Completar Indomável e Proteção, depois Mestre da Batalha e Cavaleiro Arcano |
 | Ladino | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Mago | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Monge | 🟡 Cobertura a auditar | Fechamento mecânico |

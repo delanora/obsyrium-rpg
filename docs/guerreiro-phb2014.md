@@ -21,10 +21,28 @@ em espelho isolado.
 ## Pendências
 
 - **Indomável.** A tabela de usos e a recuperação em descanso longo estão
-  validadas. Faltam a decisão pós-falha, a rerrolagem autoritativa e sua
-  integração com as salvaguardas, inclusive após Inspiração de Bardo.
+  validadas. Concentração e Testes contra a Morte de personagens têm decisão
+  persistida pós-falha, depois da Inspiração quando aplicável. O novo resultado
+  é obrigatório e é recalculado no resolvedor canônico sem reenviar os
+  modificadores opcionais originais. A janela de Indomável omite a CD.
+  Salvaguardas privadas mantêm o fluxo reservado existente.
+  Faltam salvaguardas de dano, efeitos e condições, solicitadas pelo Mestre
+  e livres cuja falha é confirmada pelo Mestre.
 - **Proteção.** Falta pausar o ataque antes do d20, adjudicar alcance e visão
   quando necessário, resolver a reação e aplicar a desvantagem.
-- Os controles, a validação em Chromium e a cobertura de privacidade dessas
-  duas decisões dependem da integração dos resolvedores. O fechamento da
-  classe base e do Campeão permanece em andamento.
+- O card de Indomável em Concentração e morte passou no Chromium com API
+  simulada. Faltam os controles e a validação das demais janelas.
+
+## Ponto de continuidade da implementação integral
+
+O Bloco A está em andamento. O recorte validado nesta rodada é Indomável
+em Concentração e morte. A suíte isolada de salvaguardas especiais passou
+com 39 verificações de Inspiração e Indomável, incluindo concorrência,
+replay, saldo, ordem das decisões e efeitos naturais do novo d20.
+
+O ponto exato de retomada é `src/modules/effects/save-inspiration.ts`.
+Estender o checkpoint da salvaguarda pendente para uma decisão de Indomável
+versionada após a Inspiração e antes de chamar os finalizadores de efeito
+e dano. Depois integrar os testes solicitados e livres, e completar Proteção
+nos ataques de arma e magia antes do d20. Blocos B, C e D aguardam o fechamento
+do Bloco A. Nenhum candidato de publicação foi preparado nesta rodada.

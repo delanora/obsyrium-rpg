@@ -9,6 +9,7 @@ import { SKILL_ABILITY, halfProficiencyForAbility } from "../shared/dnd5e.js";
 import { toCharacterDto, characterClassAdjustments } from "./characters.dto.js";
 import { hasPeerless } from "../combat/peerless-skill.js";
 import { spendBardDie } from "./bard-resource.js";
+import { indomitableResource, spendIndomitable } from "./indomitable.service.js";
 import {
   consumeInspirationForRoll,
   withPostRollDie,
@@ -276,7 +277,7 @@ export async function bardPendingOptions(row: Character) {
     natural: roll.dice.find((d) => d.sides === 20 && !d.dropped)?.value ?? 0,
     label: roll.label,
     sides:
-      pending.phase === "peerless"
+      pending.phase === "indomitable" ? 20 : pending.phase === "peerless"
         ? bardicInspirationDie(bardLevel(normalizeClassEntries(row.classes)))
         : Number(held?.definitionId?.split(".d")[1] ?? 6),
   };
@@ -363,6 +364,24 @@ export async function decideBardRoll(
           pending.effectId,
           roll,
         );
+      } else if (pending.phase === "indomitable") {
+        if (!pending.resolution || !indomitableResource(row))
+          throw new HttpError("Indomável indisponível.", 409, "INDOMITABLE_UNAVAILABLE");
+        const { rollTableDice } = await import("../dice/dice.service.js");
+        const resolution = pending.resolution;
+        const novo = await rollTableDice(
+          { userId: actor.userId, username: actor.username, displayName: actor.username, role: actor.role },
+          {
+            kind: resolution.kind === "death" ? "death-save" : "concentration",
+            entity: { kind: "character", id: row.id },
+            dice: [{ sides: 20 }],
+            ...(resolution.kind === "concentration" ? { pendingConcentrationSaveId: resolution.pendingId } : {}),
+          },
+          true,
+        );
+        if (novo.autoFail) throw new HttpError("Não há dado para rerrolar.", 409, "CONFLICT");
+        await spendIndomitable(db, row);
+        roll = { ...novo, id: roll.id, clientId: roll.clientId, label: `${roll.label} · Indomável` };
       } else {
         if (!hasPeerless(row))
           throw new HttpError("Perícia Inigualável indisponível.", 409);
@@ -377,12 +396,17 @@ export async function decideBardRoll(
     const fresh = await db.character.findUniqueOrThrow({
       where: { id: row.id },
     });
-    const next =
+    const pericia =
       sameContext && pending.context!=='save' && pending.phase === "inspiration" && hasPeerless(fresh);
+    const especial = await import("../dice/bard-special-saves.js");
+    const indomavel = sameContext && pending.phase === "inspiration" && pending.resolution &&
+      indomitableResource(fresh) &&
+      await especial.failedSpecialSave(db, { kind: "character", id: row.id }, pending.resolution, roll);
+    const next = Boolean(pericia || indomavel);
     if (next) {
-      pending.phase = "peerless";
+      pending.phase = indomavel ? "indomitable" : "peerless";
       pending.effectId = null;
-      pending.roll = {
+      pending.roll = indomavel ? especial.markIndomitablePending(roll) : {
         ...roll,
         inspirationPending: false,
         peerlessPending: true,
@@ -443,7 +467,7 @@ export async function decideBardRoll(
         result: snapshot as unknown as Prisma.InputJsonValue,
       },
     });
-    if(!next){const receipts=await db.mechanicalOperation.findMany({where:{entityKind:'character',entityId:row.id,snapshot:{path:['roll','id'],equals:roll.id}}});for(const receipt of receipts)await db.mechanicalOperation.update({where:{id:receipt.id},data:{snapshot:{...(receipt.snapshot as object),roll,signature:await (await import('../dice/bard-free-rolls.js')).bardEntitySignature(db,{kind:'character',id:row.id})} as unknown as Prisma.InputJsonValue}});}
+    if(!next || indomavel){const receipts=await db.mechanicalOperation.findMany({where:{entityKind:'character',entityId:row.id,snapshot:{path:['roll','id'],equals:roll.id}}});for(const receipt of receipts)await db.mechanicalOperation.update({where:{id:receipt.id},data:{snapshot:{...(receipt.snapshot as object),roll:snapshot.roll,signature:await (await import('../dice/bard-free-rolls.js')).bardEntitySignature(db,{kind:'character',id:row.id})} as unknown as Prisma.InputJsonValue}});}
     if (!next) {
       const prior = await db.characterOperation.findMany({
         where: {

@@ -22,7 +22,8 @@ import {
 import { appendCombatJournal } from "../combat/combat-journal.js";
 import { restoreTurnEconomyAfterRevival } from "../combat/combat.service.js";
 import { publishEffects } from "../effects/effects.service.js";
-import { stageBardRoll } from "../characters/bard-rolls.js";
+import { bardRollSignature, stageBardRoll } from "../characters/bard-rolls.js";
+import { indomitableResource } from "../characters/indomitable.service.js";
 import {
   bardEntitySignature,
   lockBardEntity,
@@ -34,6 +35,28 @@ import type { TableRollInput } from "./dice.schema.js";
 import type { DiceRollDto } from "./dice.dto.js";
 type Pending = NonNullable<ReturnType<typeof bardStateOf>["pendingRoll"]>;
 type Resolution = NonNullable<Pending["resolution"]>;
+
+export async function failedSpecialSave(
+  db: Prisma.TransactionClient,
+  entity: MechanicalEntity,
+  resolution: Resolution,
+  roll: DiceRollDto,
+): Promise<boolean> {
+  if (roll.autoFail || roll.isPrivate) return false;
+  const natural = roll.dice.find((d) => d.sides === 20 && !d.dropped)?.value;
+  if (natural === undefined) return false;
+  if (resolution.kind === 'death') return natural !== 20 && (natural === 1 || roll.total < 10);
+  const target = await loadConcentrationTarget(entity, db);
+  const pending = target.state.pendingConcentrationSaves.find((item) => item.id === resolution.pendingId);
+  return !!pending && roll.total < pending.dc;
+}
+
+export function markIndomitablePending(roll: DiceRollDto): DiceRollDto {
+  return {
+    ...roll, label: roll.kind === 'death-save' ? 'Teste contra a Morte' : 'Salvaguarda de Concentração',
+    bardRollPending: true, inspirationPending: false,
+  };
+}
 export type SpecialSavePublication = {
   entity: MechanicalEntity;
   combatId: string | null;
@@ -149,8 +172,7 @@ export async function maybeSpecialBardSave(
   prepare: (canonical: TableRollInput) => Promise<DiceRollDto>,
 ) {
   if (
-    !["concentration", "death-save"].includes(input.kind ?? "") ||
-    !input.clientId
+    !["concentration", "death-save"].includes(input.kind ?? "")
   )
     return null;
   const own = input.entity
@@ -163,6 +185,13 @@ export async function maybeSpecialBardSave(
       input.entity ?? { kind: "character", id: own?.id ?? "" },
     ),
     entity = seed.entity;
+  if (!input.clientId) {
+    const row = entity.kind === 'character'
+      ? await prisma.character.findUnique({ where: { id: entity.id } }) : null;
+    if (row && (indomitableResource(row) || bardStateOf(mechanicalStateOf(row.mechanicalState).bard).pendingRoll))
+      throw new HttpError('Informe a chave da rolagem.', 400, 'VALIDATION_ERROR');
+    return null;
+  }
   if (actor.role !== "MASTER" && seed.ownerUserId !== actor.userId)
     throw new HttpError(
       "Esta salvaguarda não pertence a você.",
@@ -300,7 +329,23 @@ export async function maybeSpecialBardSave(
           };
           await writeBardState(db, loaded, state);
         }
-      } else {
+      } else if (entity.kind === 'character' && await failedSpecialSave(db, entity, resolution, roll)) {
+        const row = await db.character.findUniqueOrThrow({ where: { id: entity.id } });
+        if (indomitableResource(row)) {
+          roll = markIndomitablePending(roll);
+          const state = mechanicalStateOf(loaded.state);
+          state.bard = {
+            ...bardStateOf(state.bard),
+            pendingRoll: {
+              id: randomUUID(), context: 'save', phase: 'indomitable', effectId: null,
+              signature: bardRollSignature(row), roll, resolution,
+              combatId: loaded.combat?.id ?? null, combatantId: loaded.combat?.combatantId ?? null,
+            },
+          };
+          await writeBardState(db, loaded, state);
+        }
+      }
+      if (!held && !roll.bardRollPending) {
         const final = await finishSpecialBardSave(
           db,
           entity,

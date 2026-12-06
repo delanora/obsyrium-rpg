@@ -37,7 +37,8 @@ try {
     calls = [];
   let label = "Concentração (Constituição) — CD 10",
     pending = true,
-    npc = false;
+    npc = false,
+    phase = "inspiration";
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", async (route) => {
     const r = route.request(),
@@ -80,7 +81,7 @@ try {
             ? {
                 id: "pending",
                 context: "save",
-                phase: "inspiration",
+                phase,
                 label,
                 total: 9,
                 natural: 9,
@@ -128,6 +129,16 @@ try {
     .click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(calls.at(-1).use, false);
+  phase = "indomitable";
+  pending = true;
+  await page.evaluate(() => window.mode("indomitable"));
+  const indomavel = page.getByRole("dialog", { name: "Indomável", exact: true });
+  await indomavel.waitFor();
+  assert.ok((await indomavel.innerText()).includes("novo resultado será obrigatório"));
+  await indomavel.getByRole("button", { name: "Rerrolar salvaguarda" }).click();
+  await indomavel.waitFor({ state: "detached" });
+  assert.equal(calls.at(-1).use, true);
+  assert.equal(calls.at(-1).total, undefined);
   npc = true;
   pending = true;
   await page.evaluate(() => window.mode("npc"));
@@ -139,7 +150,7 @@ try {
   assert.equal(calls.at(-1).expectedVersion, 5);
   assert.deepEqual(errors, []);
   console.log(
-    "Chromium: Concentração, morte, decisão de NPC, clique duplo e celular aprovados.",
+    "Chromium: Concentração, morte, decisão de NPC, Indomável, clique duplo e celular aprovados.",
   );
 } finally {
   await browser.close();
