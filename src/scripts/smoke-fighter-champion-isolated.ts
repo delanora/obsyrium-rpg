@@ -19,7 +19,7 @@ import { eldritchKnightUnrestrictedLimit } from '../modules/shared/spells/class-
 import { thirdCasterSpellcastingLimits } from '../modules/shared/spells/class-tables.js';
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from '../modules/characters/know-your-enemy.service.js';
 import { levelDownSchema, levelUpSchema } from '../modules/characters/characters.schema.js';
-import { levelDownCharacter, levelUpDraft } from '../modules/characters/characters.service.js';
+import { levelDownCharacter, levelUpDraft, setClassSpellbook } from '../modules/characters/characters.service.js';
 import { usarCargaArcana } from '../modules/combat/arcane-charge.service.js';
 import { reunir } from '../modules/combat/battle-master-maneuvers.service.js';
 import { useActionSurge } from '../modules/characters/action-surge.service.js';
@@ -27,6 +27,7 @@ import { executarVinculo, opcoesVinculo } from '../modules/characters/weapon-bon
 import { rollTableDice } from '../modules/dice/dice.service.js';
 import { attackSchema } from '../modules/combat/combat.schema.js';
 import { decideEffectSaveInspiration } from '../modules/effects/save-inspiration.js';
+import { concessoesArcanas } from '../modules/shared/spells/eldritch-knight-repertoire.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -53,6 +54,7 @@ assert.match(repertorioArcano(19, livres)!, /outras escolas/);
 assert.equal(repertorioArcano(20, livres), null);
 assert.equal(thirdCasterSpellcastingLimits('eldritch-knight', 3).spellsKnown, 3);
 assert.equal(thirdCasterSpellcastingLimits('eldritch-knight', 20).spellsKnown, 13);
+assert.deepEqual(concessoesArcanas(20).filter(concessao => concessao.livre).map(concessao => concessao.nivel), [3, 8, 14, 20]);
 
 const campeao = (level: number) => ({ classKey: 'fighter', subclass: 'champion', level });
 const mestreDaBatalha = (level: number) => ({ classKey: 'fighter', subclass: 'battle-master', level });
@@ -484,6 +486,29 @@ try {
   assert.equal(veredito.roll.dice.length, 2);
   assert.equal(normalizeClassState((await fichaAtualizada()).classState).used.indomitable, 1);
   console.log('Golpe Místico: acerto, fonte, consumo único e fim do turno seguinte aprovados.');
+  const salvoArcano = (ids: string[]) => setClassSpellbook({ ...jogador, displayName: usuario.displayName }, {
+    classKey: 'fighter', entries: ids.map(key => ({ key, prepared: false })),
+  });
+  const nivelArcano = (level: number) => prisma.character.update({ where: { id: ficha.id }, data: {
+    classes: [{ classKey: 'fighter', level, subclass: 'eldritch-knight' }, { classKey: 'wizard', level: 5, subclass: '' }],
+  } });
+  await nivelArcano(3);
+  const grimorio = await salvoArcano(repertorioInicial);
+  assert.equal(grimorio.spells.list.find(item => item.id === 'find-familiar')?.fighterGrant?.indice, 2);
+  await assert.rejects(salvoArcano(['fireball']), /acima do máximo/);
+  await nivelArcano(4);
+  const trocada = [...repertorioInicial.slice(0,-1), 'burning-hands'];
+  const aposTroca = await salvoArcano(trocada);
+  assert.deepEqual(aposTroca.spells.list.find(item => item.id === 'burning-hands')?.fighterGrant, {
+    indice: 2, substituidaNoNivel: 4,
+  });
+  await assert.rejects(salvoArcano(trocada.map(id => id === 'shield' ? 'mage-armor' : id)), /somente uma magia/);
+  await nivelArcano(5);
+  await assert.rejects(salvoArcano(trocada.map(id => id === 'shield' ? 'disguise-self' : id)), /concessão original/);
+  const novamente = await salvoArcano(trocada.map(id => id === 'burning-hands' ? 'disguise-self' : id));
+  assert.equal(novamente.spells.list.find(item => item.id === 'disguise-self')?.fighterGrant?.indice, 2);
+  await assert.rejects(salvoArcano(novamente.spells.list.map(item => item.id).filter(id => id !== 'mage-hand')), /truques já conhecidos/);
+  console.log('Repertório do Cavaleiro Arcano: concessão original, troca única e limite por classe aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   const gruposDeMagia = await prisma.spellCast.findMany({

@@ -237,6 +237,7 @@ export interface TransferTarget {
 }
 
 export interface Spell {
+  fighterGrant?: { indice: number; substituidaNoNivel?: number };
   magicalSecret?: boolean;
   id: string;
   name: string;
@@ -768,7 +769,7 @@ export interface ClassEntry {
     spellsKnown: number | null;
     /** Teto de magias comuns, descontando os Segredos Mágicos normais. */
     ordinarySpellsKnown?: number | null;
-    unrestrictedSchoolChoices?: { max: number; schools: string[] };
+    unrestrictedSchoolChoices?: { max: number; schools: string[]; grants?: number[] };
     /** Nível máximo de magia conjurável nesta classe. */
     maxSpellLevel: number;
     /** Tamanho do grimório (só Mago); `null` nas demais. */

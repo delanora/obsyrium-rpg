@@ -172,13 +172,14 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
           </div>
 
           <p className="config-note">
-            Liste as magias da lista de {third ? 'Mago' : entry.className}.{' '}
+            Liste as magias da lista de {third || livres ? 'Mago' : entry.className}.{' '}
             {totalLimit !== null
               ? `Máximo de ${totalLimit} magia(s) de 1º nível ou superior.`
               : preparedLimit !== null
                 ? `Marque até ${preparedLimit} como preparada(s).`
                 : ''}
           </p>
+          {livres && <p className="config-note">Só concessões livres aceitam outras escolas após uma substituição. Cada novo nível após o 3º permite trocar uma magia.</p>}
 
           {visible.length === 0 ? (
             <p className="empty-hint">Nenhuma magia disponível neste nível.</p>
@@ -187,6 +188,7 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
               {visible.map((spell) => {
                 const selected = selection.has(spell.key);
                 const prepared = selection.get(spell.key) ?? false;
+                const concessao = current.find(item => item.id === spell.key)?.fighterGrant?.indice;
                 return (
                   <li className="spell-picker-item" key={spell.key}>
                     <label className="spell-picker-main">
@@ -195,6 +197,7 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
                     </label>
                     <span className="spell-picker-meta">
                       {SPELL_LEVEL_LABELS[spell.level]} · {spell.school}
+                      {concessao !== undefined && livres?.grants?.includes(concessao) ? ' · Concessão livre' : ''}
                     </span>
                     {preparedLimit !== null && selected ? (
                       <label className="spell-picker-prepared">

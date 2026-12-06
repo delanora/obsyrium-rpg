@@ -200,6 +200,10 @@ export const spellSchema = z.object({
    * as linhas com `classKey: 'cleric'`, nunca uma lista global de preparadas.
    */
   classKey: shortText(40).default(''),
+  fighterGrant: z.object({
+    indice: z.number().int().min(0).max(12),
+    substituidaNoNivel: z.number().int().min(4).max(20).optional(),
+  }).optional(),
   /**
    * Magia DERIVADA de juramento (Prompt 6.3), não gravada: sempre preparada, fora
    * do limite e não removível. Nunca vai ao banco — só o DTO a marca assim.

@@ -2,6 +2,7 @@ import { ferramentaEstudanteDaGuerra } from '../shared/battle-master.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import { SPELL_SCHOOL_LABELS } from '../shared/spells/index.js';
 import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS } from '../shared/spells/class-lists.js';
+import { concessoesArcanas } from '../shared/spells/eldritch-knight-repertoire.js';
 import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
 import { adjustBarbarianPassives, barbarianClassStateForArmor, barbarianProfile } from '../shared/barbarian.js';
 import { effectiveMaxHp, effectiveSpeed, mechanicalStateOf, deriveConditionEffects } from '../shared/conditions.js';
@@ -191,7 +192,7 @@ export interface ClassEntryDto {
     spellsKnown: number | null;
     /** Teto de magias comuns, descontando os Segredos Mágicos normais. */
     ordinarySpellsKnown?: number | null;
-    unrestrictedSchoolChoices?: { max: number; schools: string[] };
+    unrestrictedSchoolChoices?: { max: number; schools: string[]; grants: number[] };
     /** Nível máximo de magia conjurável nesta classe (0 = ainda não conjura). */
     maxSpellLevel: number;
     /** Tamanho do grimório (só Mago); `null` nas demais. */
@@ -624,6 +625,10 @@ export function toCharacterDto(
     slotsUsed: {},
     pactMagic: { used: 0 },
   });
+  const nivelArcano = classEntries.find(entry => entry.classKey === 'fighter' &&
+    findSubclass(getClassDefinition(entry.classKey), entry.subclass)?.id === 'eldritch-knight')?.level ?? 0;
+  const limiteArcano = thirdCasterSpellcastingLimits('eldritch-knight', nivelArcano).spellsKnown ?? 0;
+  spells.list = spells.list.filter(spell => !spell.fighterGrant || spell.classKey !== 'fighter' || spell.fighterGrant.indice < limiteArcano);
   // O uso de Pact Magic é PERSISTIDO, mas o pool é DERIVADO do nível de Bruxo
   // (`pactSlots`): a leitura nunca devolve uso acima do total — nem uso positivo
   // de quem não tem Bruxo (PHB 2014, pool próprio).
@@ -820,6 +825,7 @@ export function toCharacterDto(
         unrestrictedSchoolChoices: {
           max: eldritchKnightUnrestrictedLimit(entry.level),
           schools: THIRD_CASTER_SCHOOLS[subclassDefinition.id].map(school => SPELL_SCHOOL_LABELS[school]),
+          grants: concessoesArcanas(entry.level).filter(grant => grant.livre).map(grant => grant.indice),
         },
       } : {}),
       maxSpellLevel: limits?.maxSpellLevel ?? 0,

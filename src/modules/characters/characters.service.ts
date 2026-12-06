@@ -98,6 +98,7 @@ import {
   type SpellsStateInput,
 } from './characters.schema.js';
 import { validateSpellbook } from '../shared/spells/spellbook.js';
+import { reconciliarConcessoesArcanas } from '../shared/spells/eldritch-knight-repertoire.js';
 import { trocarManobraNoLevelUp } from '../shared/battle-master.js';
 import {
   applySaveProficiencies,
@@ -3286,6 +3287,10 @@ export async function setClassSpellbook(
       slotsUsed: {},
       pactMagic: { used: 0 },
     });
+    const concessoesArcanas = subclassDefinition?.id === 'eldritch-knight' ? reconciliarConcessoesArcanas(
+      entry.level, stored.list.filter(spell => spell.classKey === 'fighter'), spells.map(spell => spell.key),
+    ) : null;
+    if (concessoesArcanas?.error) throw new HttpError(concessoesArcanas.error, 400);
     // Mantém as magias que NÃO são desta classe (texto livre ou de outra classe).
     const others = stored.list.filter((spell) => spell.classKey !== entry.classKey);
     const list = [
@@ -3298,6 +3303,7 @@ export async function setClassSpellbook(
         prepared: spell.prepared,
         description: spell.description,
         classKey: entry.classKey,
+        ...(concessoesArcanas?.grants.has(spell.key) ? { fighterGrant: concessoesArcanas.grants.get(spell.key) } : {}),
       })),
     ];
 

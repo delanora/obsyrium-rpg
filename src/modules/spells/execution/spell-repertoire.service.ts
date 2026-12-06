@@ -8,6 +8,7 @@ import { parseJson } from '../../shared/json.js';
 import { abilityModifier } from '../../shared/dnd5e.js';
 import { spellsStateSchema, type SpellsStateInput } from '../../characters/characters.schema.js';
 import { getSpell } from '../../shared/spells/index.js';
+import { thirdCasterSpellcastingLimits } from '../../shared/spells/class-tables.js';
 import {
   alwaysPreparedSpellIds,
   manualPreparationLimit,
@@ -172,8 +173,11 @@ function characterViews(row: RepertoireSnapshot['character'] & object): SourceRe
     const secrets=classKey==='bard'?bardMagicalSecrets(row.classes,row.classState):[];
     const secretIds=new Set(secrets.map(s=>s.spell.id));
     const rows: RepertoireSpellView[] = [];
+    const limiteArcano = subclassId === 'eldritch-knight'
+      ? thirdCasterSpellcastingLimits(subclassId, entry.level).spellsKnown ?? 0 : null;
     for (const spell of list) {
       if (spell.classKey !== classKey || spell.magicalSecret) continue;
+      if (limiteArcano !== null && spell.fighterGrant && spell.fighterGrant.indice >= limiteArcano) continue;
       const resolved = getSpell(spell.id);
       // Linha de magia fora do catálogo é ignorada pelo repertório (texto livre
       // não é conjurável pela engine).

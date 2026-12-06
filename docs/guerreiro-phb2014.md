@@ -119,12 +119,13 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
   Guerreiro, truques de qualquer escola e até 1/2/3/4 magias de outras
   escolas nos níveis 3/8/14/20. A validação usa as concessões acumuladas.
   O smoke do Guerreiro e o seletor móvel em Chromium passaram.
-- O editor legou a edição integral do livro. A aquisição e substituição
-  no Level Up ainda precisam vincular cada magia à concessão original,
-  inclusive quando uma concessão irrestrita estiver preenchida por uma
-  magia de Abjuração ou Evocação. O próximo ponto é
-  `applyLevelUp` em `src/modules/characters/characters.service.ts` e o
-  contrato de escolhas consumido por `LevelUpDialog`.
+- O editor de magias do resumo do Level Up grava a concessão original.
+  Uma magia de Abjuração ou Evocação pode ocupar uma concessão livre,
+  preservando essa liberdade numa troca futura. A escolha nova usa o
+  círculo da concessão e uma substituição, a cada nível após o 3º, usa o
+  círculo atual da classe. O smoke conferiu a troca única e o limite por
+  classe em multiclasse. As fichas legadas preservam as magias válidas e
+  recebem as concessões inferidas ao salvar.
 - Carga Arcana aproveita o Surto no mesmo turno e permite um teleporte de
   até 9 m, antes ou depois da Ação adicional. Está na Hotbar e no painel do
   Mestre. O destino é informado em metros e revalidado no grid pelo
