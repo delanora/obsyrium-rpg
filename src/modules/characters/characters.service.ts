@@ -98,6 +98,7 @@ import {
   type SpellsStateInput,
 } from './characters.schema.js';
 import { validateSpellbook } from '../shared/spells/spellbook.js';
+import { trocarManobraNoLevelUp } from '../shared/battle-master.js';
 import {
   applySaveProficiencies,
   averageHitDie,
@@ -724,7 +725,7 @@ async function applyLevelUp(
   // A Expertise só aceita o que o personagem JÁ domina: as opções da escolha
   // saem das perícias marcadas na ficha e das ferramentas dela — o servidor
   // recusa qualquer coisa fora dessa lista.
-  const nextChoices = resolveFeatureChoices(
+  const escolhasResolvidas = resolveFeatureChoices(
     definition,
     newClassLevel,
     input.choices,
@@ -739,6 +740,13 @@ async function applyLevelUp(
       ),
     },
   );
+  const trocaDeManobra = input.trocaManobra ? trocarManobraNoLevelUp(
+    { classKey: definition.key, level: newClassLevel, subclass },
+    classState.choices,
+    escolhasResolvidas,
+    input.trocaManobra,
+  ) : null;
+  const nextChoices = trocaDeManobra?.escolhas ?? escolhasResolvidas;
   if (!sameFeatureChoices(nextChoices, classState.choices)) {
     data.classState = { ...classState, choices: nextChoices };
   }
@@ -983,7 +991,7 @@ async function applyLevelUp(
   // Aumento de Atributo/Talento e as escolhas não existem em nenhum outro lugar
   // da ficha. Ver shared/level-history.ts.
   const addedChoices: Record<string, string[]> = {};
-  for (const [featureId, keys] of Object.entries(nextChoices)) {
+  for (const [featureId, keys] of Object.entries(escolhasResolvidas)) {
     const previous = classState.choices[featureId] ?? [];
     const same =
       previous.length === keys.length && previous.every((value, index) => value === keys[index]);
@@ -1004,6 +1012,7 @@ async function applyLevelUp(
     abilityIncreases: grantedAbilities,
     feat: grantedFeat,
     choices: addedChoices,
+    ...(trocaDeManobra ? { trocaManobra: trocaDeManobra.registro } : {}),
     subclass: grantedSubclass,
     skills: [...new Set(grantedSkills)],
     proficiencies: grantedProficiencies,
@@ -1215,6 +1224,10 @@ export async function levelDownCharacter(
     (featureId) => featureId in choices,
   );
   for (const featureId of revertedChoices) delete choices[featureId];
+  const troca = record?.trocaManobra;
+  if (troca && choices[troca.concessao]?.includes(troca.nova)) {
+    choices[troca.concessao] = choices[troca.concessao].map(chave => chave === troca.nova ? troca.anterior : chave);
+  }
 
   const skills = normalizeSkills(target.skills);
   const revertedSkills = [...new Set(record?.skills ?? [])].filter(

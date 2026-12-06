@@ -46,6 +46,7 @@ export interface LevelHistoryRecord {
   feat: { id: string; name: string } | null;
   /** Escolhas de característica feitas NESTE nível (`{ [featureId]: [opções] }`). */
   choices: Record<string, string[]>;
+  trocaManobra?: { anterior: string; nova: string; concessao: string };
   /** Subclasse escolhida neste nível ('' quando não houve escolha). */
   subclass: string;
   /** Perícias que ficaram proficientes por causa deste nível. */
@@ -133,6 +134,10 @@ export function normalizeLevelHistory(input: unknown): LevelHistoryRecord[] {
     }
 
     const skills = proficiencyList(source.skills).slice(0, 12);
+    const troca = source.trocaManobra as Record<string, unknown> | undefined;
+    const anterior = str(troca?.anterior, 80);
+    const nova = str(troca?.nova, 80);
+    const concessao = str(troca?.concessao, 60);
 
     records.push({
       classKey,
@@ -151,6 +156,8 @@ export function normalizeLevelHistory(input: unknown): LevelHistoryRecord[] {
       abilityIncreases: increases,
       feat: featId === '' ? null : { id: featId, name: str(featSource?.name, 120) },
       choices,
+      ...(anterior && nova && ['maneuvers', 'maneuvers-7', 'maneuvers-10'].includes(concessao)
+        ? { trocaManobra: { anterior, nova, concessao } } : {}),
       subclass: str(source.subclass, 120),
       skills,
       proficiencies: normalizeProficienciesOrNull(source.proficiencies),

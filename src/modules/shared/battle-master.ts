@@ -1,4 +1,5 @@
-import { getMulticlassFeatures, normalizeClassEntries, normalizeClassState } from './classes.js';
+import { HttpError } from '../../lib/http-error.js';
+import { featuresWithSubclass, findSubclass, getClassDefinition, getMulticlassFeatures, normalizeClassEntries, normalizeClassState } from './classes.js';
 import { abilityModifier, proficiencyBonus } from './dnd5e.js';
 import { getTool } from './tools/index.js';
 
@@ -24,6 +25,41 @@ export function perfilSuperioridade(
     faces: nivel >= 18 ? 12 : nivel >= 10 ? 10 : 8,
     atributo: chave,
     cd: 8 + proficiencyBonus(nivelTotal) + abilityModifier(atributos[chave]),
+  };
+}
+
+export interface TrocaManobra {
+  anterior: string;
+  nova: string;
+}
+
+export function trocarManobraNoLevelUp(
+  classe: { classKey: string; level: number; subclass: string },
+  escolhasAtuais: Record<string, string[]>,
+  escolhasNovas: Record<string, string[]>,
+  troca: TrocaManobra,
+) {
+  const guerreiro = getClassDefinition(classe.classKey);
+  const subclasse = findSubclass(guerreiro, classe.subclass);
+  if (!guerreiro || guerreiro.key !== 'fighter' || subclasse?.id !== 'battle-master' ||
+      ![7, 10, 15].includes(classe.level)) {
+    throw new HttpError('Você só pode trocar uma manobra ao aprender novas manobras do Mestre da Batalha.', 400);
+  }
+  const concessoes = featuresWithSubclass(guerreiro, classe.subclass)
+    .filter(caracteristica => (caracteristica.id === 'maneuvers' || caracteristica.id.startsWith('maneuvers-')) &&
+      caracteristica.choice && caracteristica.level <= classe.level);
+  const anterior = concessoes.find(caracteristica => caracteristica.level < classe.level &&
+    escolhasAtuais[caracteristica.id]?.includes(troca.anterior));
+  if (!anterior || !anterior.choice?.options.some(opcao => opcao.key === troca.nova) ||
+      concessoes.some(caracteristica => escolhasNovas[caracteristica.id]?.includes(troca.nova))) {
+    throw new HttpError('A troca exige uma manobra conhecida e uma substituta diferente das já escolhidas.', 400);
+  }
+  return {
+    escolhas: {
+      ...escolhasNovas,
+      [anterior.id]: escolhasNovas[anterior.id].map(id => id === troca.anterior ? troca.nova : id),
+    },
+    registro: { ...troca, concessao: anterior.id },
   };
 }
 

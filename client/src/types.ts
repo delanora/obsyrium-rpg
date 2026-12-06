@@ -1573,6 +1573,7 @@ export interface LevelUpRequest {
    * Explorador Nato do patrulheiro): `{ [id da característica]: [opções] }`.
    */
   choices?: Record<string, string[]>;
+  trocaManobra?: { anterior: string; nova: string };
 }
 
 /**

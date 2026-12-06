@@ -18,6 +18,8 @@ import { validateSpellbook } from '../modules/shared/spells/spellbook.js';
 import { eldritchKnightUnrestrictedLimit } from '../modules/shared/spells/class-lists.js';
 import { thirdCasterSpellcastingLimits } from '../modules/shared/spells/class-tables.js';
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from '../modules/characters/know-your-enemy.service.js';
+import { levelDownSchema, levelUpSchema } from '../modules/characters/characters.schema.js';
+import { levelDownCharacter, levelUpDraft } from '../modules/characters/characters.service.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -256,6 +258,34 @@ try {
   ]);
   assert.equal(iniciativas.filter(item => item.status === 'fulfilled').length, 1);
   assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 5);
+  const manobras = ['rally', 'parry', 'trip-attack'];
+  await prisma.character.update({
+    where: { id: outro.ficha.id },
+    data: {
+      classes: [mestreDaBatalha(6)],
+      classState: { choices: { maneuvers: manobras } },
+      creationFinalized: false,
+    },
+  });
+  const atorGuerreiro = { userId: outro.usuario.id, username: outro.usuario.username, displayName: outro.usuario.displayName };
+  const levelUp = levelUpSchema.parse({
+    classKey: 'fighter', hp: 'average',
+    choices: { 'maneuvers-7': ['riposte', 'precision-attack'] },
+    trocaManobra: { anterior: 'rally', nova: 'menacing-attack' },
+  });
+  const fichaAtualizada = () => prisma.character.findUniqueOrThrow({ where: { id: outro.ficha.id } });
+  const antes = await fichaAtualizada();
+  await assert.rejects(levelUpDraft(atorGuerreiro, {
+    ...levelUp, trocaManobra: { anterior: 'rally', nova: 'riposte' },
+  }, 7), /diferente das já escolhidas/);
+  assert.equal((await fichaAtualizada()).version, antes.version);
+  await levelUpDraft(atorGuerreiro, levelUp, 7);
+  const escolhas = normalizeClassState((await fichaAtualizada()).classState).choices;
+  assert.deepEqual(escolhas.maneuvers, ['menacing-attack', 'parry', 'trip-attack']);
+  assert.deepEqual(escolhas['maneuvers-7'], ['riposte', 'precision-attack']);
+  await assert.rejects(levelUpDraft(atorGuerreiro, levelUp, 7), /não há mais níveis/);
+  await levelDownCharacter(outro.ficha.id, { ...ator, displayName: mestre.displayName }, levelDownSchema.parse({ classKey: 'fighter' }));
+  assert.deepEqual(normalizeClassState((await fichaAtualizada()).classState).choices, { maneuvers: manobras });
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.combat.deleteMany({ where: { id: { in: combates } } });

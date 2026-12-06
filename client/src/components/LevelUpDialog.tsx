@@ -76,6 +76,8 @@ export function LevelUpDialog({
   const [skillChoice, setSkillChoice] = useState('');
   /** Escolhas de característica do nível novo (Estilo de Luta, Inimigo Favorito). */
   const [choicePicks, setChoicePicks] = useState<Record<string, string[]>>({});
+  const [manobraAnterior, setManobraAnterior] = useState('');
+  const [manobraNova, setManobraNova] = useState('');
   const [hp, setHp] = useState<HpMode>('average');
   const [asiMode, setAsiMode] = useState<AsiMode>('ability');
   const [abilityMode, setAbilityMode] = useState<'one' | 'two'>('two');
@@ -195,6 +197,14 @@ export function LevelUpDialog({
     return [...own, ...fromSubclass];
   }, [entry, option, newLevel, needsSubclass, subclass, restrictExpertise]);
 
+  const novasManobras = classKey === 'fighter' ? pendingChoices.find(item =>
+    item.featureId === `maneuvers-${newLevel}` && [7, 10, 15].includes(newLevel)) : undefined;
+  const manobrasConhecidas = novasManobras && entry ? entry.featureChoices
+    .filter(item => item.level < newLevel && (item.featureId === 'maneuvers' || item.featureId.startsWith('maneuvers-')))
+    .flatMap(item => item.options.filter(opcao => item.chosen.includes(opcao.key))) : [];
+  const alternativasDeManobra = novasManobras?.options
+    .filter(opcao => !choicePicks[novasManobras.featureId]?.includes(opcao.key)) ?? [];
+
   /** Perícias oferecidas: as da lista da classe, menos as que já são proficientes. */
   const skillOptions = useMemo(() => {
     if (!multiclassSkill) return [];
@@ -291,6 +301,13 @@ export function LevelUpDialog({
         ]),
       ),
     };
+    if (novasManobras && manobraAnterior) {
+      if (!alternativasDeManobra.some(opcao => opcao.key === manobraNova)) {
+        setError('Escolha a manobra que vai entrar no lugar da anterior.');
+        return null;
+      }
+      request.trocaManobra = { anterior: manobraAnterior, nova: manobraNova };
+    }
 
     if (isAsi) {
       if (asiMode === 'feat') {
@@ -633,6 +650,8 @@ export function LevelUpDialog({
                         setSubclass('');
                         setSkillChoice('');
                         setChoicePicks({});
+                        setManobraAnterior('');
+                        setManobraNova('');
                         // Escolheu: a lista volta a ficar fechada.
                         if (hasClasses) setClassesOpen(false);
                       }}
@@ -730,6 +749,26 @@ export function LevelUpDialog({
                 />
               </div>
             ))}
+            {manobrasConhecidas.length > 0 && (
+              <div>
+                <h3 className="subsection-title">Trocar uma manobra</h3>
+                <label className="field">Manobra conhecida
+                  <select value={manobraAnterior} onChange={evento => {
+                    setManobraAnterior(evento.target.value);
+                    if (!evento.target.value) setManobraNova('');
+                  }}>
+                    <option value="">Manter as manobras conhecidas</option>
+                    {manobrasConhecidas.map(opcao => <option key={opcao.key} value={opcao.key}>{opcao.name}</option>)}
+                  </select>
+                </label>
+                {manobraAnterior && <label className="field">Manobra substituta
+                  <select value={manobraNova} onChange={evento => setManobraNova(evento.target.value)}>
+                    <option value="">Escolha uma manobra</option>
+                    {alternativasDeManobra.map(opcao => <option key={opcao.key} value={opcao.key}>{opcao.name}</option>)}
+                  </select>
+                </label>}
+              </div>
+            )}
           </>
         ) : null}
 

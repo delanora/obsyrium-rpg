@@ -78,8 +78,10 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
 
 ### Fundamentos do Mestre da Batalha
 
-- O catálogo impede repetir manobras entre as concessões. A troca de uma
-  manobra anterior no Level Up segue pendente.
+- O catálogo impede repetir manobras entre as concessões. Nos níveis 7, 10
+  e 15, o Level Up aceita trocar uma manobra anterior por outra que o
+  Guerreiro ainda não conhece. Reduzir o nível desfaz a troca. A suíte
+  isolada conferiu o rollback e o Chromium exercitou o formulário.
 - Estudante da Guerra deriva a proficiência no catálogo de ferramentas,
   preserva as chaves legadas e aplica a proficiência no teste autoritativo.
 - O perfil calcula as faces, a CD com Força ou Destreza e o padrão sugerido
