@@ -455,7 +455,48 @@ try {
           .classState,
       ).used["bardic-inspiration"] === 1,
   );
-  console.log(n + " verificações de exploração do Bardo aprovadas.");
+  const guerreiro = await make("PLAYER", [{ classKey: "fighter", level: 9 }]);
+  const endpoint = `/characters/${guerreiro.c.id}/features/bard`;
+  const entrada = { kind: "save", ability: "constitution", clientId: randomUUID(), dice: [{ sides: 20 }] };
+  const primeira = await http("/dice/roll", entrada, guerreiro.token);
+  const opcoes = await http(`${endpoint}/options`);
+  const pendencia = opcoes.data.pendingRoll;
+  check("salvaguarda livre aguarda Mestre sem Inspiração", primeira.status === 201 && pendencia.phase === "save-adjudication");
+  const historico = async () => (await http("/dice/history")).data.rolls.filter((r: { id: string }) => r.id === primeira.data.roll.id);
+  check("provisória ainda não entra no histórico", (await historico()).length === 0);
+  const adjudicar = { use: false, adjudication: "failure", pendingId: pendencia.id, expectedVersion: opcoes.data.version, operationId: randomUUID() };
+  check("dono não confirma a própria falha", (await http("/characters/me/features/bard/roll", adjudicar, guerreiro.token)).status === 403);
+  check("Mestre não adjudica outro recibo", (await http(`${endpoint}/roll`, { ...adjudicar, pendingId: randomUUID() })).status === 409);
+  check("Mestre confirma falha do recibo original", (await http(`${endpoint}/roll`, adjudicar)).data.roll.id === primeira.data.roll.id);
+  const aberta = (await http("/characters/me/features/bard/options", undefined, guerreiro.token)).data;
+  check("reentrada restaura Indomável", aberta.pendingRoll.id === pendencia.id && aberta.pendingRoll.phase === "indomitable");
+  const decisao = { use: true, expectedVersion: aberta.version, operationId: randomUUID() };
+  check("Mestre não consome o recurso", (await http(`${endpoint}/roll`, decisao)).status === 403);
+  const concorrentes = await Promise.all([
+    http("/characters/me/features/bard/roll", decisao, guerreiro.token),
+    http("/characters/me/features/bard/roll", decisao, guerreiro.token),
+  ]);
+  check("decisão concorrente preserva resultado e cobra uma vez", concorrentes.every(r => r.status === 200)
+    && concorrentes.filter(r => r.data.replayed).length === 1
+    && concorrentes[0].data.roll.total === concorrentes[1].data.roll.total
+    && normalizeClassState((await prisma.character.findUniqueOrThrow({ where: { id: guerreiro.c.id } })).classState).used.indomitable === 1);
+  check("histórico contém somente o resultado definitivo", (await historico()).length === 1);
+  check("retry da entrada devolve o resultado definitivo", (await http("/dice/roll", entrada, guerreiro.token)).data.roll.total === concorrentes[0].data.roll.total);
+  const atualGuerreiro = await prisma.character.findUniqueOrThrow({ where: { id: guerreiro.c.id } });
+  check("resultado já adjudicado não pode ser reaberto", (await http(`${endpoint}/roll`, {
+    ...adjudicar, expectedVersion: atualGuerreiro.version, operationId: randomUUID(),
+  })).status === 409);
+  await prisma.character.update({ where: { id: guerreiro.c.id }, data: { classState: {}, version: { increment: 1 } } });
+  const pericia = await http("/dice/roll", { ...entrada, kind: "skill", clientId: randomUUID() }, guerreiro.token);
+  check("teste de habilidade nunca espera Indomável", pericia.status === 201 && !pericia.data.roll.bardRollPending);
+  await http("/dice/roll", { ...entrada, clientId: randomUUID() }, guerreiro.token);
+  const segunda = (await http(`${endpoint}/options`)).data;
+  const sucesso = await http(`${endpoint}/roll`, {
+    ...adjudicar, pendingId: segunda.pendingRoll.id, adjudication: "success",
+    operationId: randomUUID(), expectedVersion: segunda.version,
+  });
+  check("sucesso confirmado fecha o recibo sem Indomável", sucesso.status === 200 && sucesso.data.finished && !sucesso.data.roll.bardRollPending);
+  console.log(n + " verificações de Bardo e Indomável na exploração aprovadas.");
 } finally {
   await prisma.effectOperation.deleteMany({
     where: {

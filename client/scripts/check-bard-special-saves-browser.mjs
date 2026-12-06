@@ -9,7 +9,7 @@ await build({
   stdin: {
     resolveDir: path.join(process.cwd(), "client"),
     loader: "tsx",
-    contents: `import React from'react';import{createRoot}from'react-dom/client';import{BardRollPrompt}from'./src/components/BardRollPrompt';import{CreatureInspirationPrompt}from'./src/dice/CreatureInspirationPrompt';import'./src/styles.css';function App(){const[mode,setMode]=React.useState('concentration');window.mode=setMode;return mode==='npc'?<CreatureInspirationPrompt enabled/>:<BardRollPrompt key={mode} character={{id:'fixture',version:5}}/>}createRoot(document.getElementById('root')).render(<App/>);`,
+    contents: `import React from'react';import{createRoot}from'react-dom/client';import{BardRollPrompt}from'./src/components/BardRollPrompt';import{CreatureInspirationPrompt}from'./src/dice/CreatureInspirationPrompt';import'./src/styles.css';function App(){const[mode,setMode]=React.useState('concentration');window.mode=setMode;return mode==='npc'?<CreatureInspirationPrompt enabled/>:<BardRollPrompt key={mode} masterView={mode==='adjudication'} character={{id:'fixture',version:5,classes:[{classKey:'fighter',level:9}]}}/>}createRoot(document.getElementById('root')).render(<App/>);`,
   },
   bundle: true,
   jsx: "automatic",
@@ -148,6 +148,15 @@ try {
   await page.getByRole("button", { name: "Usar d8", exact: true }).click();
   assert.equal(calls.at(-1).entity.id, "npc-fixture");
   assert.equal(calls.at(-1).expectedVersion, 5);
+  phase = "save-adjudication";
+  pending = true;
+  await page.evaluate(() => window.mode("adjudication"));
+  await page.getByRole("button", { name: "Confirmar falha", exact: true }).click();
+  await page.getByRole("region", { name: "Adjudicar salvaguarda" }).waitFor({ state: "detached" });
+  assert.equal(calls.at(-1).path, "/api/characters/fixture/features/bard/roll");
+  assert.equal(calls.at(-1).adjudication, "failure");
+  assert.equal(calls.at(-1).pendingId, "pending");
+  assert.equal(calls.at(-1).use, false);
   assert.deepEqual(errors, []);
   console.log(
     "Chromium: Concentração, morte, decisão de NPC, Indomável, clique duplo e celular aprovados.",

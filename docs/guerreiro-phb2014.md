@@ -28,8 +28,10 @@ em espelho isolado.
   Salvaguardas privadas mantêm o fluxo reservado existente.
   Salvaguardas públicas de dano, efeitos e condições em combate e
   salvaguardas públicas solicitadas pelo Mestre também oferecem a decisão,
-  inclusive sem Inspiração. Falta a confirmação de falha em salvaguardas
-  livres e o fluxo de decisão reservado.
+  inclusive sem Inspiração. Nas salvaguardas livres, o Mestre confirma sucesso
+  ou falha na ficha do personagem. A adjudicação fica vinculada ao recibo
+  original e somente o dono pode gastar Indomável após a falha. O histórico
+  recebe apenas a rolagem definitiva. Falta o fluxo de decisão reservado.
 - **Proteção.** Falta pausar o ataque antes do d20, adjudicar alcance e visão
   quando necessário, resolver a reação e aplicar a desvantagem.
 - Os controles de Indomável em Concentração, morte e cards de salvaguarda
@@ -52,8 +54,14 @@ morte. Chromium verificou o card de Indomável, o payload, clique duplo,
 recusa, observador e viewport móvel. Typecheck e builds integrais foram
 executados no espelho isolado.
 
-Retomar em `src/modules/characters/bard-rolls.ts`, no fluxo de salvaguarda
-livre. Vincular a adjudicação explícita de falha do Mestre ao recibo da
-rolagem e abrir a decisão do dono com o mesmo executor. Em seguida,
-completar a decisão reservada e Proteção antes do d20 nos ataques de arma
-e magia. Blocos B, C e D aguardam o fechamento do Bloco A.
+A validação da salvaguarda livre incluiu a adjudicação pelo Mestre e a
+decisão pelo proprietário via HTTP, replay concorrente e uma única entrada
+no histórico. Chromium com API simulada verificou também o controle do Mestre.
+
+Retomar em `src/modules/effects/save-inspiration.ts`, na exclusão inicial de
+salvaguardas privadas de personagens em `rollInspiredEffectSave`. O checkpoint
+reservado deve oferecer ao proprietário apenas o convite autorizado, sem
+projetar a rolagem provisória, e preservar a audiência do resultado final.
+Depois integrar o mesmo contrato às salvaguardas solicitadas e concluir
+Proteção antes do d20 nos ataques de arma e magia. Blocos B, C e D aguardam
+o fechamento do Bloco A.

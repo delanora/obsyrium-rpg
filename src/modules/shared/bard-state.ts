@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ABILITY_KEYS } from "./dnd5e.js";
 export const bardStateSchema = z.object({
   explorationReactionUsed:z.boolean().default(false),
   ritual:z.object({id:z.string(),spellId:z.string(),status:z.enum(['casting','active']),steps:z.number().int().nonnegative(),combatId:z.string().nullable(),lastSequence:z.number().int()}).nullable().default(null),
@@ -8,7 +9,8 @@ export const bardStateSchema = z.object({
       context: z.enum(["initiative", "check", "save"]),
       combatId: z.string().nullable(),
       combatantId: z.string().nullable(),
-      phase: z.enum(["inspiration", "peerless", "indomitable"]),
+      phase: z.enum(["inspiration", "peerless", "indomitable", "save-adjudication"]),
+      freeSaveAbility: z.enum(ABILITY_KEYS).optional(),
       effectId: z.string().nullable(),
       signature: z.string(),
       roll: z.unknown(),

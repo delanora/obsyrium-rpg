@@ -5,7 +5,8 @@ import { prisma } from "../../config/prisma.js";
 import { HttpError } from "../../lib/http-error.js";
 import { bardStateOf } from "../shared/bard-state.js";
 import { mechanicalStateOf } from "../shared/conditions.js";
-import { SKILL_ABILITY, halfProficiencyForAbility } from "../shared/dnd5e.js";
+import { SKILL_ABILITY, halfProficiencyForAbility, type AbilityKey } from "../shared/dnd5e.js";
+import { savingThrowBonus } from "../shared/saving-throws.js";
 import { toCharacterDto, characterClassAdjustments } from "./characters.dto.js";
 import { hasPeerless } from "../combat/peerless-skill.js";
 import { spendBardDie } from "./bard-resource.js";
@@ -27,6 +28,8 @@ export const bardRollDecisionSchema = z
     expectedVersion: z.number().int().nonnegative(),
     operationId: z.string().uuid(),
     use: z.boolean(),
+    adjudication: z.enum(["failure", "success"]).optional(),
+    pendingId: z.string().uuid().optional(),
   })
   .strict();
 function ordenado(value: unknown): unknown {
@@ -73,6 +76,7 @@ export async function stageBardRoll(
   context: "initiative" | "check" | "save",
   combatId: string | null = null,
   combatantId: string | null = null,
+  freeSaveAbility?: AbilityKey,
 ) {
   if (roll.autoFail || roll.isPrivate) return null;
   const held = await db.effectInstance.findFirst({
@@ -84,7 +88,7 @@ export async function stageBardRoll(
     },
     orderBy: { createdAt: "asc" },
   });
-  if (!held && (context==='save'||!hasPeerless(row))) return null;
+  if (!held && !freeSaveAbility && (context==='save'||!hasPeerless(row))) return null;
   const state = mechanicalStateOf(row.mechanicalState),
     b = bardStateOf(state.bard);
   if (b.pendingRoll)
@@ -93,11 +97,11 @@ export async function stageBardRoll(
       409,
       "BARD_ROLL_PENDING",
     );
-  const phase = held ? "inspiration" : "peerless";
+  const phase = held ? "inspiration" : freeSaveAbility ? "save-adjudication" : "peerless";
   const pending = {
     ...roll,
     inspirationPending: !!held,
-    peerlessPending: !held,
+    peerlessPending: phase === "peerless",
     bardRollPending: true,
   };
   b.pendingRoll = {
@@ -106,6 +110,7 @@ export async function stageBardRoll(
     combatId,
     combatantId,
     phase,
+    ...(freeSaveAbility ? { freeSaveAbility } : {}),
     effectId: held?.id ?? null,
     signature: bardRollSignature(row),
     roll: pending,
@@ -128,7 +133,7 @@ export async function maybeBardFreeRoll(
 ) {
   if (
     !["skill","save"].includes(input.kind??'') ||
-    !input.clientId ||
+    (input.entity && input.entity.kind !== "character") ||
     input.pendingCombatTestId ||
     input.pendingEffectSaveId ||
     input.pendingConcentrationSaveId
@@ -141,7 +146,13 @@ export async function maybeBardFreeRoll(
         : { userId: actor.userId },
   });
   if (!seed || seed.userId !== actor.userId) return null;
+  const podeAdjudicar = input.kind === "save" && !!input.ability && !input.skillKey && !!indomitableResource(seed);
+  if (!input.clientId) {
+    if (podeAdjudicar) throw new HttpError("Informe a chave da salvaguarda.", 400, "VALIDATION_ERROR");
+    return null;
+  }
   if (
+    !podeAdjudicar &&
     !(await prisma.characterOperation.findUnique({
       where: {
         characterId_operationId: {
@@ -234,6 +245,7 @@ export async function maybeBardFreeRoll(
         input.kind==='save'?'save':'check',
         unit?.combatId ?? null,
         unit?.id ?? null,
+        podeAdjudicar && indomitableResource(row) ? ability : undefined,
       )) ?? original;
     await db.characterOperation.create({
       data: {
@@ -298,9 +310,9 @@ export async function decideBardRoll(
       "FORBIDDEN",
     );
   const fingerprint = createHash("sha256")
-    .update(
-      JSON.stringify({ actor: actor.userId, use: input.use, target: seed.id }),
-    )
+    .update(JSON.stringify({ actor: actor.userId, use: input.use, target: seed.id,
+      ...(input.adjudication ? { adjudication: input.adjudication, pendingId: input.pendingId } : {}),
+    }))
     .digest("hex");
   const result = await prisma.$transaction(async (db) => {
     const seedPending = bardStateOf(
@@ -346,6 +358,13 @@ export async function decideBardRoll(
       pending = b.pendingRoll;
     if (!pending || row.version !== input.expectedVersion)
       throw new HttpError("A rolagem ou ficha mudou.", 409, "CONFLICT");
+    if (pending.phase === "save-adjudication") {
+      if (actor.role !== "MASTER") throw new HttpError("Apenas o Mestre adjudica a salvaguarda.", 403);
+      if (!input.adjudication || input.use || input.pendingId !== pending.id || !pending.freeSaveAbility)
+        throw new HttpError("Informe o resultado desta salvaguarda.", 409, "CONFLICT");
+    } else if (input.adjudication) {
+      throw new HttpError("A salvaguarda não aguarda adjudicação.", 409, "CONFLICT");
+    }
     const sameContext = pending.signature === bardRollSignature(row);
     if (input.use && !sameContext)
       throw new HttpError(
@@ -365,16 +384,21 @@ export async function decideBardRoll(
           roll,
         );
       } else if (pending.phase === "indomitable") {
-        if (!pending.resolution)
+        if (!pending.resolution && !pending.freeSaveAbility)
           throw new HttpError("Indomável indisponível.", 409, "INDOMITABLE_UNAVAILABLE");
         const resolution = pending.resolution;
+        const entity = { kind: "character" as const, id: row.id };
         const novo = await rerollIndomitable(db, row,
           { userId: actor.userId, username: actor.username, displayName: actor.username, role: actor.role },
-          {
-            kind: resolution.kind === "death" ? "death-save" : "concentration",
-            entity: { kind: "character", id: row.id },
+          resolution ? {
+            kind: resolution.kind === "death" ? "death-save" : "concentration", entity,
             dice: [{ sides: 20 }],
             ...(resolution.kind === "concentration" ? { pendingConcentrationSaveId: resolution.pendingId } : {}),
+          } : {
+            kind: "save", entity, ability: pending.freeSaveAbility!, dice: [{ sides: 20 }],
+            bonus: await savingThrowBonus(entity, pending.freeSaveAbility!, db),
+            advantage: roll.advantage, disadvantage: roll.disadvantage,
+            label: roll.label,
           },
         );
         roll = { ...novo, id: roll.id, clientId: roll.clientId, label: `${roll.label} · Indomável` };
@@ -398,14 +422,16 @@ export async function decideBardRoll(
     const indomavel = sameContext && pending.phase === "inspiration" && pending.resolution &&
       indomitableResource(fresh) &&
       await especial.failedSpecialSave(db, { kind: "character", id: row.id }, pending.resolution, roll);
-    const next = Boolean(pericia || indomavel);
+    const adjudicar = pending.phase === "inspiration" && !!pending.freeSaveAbility;
+    const falhaAdjudicada = sameContext && input.adjudication === "failure" && !!indomitableResource(fresh);
+    const next = Boolean(pericia || indomavel || adjudicar || falhaAdjudicada);
     if (next) {
-      pending.phase = indomavel ? "indomitable" : "peerless";
+      pending.phase = indomavel || falhaAdjudicada ? "indomitable" : adjudicar ? "save-adjudication" : "peerless";
       pending.effectId = null;
       pending.roll = indomavel ? especial.markIndomitablePending(roll) : {
         ...roll,
         inspirationPending: false,
-        peerlessPending: true,
+        peerlessPending: pending.phase === "peerless",
       };
       pending.signature = bardRollSignature(fresh);
       b.pendingRoll = pending;
@@ -464,7 +490,7 @@ export async function decideBardRoll(
       },
     });
     if(!next || indomavel){const receipts=await db.mechanicalOperation.findMany({where:{entityKind:'character',entityId:row.id,snapshot:{path:['roll','id'],equals:roll.id}}});for(const receipt of receipts)await db.mechanicalOperation.update({where:{id:receipt.id},data:{snapshot:{...(receipt.snapshot as object),roll:snapshot.roll,signature:await (await import('../dice/bard-free-rolls.js')).bardEntitySignature(db,{kind:'character',id:row.id})} as unknown as Prisma.InputJsonValue}});}
-    if (!next) {
+    if (!next || pending.freeSaveAbility) {
       const prior = await db.characterOperation.findMany({
         where: {
           characterId: row.id,
