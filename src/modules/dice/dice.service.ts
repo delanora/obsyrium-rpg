@@ -629,7 +629,9 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
   );
   if (!previewOnly) {
     const deferred = await rollInspiredEffectSave(actor, input, () => rollPendingEffectSave(actor, input, true));
-    if (deferred) return deferred;
+    if (deferred) return deferred.pending
+      ? deferred.roll
+      : finalizePendingEffectRoll(actor, pending, targetEntity, deferred.roll);
   }
   const ability = pending.ability;
   const loaded = await loadEntity(targetEntity);
@@ -736,6 +738,17 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
 
   if (previewOnly) return roll;
 
+  return finalizePendingEffectRoll(actor, pending, targetEntity, roll);
+}
+
+async function finalizePendingEffectRoll(
+  actor: DiceActor,
+  pending: Awaited<ReturnType<typeof loadPendingEffectSaveForRoll>>['pending'],
+  targetEntity: MechanicalEntity,
+  roll: DiceRollDto,
+): Promise<DiceRollDto> {
+  const { total, isPrivate: privateRoll, actorName } = roll;
+  const ability = pending.ability;
   // FASE 6.6I.2: o MESMO pipeline de salvaguarda serve a dois desfechos. A
   // magia declara qual é o dela; nada aqui conhece o nome da spell.
   const resolutionKind = await pendingCastResolutionKind(pending);
@@ -787,7 +800,7 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
     success,
     phase: pending.phase,
     privateRoll,
-    actorName: loaded.name,
+    actorName,
     ...(damageSummary ? { damage: damageSummary } : {}),
   });
 
@@ -816,7 +829,7 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
 
   // SALVAGUARDA de aplicação de efeito (Fase 6.5H): Hold Person e futuros
   // efeitos com save inicial resolvem por aqui, com atributo/CD do servidor.
-  if (input.pendingEffectSaveId) return rollPendingEffectSave(actor, input);
+  if (input.pendingEffectSaveId) return rollPendingEffectSave(actor, input, deferPublication);
 
   // Antes de sortear, avisa a mesa que os dados estão rolando (a janela de
   // quem assiste entra na mesma animação de queda). A rolagem da criação de

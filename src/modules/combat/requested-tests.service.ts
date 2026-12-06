@@ -120,10 +120,23 @@ export async function resolveCombatTest(
 }
 
 /** Um único encerramento anuncia o veredito somente após todas as decisões. */
-export async function finalizeRequestedTest(db:Prisma.TransactionClient,requestId:string,roll:DiceRollDto):Promise<DiceRollDto>{
- const request=await db.combatTestRequest.findUniqueOrThrow({where:{id:requestId},include:{combatant:true}});
+export async function finalizeRequestedTest(db:Prisma.TransactionClient,requestId:string,roll:DiceRollDto,indomitableDecided=false):Promise<DiceRollDto>{
+ const request=await db.combatTestRequest.findUniqueOrThrow({where:{id:requestId},include:{combatant:{include:{character:true}}}});
  const final={...roll,inspirationPending:false,peerlessPending:false,peerlessQueued:false,cuttingWordsPending:false,cuttingWordsQueued:false};
  delete(final as DiceRollDto&{inspiration?:unknown}).inspiration;
+ delete final.indomitablePending;
+ const ficha = request.combatant.character;
+ if (!indomitableDecided && ficha && request.kind === 'save' && !final.autoFail && !final.isPrivate &&
+     final.total < request.dc && final.dice.some(dado => dado.sides === 20 && !dado.dropped) &&
+     (await import('../characters/indomitable.service.js')).indomitableResource(ficha)) {
+   const pendente = { ...final, inspirationPending: true, indomitablePending: true };
+   const changed = await db.combatTestRequest.updateMany({
+     where: { id: request.id, status: 'pending', version: request.version },
+     data: { version: { increment: 1 }, result: pendente as unknown as Prisma.InputJsonValue },
+   });
+   if (!changed.count) throw new HttpError('O teste mudou.',409,'CONFLICT');
+   return pendente;
+ }
  const changed=await db.combatTestRequest.updateMany({where:{id:request.id,status:'pending',version:request.version},data:{status:'resolved',version:{increment:1},result:final as unknown as Prisma.InputJsonValue}});if(!changed.count)throw new HttpError('O teste mudou.',409,'CONFLICT');
  if(request.combatant.characterId){
  const receipts=await db.characterOperation.findMany({where:{characterId:request.combatant.characterId,type:{in:['bardic-inspiration-decision','peerless-skill-decision']},result:{path:['roll','id'],equals:final.id}}});

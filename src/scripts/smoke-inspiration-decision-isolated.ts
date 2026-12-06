@@ -19,7 +19,7 @@ try {
  const combat = await prisma.combat.create({ data: {status:'ACTIVE',currentIndex:0,round:1,turnSequence:1,combatants:{create:{kind:'CHARACTER',characterId:owner.c.id,ownerUserId:owner.user.id,name:owner.c.name,initiative:20,dexterityMod:0}}},include:{combatants:true} }); combats.push(combat.id);
  const http = async (path: string, body?: unknown, token=owner.token) => { const r = await fetch('http://127.0.0.1:3309/api'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}); return {status:r.status,data:await r.json() as any}; };
  const inspire = async (sides=8) => prisma.effectInstance.create({data:{definitionId:'feature.bardic-inspiration.d'+sides,label:'Inspiração Fixture',sourceType:'feature',sourceId:randomUUID(),sourceEntityKind:'character',sourceEntityId:master.c.id,sourceLabel:'Fonte Fixture',targetEntityKind:'character',targetEntityId:owner.c.id,createdBy:master.user.id,visibility:'public',status:'active',modifiers:[],conditions:[],turnTriggers:[]}});
- const request = async (kind='ability', key='strength') => prisma.combatTestRequest.create({data:{combatId:combat.id,combatantId:combat.combatants[0].id,kind,key,dc:15}});
+ const request = async (kind='ability', key='strength', dc=15) => prisma.combatTestRequest.create({data:{combatId:combat.id,combatantId:combat.combatants[0].id,kind,key,dc}});
  const body = (r: any) => ({pendingCombatTestId:r.id,expectedTestVersion:r.version,clientId:randomUUID(),dice:[{sides:20}],kind:'skill'});
  const roll = async (r: any) => http('/dice/roll',body(r));
  const row = (id: string) => prisma.combatTestRequest.findUniqueOrThrow({where:{id}});
@@ -69,6 +69,19 @@ try {
  await clear();const plain=await request();const normal=await roll(plain);check('sem inspiração resolve normalmente',normal.status===201&&!normal.data.roll.inspirationPending&&(await row(plain.id)).status==='resolved');
  await inspire();const ended=await request();await roll(ended);await prisma.combat.update({where:{id:combat.id},data:{status:'ENDED'}});
  check('combate encerrado impede decisão',(await finish(ended.id,await decision(ended.id))).status===409);
+ await clear();
+ await prisma.combat.update({where:{id:combat.id},data:{status:'ACTIVE'}});
+ await prisma.character.update({where:{id:owner.c.id},data:{classes:[{classKey:'fighter',level:9}],classState:{}}});
+ const salvaguarda=await request('save','strength',40);
+ const falhou=await roll(salvaguarda);
+ check('salvaguarda solicitada aguarda Indomável',falhou.status===201&&falhou.data.roll.indomitablePending&&(await row(salvaguarda.id)).status==='pending');
+ const retorno=await http(`/combat/${combat.id}/resolution-requests`);
+ const cardIndomavel=retorno.data.requests.find((c:any)=>c.requestedTest?.id===salvaguarda.id);
+ check('reconexão mostra a decisão e preserva a CD',cardIndomavel?.inspirationDecision?.indomitable&&cardIndomavel.requestedTest.dc===null);
+ const rerrolar=await decision(salvaguarda.id);
+ const desfecho=await finish(salvaguarda.id,rerrolar);
+ check('rerrolagem conclusiva e replay',desfecho.status===200&&(await row(salvaguarda.id)).status==='resolved'&&(await finish(salvaguarda.id,rerrolar)).data.replayed);
+ check('Indomável cobrado uma vez',((await prisma.character.findUniqueOrThrow({where:{id:owner.c.id}})).classState as any).used.indomitable===1);
  console.log(`${checks} verificações da decisão pós-d20 aprovadas.`);
 } finally {
  await prisma.effectInstance.deleteMany({where:{targetEntityId:{in:chars}}});

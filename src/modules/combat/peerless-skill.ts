@@ -175,7 +175,7 @@ export async function decidePeerless(
     );
     if ("roll" in result) {
       const roll = result.roll as DiceRollDto;
-      if (!roll.cuttingWordsPending && !roll.cuttingWordsQueued) {
+      if (!roll.indomitablePending && !roll.cuttingWordsPending && !roll.cuttingWordsQueued) {
         const { publishFinalRequestedRoll } = await import(
           "../dice/dice.service.js"
         );

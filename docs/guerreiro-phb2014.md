@@ -26,24 +26,32 @@ em espelho isolado.
   é obrigatório e é recalculado no resolvedor canônico sem reenviar os
   modificadores opcionais originais. A janela de Indomável omite a CD.
   Salvaguardas privadas mantêm o fluxo reservado existente.
-  Faltam salvaguardas de dano, efeitos e condições, solicitadas pelo Mestre
-  e livres cuja falha é confirmada pelo Mestre.
+  Salvaguardas públicas de dano, efeitos e condições em combate e
+  salvaguardas públicas solicitadas pelo Mestre também oferecem a decisão,
+  inclusive sem Inspiração. Falta a confirmação de falha em salvaguardas
+  livres e o fluxo de decisão reservado.
 - **Proteção.** Falta pausar o ataque antes do d20, adjudicar alcance e visão
   quando necessário, resolver a reação e aplicar a desvantagem.
-- O card de Indomável em Concentração e morte passou no Chromium com API
-  simulada. Faltam os controles e a validação das demais janelas.
+- Os controles de Indomável em Concentração, morte e cards de salvaguarda
+  passaram no Chromium com API simulada. As demais janelas aguardam integração.
 
 ## Ponto de continuidade da implementação integral
 
-O Bloco A está em andamento. O último commit funcional confirmado na
-`main` remota é `35abbf1b678a5edc9c20b41f8d0a9e9e3db0ff24`, com Indomável
-em Concentração e morte. A suíte isolada de salvaguardas especiais passou
-com 39 verificações de Inspiração e Indomável, incluindo concorrência,
-replay, saldo, ordem das decisões e efeitos naturais do novo d20.
+O Bloco A está em andamento. O checkpoint de salvaguardas contra dano e
+efeitos usa a versão 2 para a decisão de Indomável, depois da versão 1 de
+Inspiração quando aplicável. O mesmo card também atende às salvaguardas
+solicitadas, cujo veredito aguarda as decisões anteriores. O executor comum
+remove os modificadores opcionais da nova rolagem e usa o resolvedor
+da salvaguarda para recalcular os modificadores aplicáveis.
 
-O ponto exato de retomada é `src/modules/effects/save-inspiration.ts`.
-Estender o checkpoint da salvaguarda pendente para uma decisão de Indomável
-versionada após a Inspiração e antes de chamar os finalizadores de efeito
-e dano. Depois integrar os testes solicitados e livres, e completar Proteção
-nos ataques de arma e magia antes do d20. Blocos B, C e D aguardam o fechamento
-do Bloco A. Nenhum candidato de publicação foi preparado nesta rodada.
+As suítes isoladas passaram com 43 verificações em efeitos, 39 em dano,
+36 em testes solicitados, 50 em Inspiração de NPC e 39 em Concentração e
+morte. Chromium verificou o card de Indomável, o payload, clique duplo,
+recusa, observador e viewport móvel. Typecheck e builds integrais foram
+executados no espelho isolado.
+
+Retomar em `src/modules/characters/bard-rolls.ts`, no fluxo de salvaguarda
+livre. Vincular a adjudicação explícita de falha do Mestre ao recibo da
+rolagem e abrir a decisão do dono com o mesmo executor. Em seguida,
+completar a decisão reservada e Proteção antes do d20 nos ataques de arma
+e magia. Blocos B, C e D aguardam o fechamento do Bloco A.

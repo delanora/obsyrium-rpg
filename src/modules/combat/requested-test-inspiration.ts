@@ -13,6 +13,9 @@ import { emitCombat, loadCombatById, type CombatActor } from './combat.service.j
 import { toCombatDto } from './combat.dto.js';
 import { appendCombatJournal } from './combat-journal.js';
 import { ServerEvents } from '../../realtime/events.js';
+import { rerollIndomitable } from '../characters/indomitable.service.js';
+import { savingThrowBonus } from '../shared/saving-throws.js';
+import type { AbilityKey } from '../shared/dnd5e.js';
 
 export const inspirationDecisionSchema = z.object({
   expectedCombatVersion:z.number().int().nonnegative().optional(),
@@ -42,14 +45,28 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     }
     if (request.status !== 'pending' || request.version !== input.expectedTestVersion || request.combat.status !== 'ACTIVE') throw new HttpError('O teste mudou ou foi encerrado.', 409, 'CONFLICT');
     const pending = request.result as unknown as InspirationRoll | null;
-    if (!pending?.inspirationPending || !pending.inspiration) throw new HttpError('Não existe decisão de Inspiração neste teste.', 409, 'CONFLICT');
+    if (!pending?.inspirationPending || (!pending.inspiration && !pending.indomitablePending)) throw new HttpError('Não existe decisão neste teste.', 409, 'CONFLICT');
     if (character.version !== input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.', 409, 'CONFLICT');
     let result: DiceRollDto = { ...pending, id: randomUUID(), inspirationPending: false };
     delete (result as Partial<InspirationRoll>).inspiration;
-    if (input.useInspiration) {
+    if (input.useInspiration && pending.indomitablePending) {
+      if (request.kind !== 'save' || pending.isPrivate || pending.total >= request.dc)
+        throw new HttpError('Indomável indisponível neste teste.', 409, 'CONFLICT');
+      const entity = { kind: 'character' as const, id: character.id };
+      const ability = request.key as AbilityKey;
+      const rerrolado = await rerollIndomitable(db, character, { ...actor, displayName: actor.username }, {
+        kind: 'save', entity, ability, dice: [{ sides: 20 }],
+        bonus: await savingThrowBonus(entity, ability, db),
+        advantage: pending.advantage, disadvantage: pending.disadvantage,
+        label: `${pending.label} · Indomável`,
+      });
+      result = { ...rerrolado, clientId: pending.clientId };
+    } else if (input.useInspiration && pending.inspiration) {
       Object.assign(result, await consumeInspirationForRoll(db, character.id, input.expectedVersion, pending.inspiration.effectId, result));
     }
-    result=await deferPeerless(db,request.id,result)??await deferCuttingWordsTest(db,request.id,result,actor)??await finalizeRequestedTest(db,request.id,result);
+    result = pending.indomitablePending
+      ? await finalizeRequestedTest(db, request.id, result, true)
+      : await deferPeerless(db,request.id,result)??await deferCuttingWordsTest(db,request.id,result,actor)??await finalizeRequestedTest(db,request.id,result);
     await db.combat.update({ where: { id: combatId }, data: { version: { increment: 1 } } });
     const snapshot = { roll: result };
     await db.characterOperation.create({ data: { characterId: character.id, operationId: input.operationId, type: 'bardic-inspiration-decision', requestFingerprint: fingerprint, result: snapshot as unknown as Prisma.InputJsonValue } });
@@ -60,7 +77,7 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     await publishEffects([{ kind: 'character', id: outcome.characterId }]);
     emitCombat(ServerEvents.COMBAT_UPDATED, toCombatDto(await loadCombatById(combatId), 'MASTER'));
     const { publishFinalRequestedRoll } = await import('../dice/dice.service.js');
-    if(!outcome.roll.peerlessPending&&!outcome.roll.peerlessQueued&&!outcome.roll.cuttingWordsPending&&!outcome.roll.cuttingWordsQueued)publishFinalRequestedRoll(outcome.roll);
+    if(!outcome.roll.inspirationPending&&!outcome.roll.peerlessPending&&!outcome.roll.peerlessQueued&&!outcome.roll.cuttingWordsPending&&!outcome.roll.cuttingWordsQueued)publishFinalRequestedRoll(outcome.roll);
     } catch (error) { console.error('[Inspiração] decisão confirmada; falha na notificação:', error); }
   }
   return { roll: outcome.roll, replayed: outcome.replayed };

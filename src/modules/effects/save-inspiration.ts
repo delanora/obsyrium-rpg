@@ -15,17 +15,27 @@ import { consumeInspirationForRoll } from './inspiration-consumption.js';
 import { resolvePendingEffectSave, publishHoldPersonResult } from './hold-person.service.js';
 import { publishEffects } from './effects.service.js';
 import { journalSpellSaveOutcome } from '../combat/resolution-requests.js';
+import { indomitableResource, rerollIndomitable } from '../characters/indomitable.service.js';
 
-export interface SaveInspirationCheckpoint {
-  version: 1; combatId: string; fingerprint: string; effectId: string; sides: number; roll: DiceRollDto;
-}
+export type SaveInspirationCheckpoint = {
+  combatId: string; fingerprint: string; roll: DiceRollDto;
+} & ({ version: 1; effectId: string; sides: number } | { version: 2; effectId: null; sides: 20 });
 export function saveInspirationCheckpoint(snapshot: unknown): SaveInspirationCheckpoint | null {
   const value = (snapshot as { inspirationSave?: SaveInspirationCheckpoint } | null)?.inspirationSave;
-  return value?.version === 1 && typeof value.effectId === 'string' && [6,8,10,12].includes(value.sides) && Number.isFinite(value.roll?.total) ? value : null;
+  if (!Number.isFinite(value?.roll?.total)) return null;
+  if (value?.version === 2 && value.effectId === null && value.sides === 20) return value;
+  return value?.version === 1 && typeof value.effectId === 'string' && [6,8,10,12].includes(value.sides) ? value : null;
+}
+
+function checkpointIndomavel(base: Pick<SaveInspirationCheckpoint, 'combatId' | 'fingerprint'>, roll: DiceRollDto): SaveInspirationCheckpoint {
+  return {
+    ...base, version: 2, effectId: null, sides: 20,
+    roll: { ...roll, inspirationPending: true, label: 'Salvaguarda — decisão de Indomável' },
+  };
 }
 
 /** Suspende saves públicos de efeito/dano; não aplica consequências antes da escolha. */
-export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollInput, roll: () => Promise<DiceRollDto>): Promise<DiceRollDto | null> {
+export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollInput, roll: () => Promise<DiceRollDto>): Promise<{ roll: DiceRollDto; pending: boolean } | null> {
   const seed = await prisma.pendingEffectSave.findUniqueOrThrow({ where: { id: input.pendingEffectSaveId } });
   if (!['character','combatant'].includes(seed.targetEntityKind))return null;
   const npc=seed.targetEntityKind==='combatant';
@@ -43,18 +53,24 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
     const previous = saveInspirationCheckpoint(row.resolutionSnapshot);
     if (previous) {
       if (previous.fingerprint !== fingerprint) throw new HttpError('O d20 já foi rolado; conclua a decisão no registro.',409,previous.roll.clientId === input.clientId ? 'IDEMPOTENCY_KEY_REUSED' : 'INSPIRATION_DECISION_PENDING');
-      return previous.roll;
+      return { roll: previous.roll, pending: true };
     }
     const effect = await db.effectInstance.findFirst({ where: { targetEntityKind:row.targetEntityKind,targetEntityId:row.targetEntityId, status: 'active', definitionId: { in: [...BARDIC_INSPIRATION_IDS] } }, orderBy: { createdAt: 'asc' } });
-    if (!effect) return null;
+    const character = npc ? null : await db.character.findUnique({ where: { id: row.targetEntityId } });
+    const indomavel = character && indomitableResource(character);
+    if (!effect && !indomavel) return null;
     if (!input.clientId) throw new HttpError('Informe a chave da rolagem.', 400, 'VALIDATION_ERROR');
     const provisional = await roll();
-    if (provisional.autoFail) return null;
-    const snapshot: SaveInspirationCheckpoint = { version: 1, combatId: unit.combatId, fingerprint, effectId: effect.id, sides: Number(effect.definitionId!.split('.d')[1]), roll: { ...provisional, inspirationPending: true } };
+    if (provisional.autoFail || (!effect && provisional.total >= row.dc))
+      return { roll: provisional, pending: false };
+    const base = { combatId: unit.combatId, fingerprint };
+    const snapshot: SaveInspirationCheckpoint = effect
+      ? { ...base, version: 1, effectId: effect.id, sides: Number(effect.definitionId!.split('.d')[1]), roll: { ...provisional, inspirationPending: true } }
+      : checkpointIndomavel(base, provisional);
     await db.pendingEffectSave.update({ where: { id: row.id }, data: { resolutionSnapshot: { inspirationSave: snapshot } as unknown as Prisma.InputJsonValue } });
-    return snapshot.roll;
+    return { roll: snapshot.roll, pending: true };
   }, { timeout: 15000 });
-  if (result) {
+  if (result?.pending) {
     const { publishPendingEffectSaves } = await import('./pending-effect-saves.js');
     await publishPendingEffectSaves([{kind:npc?'combatant':'character',id:seed.targetEntityId}]);
   }
@@ -67,7 +83,7 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
   if(!seed)throw new HttpError('Salvaguarda indisponível.',404);
   if(seed.targetEntityKind==='combatant')return (await import('./npc-save-inspiration.js')).decideNpcEffectInspiration(actor,seed,input);
   if(seed.targetEntityKind!=='character')throw new HttpError('Salvaguarda indisponível.',404);
-  const fingerprint = createHash('sha256').update(JSON.stringify({pendingId,useInspiration:input.useInspiration})).digest('hex');
+  const fingerprint = createHash('sha256').update(JSON.stringify({pendingId,useInspiration:input.useInspiration,...(input.expectedTestVersion === 2 ? { fase: 'indomitable' } : {})})).digest('hex');
   const checkpoint = saveInspirationCheckpoint(seed.resolutionSnapshot);
   if (!checkpoint) {
     // O finalizador de dano substitui o checkpoint pelo snapshot canônico.
@@ -96,7 +112,18 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
     const current = saveInspirationCheckpoint(row.resolutionSnapshot);
     if (row.status !== 'pending' || !current || input.expectedTestVersion !== current.version || character.version !== input.expectedVersion || !(await db.combat.findFirst({where:{id:current.combatId,status:'ACTIVE'}}))) throw new HttpError('A ficha ou salvaguarda mudou.',409,'CONFLICT');
     let result: DiceRollDto = {...current.roll,id:randomUUID(),inspirationPending:false};
-    if (input.useInspiration) result = await consumeInspirationForRoll(db,character.id,input.expectedVersion,current.effectId,result);
+    if (input.useInspiration && current.version === 1)
+      result = await consumeInspirationForRoll(db,character.id,input.expectedVersion,current.effectId,result);
+    if (input.useInspiration && current.version === 2) {
+      const novo = await rerollIndomitable(db, character, actor, { kind: 'save', pendingEffectSaveId: pendingId, dice: [{ sides: 20 }] });
+      result = { ...novo, clientId: current.roll.clientId, label: 'Salvaguarda · Indomável' };
+    }
+    if (current.version === 1 && result.total < row.dc && indomitableResource(character)) {
+      const pendencia = checkpointIndomavel(current, result);
+      await db.pendingEffectSave.update({ where: { id: row.id }, data: { resolutionSnapshot: { inspirationSave: pendencia } as unknown as Prisma.InputJsonValue } });
+      await db.characterOperation.create({data:{characterId:character.id,operationId:input.operationId,type:'inspiration-effect-save',requestFingerprint:fingerprint,result:{roll:pendencia.roll} as unknown as Prisma.InputJsonValue}});
+      return { roll: pendencia.roll, replayed: false, resolution: null, damageResolution: null };
+    }
     const sourceId = row.creatureAreaUseId ?? row.spellCastId;
     const source = sourceId ? await loadSaveDamageSource(sourceId,db,row.creatureAreaUseId ? 'creature-ability' : 'spell') : null;
     const isDamage = row.phase === 'initial' && source?.execution?.resolution.kind === 'save-damage';
@@ -108,6 +135,10 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
     await db.characterOperation.create({data:{characterId:character.id,operationId:input.operationId,type:'inspiration-effect-save',requestFingerprint:fingerprint,result:snapshot as unknown as Prisma.InputJsonValue}});
     return {...snapshot,replayed:false,resolution,damageResolution};
   }, {timeout:15000});
+  if (!outcome.replayed && outcome.roll.inspirationPending) {
+    const { publishPendingEffectSaves } = await import('./pending-effect-saves.js');
+    await publishPendingEffectSaves([{kind:'character',id:seed.targetEntityId}]);
+  }
   if (!outcome.replayed && (outcome.resolution || outcome.damageResolution)) {
     try {
       await publishEffects([{kind:'character',id:seed.targetEntityId}]);

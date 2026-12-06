@@ -347,7 +347,7 @@ export async function decideCuttingWordsTest(
   );
   if (!outcome.replayed) {
     if (changedCharacter) await publishCharacter(changedCharacter);
-    if (outcome.roll) {
+    if (outcome.roll && !outcome.roll.indomitablePending) {
       const { publishFinalRequestedRoll } = await import(
         "../dice/dice.service.js"
       );

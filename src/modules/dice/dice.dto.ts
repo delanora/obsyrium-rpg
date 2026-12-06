@@ -123,6 +123,7 @@ export interface DiceRollDto {
   minimumTotal?: { value:number; baseTotal:number; label:string };
   /** D20 provisório: aguarda decisão antes de concluir o teste. */
   inspirationPending?: boolean;
+  indomitablePending?: boolean;
   bardRollPending?:boolean;
   peerlessPending?:boolean;
   peerlessQueued?:boolean;

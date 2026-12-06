@@ -52,5 +52,12 @@ try{
  try {await prisma.$executeRawUnsafe('CREATE TRIGGER fixture_reject_damage BEFORE UPDATE ON smoke_cure_wounds.characters FOR EACH ROW EXECUTE FUNCTION smoke_cure_wounds.fixture_reject_damage()');const failed=await decide(failing.p,failingChoice);check('erro na aplicação de dano reverte consumo',failed.status===500&&(await prisma.effectInstance.findUniqueOrThrow({where:{id:rollbackEffect.id}})).status==='active');check('rollback preserva HP e pendência',await hp()===100&&(await prisma.pendingEffectSave.findUniqueOrThrow({where:{id:failing.p.id}})).status==='pending'&&(await prisma.character.findUniqueOrThrow({where:{id:owner.c.id}})).version===failingChoice.expectedVersion);} finally {await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS fixture_reject_damage ON smoke_cure_wounds.characters');await prisma.$executeRawUnsafe('DROP FUNCTION smoke_cure_wounds.fixture_reject_damage()');}
  check('retry após falha mantém operação utilizável',(await decide(failing.p,failingChoice)).status===200&&await hp()<100);
  await reset();const plain=await spell();const normal=await http('/dice/roll',{pendingEffectSaveId:plain.p.id,dice:[{sides:20}],kind:'save'});check('sem inspiração mantém contrato legado',normal.status===201&&!normal.data.roll.inspirationPending&&await hp()<100);
- console.log(`${checks} verificações de Inspiração em salvaguardas de dano aprovadas.`);
+ await reset();
+ await prisma.character.update({where:{id:owner.c.id},data:{classes:[{classKey:'fighter', level:9}],classState:{}}});
+ const aguardando=await spell();
+ const falhou=await roll(aguardando.p);
+ check('dano aguarda Indomável mesmo sem Inspiração',falhou.status===201&&falhou.data.roll.inspirationPending&&await hp()===100);
+ const finalIndomavel=await decide(aguardando.p,{...await choice(),expectedTestVersion:2});
+ check('efeito do dano só após a decisão',finalIndomavel.status===200&&await hp()<100&&(await prisma.spellCast.findUniqueOrThrow({where:{id:aguardando.cast.id}})).status==='resolved');
+ console.log(`${checks} verificações de Inspiração e Indomável em salvaguardas de dano aprovadas.`);
 }finally{await prisma.pendingEffectSave.deleteMany({where:{id:{in:pendings}}});await prisma.effectInstance.deleteMany({where:{targetEntityId:{in:chars}}});await prisma.spellCast.deleteMany({where:{id:{in:casts}}});await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.character.deleteMany({where:{id:{in:chars}}});await prisma.user.deleteMany({where:{id:{in:users}}});assert.equal(await prisma.user.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();}

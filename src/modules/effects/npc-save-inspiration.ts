@@ -91,7 +91,7 @@ export async function decideNpcEffectInspiration(
         });
       if (
         row.status !== "pending" ||
-        !checkpoint ||
+        checkpoint?.version !== 1 ||
         checkpoint.combatId !== combat.id ||
         input.expectedTestVersion !== checkpoint.version ||
         current.mechanicalVersion !== input.expectedVersion ||

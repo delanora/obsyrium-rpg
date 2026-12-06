@@ -9,7 +9,7 @@ import { SKILL_ABILITY, halfProficiencyForAbility } from "../shared/dnd5e.js";
 import { toCharacterDto, characterClassAdjustments } from "./characters.dto.js";
 import { hasPeerless } from "../combat/peerless-skill.js";
 import { spendBardDie } from "./bard-resource.js";
-import { indomitableResource, spendIndomitable } from "./indomitable.service.js";
+import { indomitableResource, rerollIndomitable } from "./indomitable.service.js";
 import {
   consumeInspirationForRoll,
   withPostRollDie,
@@ -365,11 +365,10 @@ export async function decideBardRoll(
           roll,
         );
       } else if (pending.phase === "indomitable") {
-        if (!pending.resolution || !indomitableResource(row))
+        if (!pending.resolution)
           throw new HttpError("Indomável indisponível.", 409, "INDOMITABLE_UNAVAILABLE");
-        const { rollTableDice } = await import("../dice/dice.service.js");
         const resolution = pending.resolution;
-        const novo = await rollTableDice(
+        const novo = await rerollIndomitable(db, row,
           { userId: actor.userId, username: actor.username, displayName: actor.username, role: actor.role },
           {
             kind: resolution.kind === "death" ? "death-save" : "concentration",
@@ -377,10 +376,7 @@ export async function decideBardRoll(
             dice: [{ sides: 20 }],
             ...(resolution.kind === "concentration" ? { pendingConcentrationSaveId: resolution.pendingId } : {}),
           },
-          true,
         );
-        if (novo.autoFail) throw new HttpError("Não há dado para rerrolar.", 409, "CONFLICT");
-        await spendIndomitable(db, row);
         roll = { ...novo, id: roll.id, clientId: roll.clientId, label: `${roll.label} · Indomável` };
       } else {
         if (!hasPeerless(row))
