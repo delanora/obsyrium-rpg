@@ -100,7 +100,14 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
 - O smoke de integração somou 35 verificações, incluindo os limites de
   nível, círculo, gasto da Ação Bônus e replay. O Chromium exercitou o
   controle com API simulada.
-- A aquisição e substituição de magias ainda precisam conservar as
-  concessões irrestritas de repertório. O próximo ponto é
-  `validateSpellbook` em `src/modules/shared/spells/spellbook.ts`.
-  Os executores de Vínculo com Arma, Golpe Místico e Carga Arcana seguem pendentes.
+- O seletor de repertório aplica a lista do Mago, os limites por nível de
+  Guerreiro, truques de qualquer escola e até 1/2/3/4 magias de outras
+  escolas nos níveis 3/8/14/20. A validação usa as concessões acumuladas.
+  O smoke do Guerreiro e o seletor móvel em Chromium passaram.
+- O editor legou a edição integral do livro. A aquisição e substituição
+  no Level Up ainda precisam vincular cada magia à concessão original,
+  inclusive quando uma concessão irrestrita estiver preenchida por uma
+  magia de Abjuração ou Evocação. O próximo ponto é
+  `applyLevelUp` em `src/modules/characters/characters.service.ts` e o
+  contrato de escolhas consumido por `LevelUpDialog`.
+- Os executores de Vínculo com Arma, Golpe Místico e Carga Arcana seguem pendentes.

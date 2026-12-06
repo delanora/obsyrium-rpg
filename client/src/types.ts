@@ -768,6 +768,7 @@ export interface ClassEntry {
     spellsKnown: number | null;
     /** Teto de magias comuns, descontando os Segredos Mágicos normais. */
     ordinarySpellsKnown?: number | null;
+    unrestrictedSchoolChoices?: { max: number; schools: string[] };
     /** Nível máximo de magia conjurável nesta classe. */
     maxSpellLevel: number;
     /** Tamanho do grimório (só Mago); `null` nas demais. */

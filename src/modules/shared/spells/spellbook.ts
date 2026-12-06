@@ -1,6 +1,6 @@
 import { bardMagicalSecrets } from './magical-secrets.js';
 import { getSpell, SPELL_SCHOOL_LABELS } from './index.js';
-import { thirdCasterAllowsSpell } from './class-lists.js';
+import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS, thirdCasterAllowsSpell } from './class-lists.js';
 import {
   classSpellcastingLimits,
   thirdCasterSpellcastingLimits,
@@ -99,6 +99,7 @@ export function validateSpellbook(
   const isThirdCaster = context.subclassId !== null && context.subclassId in THIRD_CASTER_IDS;
   const seen = new Set<string>();
   const resolved: ResolvedSpell[] = [];
+  let foraDasEscolas = 0;
 
   for (const selection of selections) {
     const key = selection.key.trim();
@@ -127,7 +128,12 @@ export function validateSpellbook(
       };
     }
 
-    if (isThirdCaster && !thirdCasterAllowsSpell(context.subclassId!, spell.school, context.classLevel)) {
+    if (context.subclassId === 'eldritch-knight' && spell.level > 0 &&
+        !THIRD_CASTER_SCHOOLS['eldritch-knight'].includes(spell.school)) {
+      foraDasEscolas += 1;
+    }
+    if (isThirdCaster && context.subclassId !== 'eldritch-knight' &&
+        !thirdCasterAllowsSpell(context.subclassId!, spell.school, context.classLevel)) {
       const schools = THIRD_CASTER_SCHOOL_LABELS[context.subclassId!] ?? 'as escolas da subclasse';
       return {
         error: `${spell.namePt} não é permitida para ${context.className}: só ${schools} (ou qualquer escola nos níveis 8, 14 e 20).`,
@@ -143,6 +149,14 @@ export function validateSpellbook(
       prepared: selection.prepared,
       description: spell.description.slice(0, 2000),
     });
+  }
+
+  if (context.subclassId === 'eldritch-knight') {
+    const maximo = eldritchKnightUnrestrictedLimit(context.classLevel);
+    if (foraDasEscolas > maximo) return {
+      error: `Neste nível, o Cavaleiro Arcano pode conhecer até ${maximo} magia(s) de outras escolas além de Abjuração e Evocação.`,
+      spells: [],
+    };
   }
 
   const secrets = context.classKey === 'bard' ? bardMagicalSecrets([{classKey:'bard',level:context.classLevel,subclass:context.subclassId??''}],context.classState) : [];

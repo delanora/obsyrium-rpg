@@ -1,6 +1,7 @@
 import { ferramentaEstudanteDaGuerra } from '../shared/battle-master.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import { SPELL_SCHOOL_LABELS } from '../shared/spells/index.js';
+import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS } from '../shared/spells/class-lists.js';
 import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
 import { adjustBarbarianPassives, barbarianClassStateForArmor, barbarianProfile } from '../shared/barbarian.js';
 import { effectiveMaxHp, effectiveSpeed, mechanicalStateOf, deriveConditionEffects } from '../shared/conditions.js';
@@ -190,6 +191,7 @@ export interface ClassEntryDto {
     spellsKnown: number | null;
     /** Teto de magias comuns, descontando os Segredos Mágicos normais. */
     ordinarySpellsKnown?: number | null;
+    unrestrictedSchoolChoices?: { max: number; schools: string[] };
     /** Nível máximo de magia conjurável nesta classe (0 = ainda não conjura). */
     maxSpellLevel: number;
     /** Tamanho do grimório (só Mago); `null` nas demais. */
@@ -814,6 +816,12 @@ export function toCharacterDto(
       cantripsKnown: limits?.cantripsKnown ?? 0,
       spellsKnown: limits?.spellsKnown ?? null,
       ordinarySpellsKnown: limits?.spellsKnown==null?null:Math.max(0,limits.spellsKnown-(entry.classKey==='bard'?bardMagicalSecrets(character.classes,character.classState).filter(s=>!s.additional).length:0)),
+      ...(subclassDefinition?.id === 'eldritch-knight' ? {
+        unrestrictedSchoolChoices: {
+          max: eldritchKnightUnrestrictedLimit(entry.level),
+          schools: THIRD_CASTER_SCHOOLS[subclassDefinition.id].map(school => SPELL_SCHOOL_LABELS[school]),
+        },
+      } : {}),
       maxSpellLevel: limits?.maxSpellLevel ?? 0,
       grimoireSize: limits?.grimoireSize ?? null,
     };

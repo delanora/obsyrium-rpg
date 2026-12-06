@@ -11,6 +11,35 @@ import { deriveWeaponAttacks, type WeaponInventoryItem } from '../modules/shared
 import { itemDetailsSchema } from '../modules/shared/item-details.js';
 import { setBroadcaster } from '../realtime/hub.js';
 import { ferramentaEstudanteDaGuerra, perfilSuperioridade } from '../modules/shared/battle-master.js';
+import { validateSpellbook } from '../modules/shared/spells/spellbook.js';
+import { eldritchKnightUnrestrictedLimit } from '../modules/shared/spells/class-lists.js';
+import { thirdCasterSpellcastingLimits } from '../modules/shared/spells/class-tables.js';
+
+const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
+  classKey: 'fighter',
+  className: 'Cavaleiro Arcano',
+  subclassId: 'eldritch-knight',
+  classLevel,
+  preparedCount: null,
+}, magias.map(key => ({ key, prepared: false }))).error;
+const repertorioInicial = ['mage-hand', 'minor-illusion', 'shield', 'magic-missile', 'find-familiar'];
+assert.equal(repertorioArcano(3, repertorioInicial), null);
+assert.match(repertorioArcano(3, [...repertorioInicial.slice(0, -2), 'disguise-self', 'find-familiar'])!, /outras escolas/);
+assert.match(repertorioArcano(3, ['healing-word'])!, /lista de magias de Mago/);
+assert.match(repertorioArcano(3, ['fireball'])!, /acima do máximo/);
+assert.match(repertorioArcano(9, ['mage-hand', 'minor-illusion', 'message'])!, /2 truque/);
+assert.equal(repertorioArcano(10, ['mage-hand', 'minor-illusion', 'message']), null);
+for (const [nivel, livres] of [[2,0],[3,1],[7,1],[8,2],[9,2],[14,3],[15,3],[19,3],[20,4]]) {
+  assert.equal(eldritchKnightUnrestrictedLimit(nivel), livres);
+}
+const livres = ['find-familiar', 'disguise-self', 'silent-image', 'feather-fall'];
+assert.equal(repertorioArcano(9, livres.slice(0, 2)), null);
+assert.match(repertorioArcano(13, livres.slice(0, 3))!, /outras escolas/);
+assert.equal(repertorioArcano(15, livres.slice(0, 3)), null);
+assert.match(repertorioArcano(19, livres)!, /outras escolas/);
+assert.equal(repertorioArcano(20, livres), null);
+assert.equal(thirdCasterSpellcastingLimits('eldritch-knight', 3).spellsKnown, 3);
+assert.equal(thirdCasterSpellcastingLimits('eldritch-knight', 20).spellsKnown, 13);
 
 const campeao = (level: number) => ({ classKey: 'fighter', subclass: 'champion', level });
 const mestreDaBatalha = (level: number) => ({ classKey: 'fighter', subclass: 'battle-master', level });

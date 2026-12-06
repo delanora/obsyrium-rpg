@@ -67,9 +67,14 @@ export const THIRD_CASTER_SCHOOLS: Record<string, readonly SpellSchool[]> = {
  * (PHB: as magias aprendidas nos níveis 8, 14 e 20 da subclasse).
  */
 export const THIRD_CASTER_FREE_LEVELS: Record<string, readonly number[]> = {
-  'eldritch-knight': [8, 14, 20],
+  'eldritch-knight': [3, 8, 14, 20],
   'arcane-trickster': [8, 14, 20],
 };
+
+/** Cada concessão irrestrita do Cavaleiro Arcano permanece após subir de nível. */
+export function eldritchKnightUnrestrictedLimit(level: number): number {
+  return THIRD_CASTER_FREE_LEVELS['eldritch-knight'].filter(nivel => nivel <= level).length;
+}
 
 /** A magia é válida para a subclasse terço-conjuradora neste nível dela? */
 export function thirdCasterAllowsSpell(

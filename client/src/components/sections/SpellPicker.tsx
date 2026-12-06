@@ -64,13 +64,14 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
 
   const byKey = new Map(allSpells.map((spell) => [spell.key, spell]));
   // (As magias de juramento não aparecem no pool: não são escolhidas pelo jogador.)
-  const listKeys = classListKeys(entry);
+  const livres = limits.unrestrictedSchoolChoices;
+  const listKeys = livres ? ['wizard'] : classListKeys(entry);
   const third = entry.subclass in THIRD_CASTER_SUBCLASSES;
 
   const pool = allSpells.filter((spell) => {
     if (!spell.classes.some((key) => listKeys.includes(key))) return false;
     if (spell.level > limits.maxSpellLevel) return false;
-    if (third && spell.level > 0) {
+    if (third && !livres && spell.level > 0) {
       const schools = THIRD_CASTER_SUBCLASSES[entry.subclass].schools;
       if (!schools.includes(spell.school)) return false;
     }
@@ -78,6 +79,10 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
   });
 
   const counts = selectedCounts(selection, byKey);
+  const usadasLivres = livres ? [...selection.keys()].filter(key => {
+    const magia = byKey.get(key);
+    return magia && magia.level > 0 && !livres.schools.includes(magia.school);
+  }).length : 0;
   // Classes de lista fixa limitam o TOTAL de magias (conhecidas ou grimório);
   // quem só PREPARA (Clérigo, Druida, Paladino) não tem teto de lista, apenas
   // de quantas ficam preparadas. O servidor é quem revalida.
@@ -133,6 +138,7 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
               ? ` · Grimório ${counts.leveled}/${limits.grimoireSize}`
               : ''}
             {preparedLimit !== null ? ` · Preparadas ${counts.prepared}/${preparedLimit}` : ''}
+            {livres ? ` · Outras escolas ${usadasLivres}/${livres.max}` : ''}
           </span>
         </span>
         <button type="button" className="btn btn-small" onClick={() => setOpen((value) => !value)}>
