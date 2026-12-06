@@ -5,7 +5,7 @@ import { resolveHotbarSlots, entriesOutsideLayout, assignHotbarRef, clearHotbarR
 import { parseHotbarRef, dedupeHotbarSlots } from '../../src/modules/shared/hotbar';
 import { hotbarSlotRefSchema } from '../../src/modules/characters/characters.schema';
 let checks=0;const check=(label:string,ok:unknown)=>{assert.ok(ok,label);checks++;};
-const character:any={hpCurrent:20,conditionEffects:{incapacitated:false},classAdjustments:{resources:[]},racialAdjustments:{resources:[]}};
+const character:any={hpCurrent:20,conditionEffects:{incapacitated:false},classAdjustments:{resources:[]},racialAdjustments:{resources:[]},classState:{choices:{}}};
 const economy={actionsGranted:1,actionsUsed:0,bonusActionUsed:false,reactionAvailable:true,attackAction:null};
 const own:any={turnEconomy:economy};
 check('sem recurso não inventa atalho',resourceHotbarEntries(character,own,true).length===0);
@@ -37,4 +37,11 @@ for(const id of ['second-wind','action-surge','breath-weapon','lay-on-hands','ba
 check('recurso desconhecido é recusado',!parseHotbarRef({kind:'feature',sourceId:'inventado'})&&!hotbarSlotRefSchema.safeParse({kind:'feature',sourceId:'inventado'}).success);
 check('categorias diferentes não colidem',dedupeHotbarSlots([{kind:'attack',sourceId:'action-surge'},{kind:'feature',sourceId:'action-surge'}]).filter(Boolean).length===2);
 check('roundtrip automático preserva tipo',layoutOfSlots(auto)[0]?.kind==='feature');
+character.activeFeatures = [{ id: 'war-magic' }];
+const magiaDeGuerra = () => resourceHotbarEntries(character,own,true).filter(entry => entry.sourceId === 'battle-magic');
+check('Magia de Guerra reutiliza o atalho de ataque após conjuração',magiaDeGuerra().length === 1 && magiaDeGuerra()[0].label === 'Magia de Guerra');
+character.activeFeatures.push({ id: 'battle-magic' }, { id: 'improved-war-magic' });
+check('nível 18 ou multiclasse mantém um único atalho',magiaDeGuerra().length === 1 && magiaDeGuerra()[0].label === 'Magia de Guerra Aprimorada');
+own.turnEconomy.bonusActionUsed = true;
+check('Magia de Guerra bloqueada após uso da Ação Bônus',magiaDeGuerra()[0].disabledReason === 'Ação Bônus já utilizada.');
 console.log(`${checks} contratos de recursos na Hotbar aprovados.`);

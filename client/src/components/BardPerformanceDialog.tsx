@@ -15,6 +15,7 @@ export function BardPerformanceDialog({
   onCharacter: (character: Character) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const somenteAtaque = !character.classes.some(entry => entry.classKey === 'bard');
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     box.current?.focus();
@@ -53,13 +54,13 @@ export function BardPerformanceDialog({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Arte do Bardo"
+        aria-label={somenteAtaque ? 'Ataque após conjuração' : 'Arte do Bardo'}
         className="modal bard-performance-dialog"
       >
         <button
           type="button"
           className="btn btn-small"
-          aria-label="Fechar recursos do Bardo"
+          aria-label={somenteAtaque ? 'Fechar ataque após conjuração' : 'Fechar recursos do Bardo'}
           onClick={onClose}
         >
           Fechar
@@ -68,6 +69,7 @@ export function BardPerformanceDialog({
           character={character}
           refreshKey={refreshKey}
           onUpdated={onCharacter}
+          onlyAttackAfterCast={somenteAtaque}
         />
       </div>
     </div>,

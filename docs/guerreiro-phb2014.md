@@ -96,7 +96,8 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
 - Magia de Guerra (7) e Magia de Guerra Aprimorada (18) usam o histórico
   de conjurações concluídas com Ação no turno atual e o executor já usado
   pela Magia de Batalha. O ataque consome somente a Ação Bônus e aparece na
-  ficha durante o combate.
+  ficha e na Hotbar durante o combate. Um personagem multiclasse usa um único
+  atalho para o ataque após conjuração.
 - O smoke de integração somou 35 verificações, incluindo os limites de
   nível, círculo, gasto da Ação Bônus e replay. O Chromium exercitou o
   controle com API simulada.

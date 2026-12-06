@@ -24,9 +24,11 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
       detail: 'unlimited' in resource && resource.unlimited ? 'Usos ilimitados' : `${resource.remaining}/${resource.max} ${def.id === 'lay-on-hands' ? 'pontos' : 'usos'}`, cost: def.cost, icon: def.icon, disabledReason }];
   });
   const has=(id:string)=>character.activeFeatures?.some(feature=>feature.id===id);
+  const ataqueConjuracao = has('improved-war-magic') ? 'Magia de Guerra Aprimorada'
+    : has('war-magic') ? 'Magia de Guerra' : has('battle-magic') ? 'Magia de Batalha' : '';
   const choices=character.classState.choices??{};
   const extra:[ExecutableResourceId,string,CombatHotbarEntry['cost'],CombatHotbarEntry['icon'],boolean][]=[
-    ['battle-magic','Magia de Batalha','bonus-action','sword',!!has('battle-magic')],
+    ['battle-magic',ataqueConjuracao,'bonus-action','sword',!!ataqueConjuracao],
     ['countercharm','Contra-encanto','action','music',!!has('countercharm')],
     ['reckless-attack','Ataque Descuidado','other','sword',!!has('reckless-attack')],
     ['frenzy','Ataque de Frenesi','bonus-action','sword',!!has('frenzy')],
@@ -35,8 +37,15 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
     ['wolf-knockdown','Derrubar · Lobo','bonus-action','sword',!!has('totemic-attunement')&&choices['totemic-attunement']?.includes('wolf')===true],
     ['eagle-flight-start','Voo da Águia','other','wind',!!has('totemic-attunement')&&choices['totemic-attunement']?.includes('eagle')===true],
   ];
-  const barbarian=extra.filter(([, , , ,available])=>available).map(([id,label,cost,icon])=>({id:`feature:${id}`,kind:'feature' as const,sourceId:id,label,cost,icon,detail:['countercharm','battle-magic'].includes(id)?'Arte do Bardo; validação no servidor.':'Recursos do Bárbaro; validação no servidor.',disabledReason:!ownTurn?'Aguarde seu turno.':character.hpCurrent<=0||character.conditionEffects.incapacitated?'O personagem não pode agir.':undefined}));
-  return [...base,...barbarian];
+  const caracteristicas = extra.filter(([, , , ,available]) => available).map(([id,label,cost,icon]) => ({
+    id: `feature:${id}`, kind: 'feature' as const, sourceId: id, label, cost, icon,
+    detail: id === 'battle-magic' ? 'Ataque após conjuração, conforme o histórico do turno.'
+      : id === 'countercharm' ? 'Arte do Bardo.' : 'Recurso do Bárbaro.',
+    disabledReason: !ownTurn ? 'Aguarde seu turno.'
+      : character.hpCurrent <= 0 || character.conditionEffects.incapacitated ? 'O personagem não pode agir.'
+      : id === 'battle-magic' && own?.turnEconomy?.bonusActionUsed ? 'Ação Bônus já utilizada.' : undefined,
+  }));
+  return [...base,...caracteristicas];
 }
 
 /** Despacha somente para os executores existentes; não calcula efeito ou custo. */
