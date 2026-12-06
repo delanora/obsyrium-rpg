@@ -33,6 +33,13 @@ export interface TrocaManobra {
   nova: string;
 }
 
+export function manobrasConhecidas(classes: unknown, estadoBruto: unknown): string[] {
+  const concessoes = getMulticlassFeatures(normalizeClassEntries(classes)).filter(feature =>
+    feature.classKey === 'fighter' && (feature.id === 'maneuvers' || feature.id.startsWith('maneuvers-')));
+  const escolhas = normalizeClassState(estadoBruto).choices;
+  return [...new Set(concessoes.flatMap(concessao => escolhas[concessao.id] ?? []))];
+}
+
 export function trocarManobraNoLevelUp(
   classe: { classKey: string; level: number; subclass: string },
   escolhasAtuais: Record<string, string[]>,

@@ -18,6 +18,7 @@ import type { Character, CombatStatus, CombatantKind, Creature, Role } from '@pr
 import { z } from 'zod';
 import { economyOf, type TurnEconomy } from '../shared/action-economy.js';
 import { getMulticlassFeatures, normalizeClassEntries } from '../shared/classes.js';
+import { manobrasConhecidas } from '../shared/battle-master.js';
 import { characterArmorClass } from '../characters/armor-class.js';
 import {
   effectArmorClassBonuses,
@@ -137,6 +138,7 @@ export interface CombatantDto {
   tokenNumber?: number | null;
   turnEconomy: TurnEconomy;
   arcaneChargeAvailable?: boolean;
+  rallyKnown?: boolean;
   legendary?: LegendaryPoolDto | null;
   abilities?: CreatureAbility[];
   abilityUses?: Record<string, number>;
@@ -421,6 +423,8 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
     tokenDimmed: deathState.dead || hpCurrent <= 0 || deriveConditionEffects(combatantMechanicalState(combatant)).active.includes('unconscious'),
     tokenNumber: combatant.kind === 'CREATURE' ? (combatant.tokenNumber ?? (Number(combatant.name.match(/ (\d+)$/)?.[1]) || null)) : null,
     turnEconomy: combatantMovementEconomy(combatant),
+    ...(combatant.character && manobrasConhecidas(combatant.character.classes, combatant.character.classState).includes('rally')
+      ? { rallyKnown: true } : {}),
     ...(combatant.character && economyOf(combatant.turnEconomy).actionSurgeUsed ? {
       arcaneChargeAvailable: !economyOf(combatant.turnEconomy).arcaneChargeUsed &&
         getMulticlassFeatures(normalizeClassEntries(combatant.character.classes)).some(feature => feature.id === 'arcane-charge'),

@@ -97,7 +97,13 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
   indisponível. O jogador escolhe os critérios na mesa e o Mestre comunica
   o resultado. O smoke conferiu autorização HTTP e o Chromium viu as duas
   funções em tela móvel.
-- As 16 manobras, os cards e a Hotbar continuam pendentes.
+- Reunir está disponível na Hotbar do jogador e no painel do Mestre.
+  Exige manobra conhecida, aliado, Ação Bônus e um dado de superioridade.
+  Para personagens, a reserva de PV temporários só é substituída se o
+  novo valor for maior. Para NPCs, o Mestre confirma os sentidos e aplica
+  os pontos informados pelo servidor. A suíte isolada verificou gasto único,
+  replay, privacidade e a reserva, e o Chromium conferiu os dois controles.
+- As outras 15 manobras e os cards de decisão contextuais seguem pendentes.
 
 ### Cavaleiro Arcano
 

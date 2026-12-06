@@ -422,3 +422,13 @@ export async function resolveHealing(
     hpTempBefore: hp.hpTempBefore,
   };
 }
+
+/** Uma reserva de PV temporários substitui a anterior somente se for maior. */
+export async function grantTemporaryHp(
+  db: Prisma.TransactionClient, character: { id: string; version: number; hpTemp: number }, amount: number,
+): Promise<boolean> {
+  return (await db.character.updateMany({
+    where: { id: character.id, version: character.version },
+    data: { hpTemp: Math.max(character.hpTemp, amount), version: { increment: 1 } },
+  })).count === 1;
+}

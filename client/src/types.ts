@@ -2465,6 +2465,7 @@ export interface CombatantDto {
   effectiveSpeed: number;
   turnEconomy: TurnEconomy;
   arcaneChargeAvailable?: boolean;
+  rallyKnown?: boolean;
   abilities?: CreatureAbility[];
   abilityUses?: Record<string, number>;
   id: string;

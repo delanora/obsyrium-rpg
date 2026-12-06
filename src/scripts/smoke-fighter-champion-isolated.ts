@@ -21,6 +21,7 @@ import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from '../mo
 import { levelDownSchema, levelUpSchema } from '../modules/characters/characters.schema.js';
 import { levelDownCharacter, levelUpDraft } from '../modules/characters/characters.service.js';
 import { usarCargaArcana } from '../modules/combat/arcane-charge.service.js';
+import { reunir } from '../modules/combat/battle-master-maneuvers.service.js';
 import { useActionSurge } from '../modules/characters/action-surge.service.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
@@ -331,6 +332,45 @@ try {
   assert.equal(await prisma.reactionOpportunity.count({ where: { combatId: tabuleiro.id } }), 0);
   await assert.rejects(usarCargaArcana(jogador, await pedidoCarga(25, 25)), /uma vez por Surto/);
   console.log('Carga Arcana: economia, alcance, ocupação, permissões e replay aprovados.');
+  const aliado = tabuleiro.combatants.find(item => item.characterId === outro.ficha.id)!;
+  const pedidoReunir = async () => ({
+    combatId: tabuleiro.id, combatantId: corpo.id, targetCombatantId: aliado.id,
+    operationId: randomUUID(),
+    expectedVersion: (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version,
+  });
+  await assert.rejects(reunir(jogador, await pedidoReunir()), /não está disponível no repertório/);
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classes: [mestreDaBatalha(3)], charisma: 16, classState: { choices: { maneuvers: ['rally'] } },
+  } });
+  await assert.rejects(reunir(jogador, { ...await pedidoReunir(), confirmar: true }), /Somente o Mestre/);
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { hpTemp: 25 } });
+  const reunirAliado = await pedidoReunir();
+  const resultados = await Promise.all([reunir(jogador, reunirAliado), reunir(jogador, reunirAliado)]);
+  assert.equal(resultados.filter(item => item.replayed).length, 1);
+  assert.ok(resultados.every(item => !item.assistido && item.pontos >= 4 && item.pontos <= 11));
+  const fonteReunir = await atual();
+  assert.equal(normalizeClassState(fonteReunir.classState).used['superiority-dice'], 1);
+  const economiaReunir = (await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } })).turnEconomy;
+  assert.equal(economyOf(economiaReunir).bonusActionUsed, true);
+  assert.equal(economyOf(economiaReunir).reactionAvailable, true);
+  assert.equal((await fichaAtualizada()).hpTemp, 25);
+  await assert.rejects(reunir(jogador, await pedidoReunir()), /Ação Bônus/);
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { turnEconomy: onTurnStart(9) } });
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { hpTemp: 0 } });
+  const segunda = await reunir(jogador, await pedidoReunir());
+  assert.equal((await fichaAtualizada()).hpTemp, segunda.pontos);
+  const npcAliado = await prisma.combatant.create({ data: {
+    combatId: tabuleiro.id, creatureId: npc.id, kind: 'NPC', name: npc.name,
+    sideKey: 'mesa', spatialVisibility: 'master-only',
+  } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { turnEconomy: onTurnStart(9), sideKey: 'mesa' } });
+  const reunirNpc = { ...await pedidoReunir(), targetCombatantId: npcAliado.id };
+  await assert.rejects(reunir(jogador, reunirNpc), /Alvo indisponível/);
+  await assert.rejects(reunir(ator, reunirNpc), /precisa confirmar/);
+  const narrado = await reunir(ator, { ...reunirNpc, confirmar: true });
+  assert.equal(narrado.assistido, true);
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 3);
+  console.log('Reunir: elegibilidade, uso único, bônus de Carisma e reserva de PV temporários aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.combat.deleteMany({ where: { id: { in: combates } } });

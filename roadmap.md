@@ -215,7 +215,7 @@
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |
-| Guerreiro | 🟡 Retomar o Fôlego e Surto de Ação publicados. Campeão, Armas Grandes, Indomável, fundações do Mestre da Batalha e Magia de Guerra nos fontes | Proteção, manobras e demais fluxos do Mestre da Batalha, repertório e demais recursos do Cavaleiro Arcano |
+| Guerreiro | 🟡 Retomar o Fôlego e Surto de Ação publicados. Campeão, Armas Grandes, Indomável, Magia de Guerra, Carga Arcana, Conheça seu Inimigo, troca de manobras e Reunir nos fontes | Proteção, demais manobras, aquisição e troca de magias no Level Up, Vínculo com Arma, Golpe Místico e validação integrada |
 | Ladino | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Mago | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Monge | 🟡 Cobertura a auditar | Fechamento mecânico |
