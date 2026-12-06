@@ -13,10 +13,8 @@ import { ARTISAN_TOOL_OPTIONS } from './option-lists.js';
 // O guerreiro NÃO conjura (nem Cavaleiro Arcano aqui: a conjuração de terço
 // vem da subclasse, que ainda não está cadastrada).
 //
-// PENDENTES registrados nas características:
-//   • Indomável e expansão dos ataques extras (Ataque Extra muda
-//     quantas vezes a ação de Ataque pode atacar).
-// Retomar o Fôlego e Surto de Ação possuem executores autoritativos próprios.
+// Retomar o Fôlego e Surto de Ação usam os executores autoritativos.
+// Ataque Extra usa o limite por Ação de Ataque da economia de combate.
 //
 // SUBCLASSES: Campeão, Mestre da Batalha e Cavaleiro Arcano (arquétipo
 // escolhido no 3º nível).
@@ -31,15 +29,14 @@ const FIGHTER_FEATURES: ClassFeatureDefinition[] = [
     name: 'Estilo de Luta',
     level: 1,
     description:
-      'Você adota um estilo de combate à sua escolha. Só a Defesa tem efeito automático (+1 CA com armadura); os demais ficam registrados como escolha (o efeito em combate entra na Fase 5).',
+      'Você adota um estilo de combate à sua escolha. Cada estilo aplica seu benefício nas situações descritas.',
     choice: {
       prompt: 'Estilo de Luta',
       count: 1,
+      excludeChosen: true,
       options: [...ALL_FIGHTING_STYLES],
     },
   },
-  // PENDENTE (Fase 5): usar Retomar o Fôlego é uma ação bônus que cura
-  // 1d10 + nível de guerreiro (o contador de usos já funciona).
   {
     id: 'second-wind',
     name: 'Retomar o Fôlego',
@@ -74,9 +71,6 @@ const FIGHTER_FEATURES: ClassFeatureDefinition[] = [
       },
     },
   },
-  // PENDENTE (Fase 5): o número de ataques por ação de Ataque depende do turno
-  // de combate e NÃO se acumula entre classes (Guerreiro 5 / Bárbaro 5 ataca
-  // duas vezes, não três).
   {
     id: 'extra-attack',
     name: 'Ataque Extra',
@@ -249,7 +243,7 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
         name: 'Atleta Extraordinário',
         level: 7,
         description:
-          'Some METADE do seu bônus de proficiência (arredondada para CIMA) a qualquer teste de Força, Destreza ou Constituição que ainda não inclua o bônus completo — vale para as perícias desses atributos em que você não é proficiente e para a iniciativa. Também soma 1,5 m (5 pés) na distância de corrida de salto.',
+          'Some metade do bônus de proficiência (arredondada para cima) aos testes de Força, Destreza ou Constituição que ainda não incluam sua proficiência, inclusive iniciativa. Se também tiver Pau para Toda Obra, use apenas o maior bônus. No salto em distância com corrida, aumente a distância em um número de pés igual ao seu modificador de Força.',
         // Arredonda para CIMA (o padrão do efeito é para baixo) e nunca soma
         // com o Pau para Toda Obra do bardo: vale o maior valor.
         effect: { type: 'halfProficiency', target: 'physicalChecks', round: 'up' },
@@ -259,7 +253,7 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
         name: 'Estilo de Luta Adicional',
         level: 10,
         description: 'Você adota outro Estilo de Luta à sua escolha.',
-        choice: { prompt: 'Estilo de Luta Adicional', count: 1, options: [...ALL_FIGHTING_STYLES] },
+        choice: { prompt: 'Estilo de Luta Adicional', count: 1, excludeChosen: true, options: [...ALL_FIGHTING_STYLES] },
       },
       {
         id: 'superior-critical',
@@ -268,13 +262,12 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
         description: 'Seus ataques com arma e desarmados acertam criticamente com 18, 19 ou 20.',
         effect: { type: 'critThreshold', value: 18, name: 'Crítico Superior' },
       },
-      // PENDENTE (Fase 5): a regeneração é no início do turno de combate.
       {
         id: 'survivor',
         name: 'Sobrevivente',
         level: 18,
         description:
-          'No início de cada turno seu, recupere 5 + mod. de Constituição pontos de vida se estiver com no máximo metade dos PV e não estiver a 0. Você também estabiliza ao começar o turno com 0 PV (recuperando-se com 1 PV depois de 1d4 horas).',
+          'No início do seu turno, recupere 5 + seu modificador de Constituição em pontos de vida se tiver mais de 0 PV e no máximo metade dos seus PV máximos. A característica não concede benefício a 0 PV.',
       },
     ],
   },

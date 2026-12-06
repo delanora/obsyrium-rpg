@@ -466,6 +466,19 @@ export async function appendEconomyLog(
   await db.combat.update({ where: { id: combat.id }, data: { economyLog: combat.economyLog as Prisma.InputJsonValue } });
 }
 
+async function curarSobreviventeNoTurno(
+  db: Prisma.TransactionClient,
+  combat: CombatSourced,
+  unit: CombatantSourced,
+): Promise<boolean> {
+  if (!unit.characterId) return false;
+  const restaurados = await aplicarSobrevivente(db, unit.characterId);
+  if (!restaurados) return false;
+  await appendEconomyLog(db, combat, unit,
+    `Sobrevivente restaurou ${restaurados} PV de ${unit.name}.`, 'survivor');
+  return true;
+}
+
 /** Só chamado na ativação real de turno, dentro da mesma transação e versão. */
 async function rechargeAtTurnStart(
   db: Prisma.TransactionClient,
@@ -1052,6 +1065,7 @@ export async function finalizeInitiative(combatId: string, viewer: Role): Promis
     if (!changed.count) return;
     const first = ordered[startIndex];
     if (first) await rechargeAtTurnStart(db, combat, first);
+    if (first && startPlan) await curarSobreviventeNoTurno(db, combat, first);
     if(first?.characterId)await barbarianTurnBoundary(db,first.characterId,'start',combat.id);
     if (first) await db.combatant.update({
       where: { id: first.id }, data: { turnEconomy: onTurnStart(combatantSpeed(first)), sneakAttackUsedThisTurn: false },
@@ -1152,9 +1166,10 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
  */
 import { openEndOfTurnTriggers } from '../effects/turn-trigger.service.js';
 import { processDurationExpirations } from '../spells/execution/effect-duration.service.js';
+import { aplicarSobrevivente } from './fighter-turn.js';
 
 export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promise<CombatDto> {
-  const barbarianCharacters=new Set<string>();
+  const fichasNaTransicaoDeTurno=new Set<string>();
   if (input.extraCombatantId) requireMaster(actor);
   const pending = await prisma.combat.findUnique({ where: { id: input.combatId }, select: { status: true, legendaryWindow: true } });
   if (pending?.status === 'PENDING_INITIATIVE' && actor.role !== 'MASTER') throw new HttpError('Só o mestre ou o dono do turno atual pode encerrar o turno.', 403);
@@ -1291,10 +1306,10 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     const skipped = plan.skipped.map((position) => ordered[position]).filter(c => c.initiative !== null);
     const incoming = ordered[index];
 
-    if(await endSurpriseTurn(db,outgoing,combat.id)&&outgoing.characterId)barbarianCharacters.add(outgoing.characterId);
+    if(await endSurpriseTurn(db,outgoing,combat.id)&&outgoing.characterId)fichasNaTransicaoDeTurno.add(outgoing.characterId);
     await presenceTurnEnd(db,combat,outgoing);
-    if(outgoing.characterId&&await bardTurnEnd(db,outgoing.characterId,combat.id))barbarianCharacters.add(outgoing.characterId);
-    if(outgoing.characterId&&await barbarianTurnBoundary(db,outgoing.characterId,'end',combat.id))barbarianCharacters.add(outgoing.characterId);
+    if(outgoing.characterId&&await bardTurnEnd(db,outgoing.characterId,combat.id))fichasNaTransicaoDeTurno.add(outgoing.characterId);
+    if(outgoing.characterId&&await barbarianTurnBoundary(db,outgoing.characterId,'end',combat.id))fichasNaTransicaoDeTurno.add(outgoing.characterId);
     const pendingLegendary=window ? legendaryCandidates(combat,window.outgoingId).filter(unit=>window.candidateIds.includes(unit.id)&&!window.decidedIds.includes(unit.id)) : legendaryCandidates(combat,outgoing.id);
     if(window && input.skipLegendary!==true && pendingLegendary.length) return {combat:toCombatDto(combat,actor.role),advanced:false};
     if(!window && pendingLegendary.length) {
@@ -1308,9 +1323,9 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     for (const candidate of skipped) {
       if (candidate.initiative !== null && autoSkippedAtZero(candidate)) {
         await onTurnStartDeath(deathEntityOf(candidate), db);
-        if(await endSurpriseTurn(db,candidate,combat.id)&&candidate.characterId)barbarianCharacters.add(candidate.characterId);
-        if(candidate.characterId&&await bardTurnEnd(db,candidate.characterId,combat.id))barbarianCharacters.add(candidate.characterId);
-        if(candidate.characterId&&await barbarianTurnBoundary(db,candidate.characterId,'end',combat.id))barbarianCharacters.add(candidate.characterId);
+        if(await endSurpriseTurn(db,candidate,combat.id)&&candidate.characterId)fichasNaTransicaoDeTurno.add(candidate.characterId);
+        if(candidate.characterId&&await bardTurnEnd(db,candidate.characterId,combat.id))fichasNaTransicaoDeTurno.add(candidate.characterId);
+        if(candidate.characterId&&await barbarianTurnBoundary(db,candidate.characterId,'end',combat.id))fichasNaTransicaoDeTurno.add(candidate.characterId);
       }
     }
     await db.combatant.update({ where: { id: outgoing.id }, data: { turnEconomy: onTurnEnd(economyOf(outgoing.turnEconomy)),...(outgoing.creature?{legendaryState:{...legendaryStateOf(outgoing.legendaryState),firstTurnEnded:true}}:{}) } });
@@ -1340,7 +1355,9 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     // O Teste contra a Morte é liberado no INÍCIO do próprio turno (1 por turno).
     await onTurnStartDeath(deathEntityOf(incoming), db);
     await rechargeAtTurnStart(db, combat, incoming);
-    if(incoming.characterId&&await barbarianTurnBoundary(db,incoming.characterId,'start',combat.id))barbarianCharacters.add(incoming.characterId);
+    if (incoming.characterId && await curarSobreviventeNoTurno(db, combat, incoming))
+      fichasNaTransicaoDeTurno.add(incoming.characterId);
+    if(incoming.characterId&&await barbarianTurnBoundary(db,incoming.characterId,'start',combat.id))fichasNaTransicaoDeTurno.add(incoming.characterId);
     // O motivo do pulo é informativo e PRIVADO quando envolve criatura/NPC.
     if (skipped.length > 0) {
       const names = skipped.map((item) => item.name).join(', ');
@@ -1364,7 +1381,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
   });
   if (expiredTargets.length > 0) await publishEffects(expiredTargets);
   if (!response.replayed && response.advanced!==false) emitTurn(response.combat);
-  for(const characterId of barbarianCharacters)await publishCharacter(characterId);
+  for(const characterId of fichasNaTransicaoDeTurno)await publishCharacter(characterId);
   return response.combat;
 }
 
@@ -3101,6 +3118,8 @@ export async function removeCombatParticipant(
             await onTurnStartDeath(deathEntityOf(skipped), db);
           await onTurnStartDeath(deathEntityOf(incoming), db);
           await rechargeAtTurnStart(db, combat, incoming);
+          if (incoming.characterId && await curarSobreviventeNoTurno(db, combat, incoming))
+            updatedCharacters.push(incoming.characterId);
     if(incoming.characterId&&await barbarianTurnBoundary(db,incoming.characterId,'start',combat.id))affected.push({kind:'character',id:incoming.characterId});
           affected.push(
             ...(await processDurationExpirations(db, combat.id)).targets,

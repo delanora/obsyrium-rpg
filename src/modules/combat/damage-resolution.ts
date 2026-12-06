@@ -1,4 +1,5 @@
 import { noteBarbarianDamage } from '../characters/barbarian.service.js';
+import { characterClassAdjustments } from '../characters/characters.dto.js';
 import { adjustBarbarianPassives, barbarianClassStateForArmor,projectBarbarianState } from '../shared/barbarian.js';
 import type { Prisma } from '@prisma/client';
 import {
@@ -248,13 +249,10 @@ export async function applyHpMutation(
 ): Promise<HpMutationResult | null> {
   if (target.kind === 'CHARACTER' && target.character) {
     const character = target.character;
-    const before = await db.character.findUnique({
-      where: { id: character.id },
-      select: { hpCurrent: true, hpTemp: true },
-    });
+    const before = await db.character.findUnique({ where: { id: character.id } });
     if (!before) return null;
-    const hpBonus = classAdjustmentsOf(character).hpBonus;
-    const hpMaxMultiplier = deriveConditionEffects(character.mechanicalState as never).hpMaxMultiplier;
+    const hpBonus = characterClassAdjustments(before).hpBonus;
+    const hpMaxMultiplier = deriveConditionEffects(before.mechanicalState).hpMaxMultiplier;
 
     const affected = await db.$executeRaw`
       UPDATE "characters"

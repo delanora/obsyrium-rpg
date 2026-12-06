@@ -369,6 +369,11 @@ function learnedElsewhere(
   feature: ClassFeatureDefinition,
 ): Set<string> {
   if (!feature.choice?.excludeChosen) return new Set();
+  if (feature.id.endsWith('-fighting-style')) {
+    return new Set(Object.entries(chosen)
+      .filter(([id]) => id !== feature.id && id.endsWith('-fighting-style'))
+      .flatMap(([, options]) => options));
+  }
   const keys = features
     .filter((other) => other.id !== feature.id)
     .flatMap((other) => chosen[other.id] ?? []);

@@ -82,8 +82,8 @@ const RANGER_FEATURES: ClassFeatureDefinition[] = [
     name: 'Estilo de Luta',
     level: 2,
     description:
-      'Você adota um estilo de combate à sua escolha. Só a Defesa tem efeito automático (+1 CA com armadura); os demais ficam registrados como escolha (o efeito em combate entra na Fase 5).',
-    choice: { prompt: 'Estilo de Luta', count: 1, options: [...RANGER_FIGHTING_STYLES] },
+      'Você adota um estilo de combate à sua escolha.',
+    choice: { prompt: 'Estilo de Luta', count: 1, excludeChosen: true, options: [...RANGER_FIGHTING_STYLES] },
   },
   {
     id: 'primeval-awareness',
