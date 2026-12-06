@@ -1,5 +1,6 @@
 import {BardRollPrompt} from './BardRollPrompt';
 import {BardPerformancePanel} from './BardPerformancePanel';
+import { KnowYourEnemyPanel } from './KnowYourEnemyPanel';
 import { BarbarianPanel } from './BarbarianPanel';
 import { MechanicalPanel } from './MechanicalPanel';
 import { useState } from 'react';
@@ -227,6 +228,8 @@ export function SheetView({
          */}
         <div className="sheet-resources">
           <BardRollPrompt character={character} masterView={masterView}/>
+          {character.activeFeatures.some(feature => feature.id === 'know-your-enemy') &&
+            <KnowYourEnemyPanel key={character.id} characterId={character.id} master={masterView} />}
           {character.classes.some(entry=>entry.classKey==='bard')?<BardPerformancePanel character={character} onUpdated={onBardicInspirationUpdated} master={masterView} refreshKey={deathRefreshKey}/>:null}
           {!character.classes.some(entry => entry.classKey === 'bard') &&
             character.activeFeatures.some(feature => feature.id === 'war-magic') &&

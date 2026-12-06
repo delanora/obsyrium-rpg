@@ -5,6 +5,7 @@ import { layOnHandsSchema, layOnHandsPurifySchema, layOnHandsOptions, useLayOnHa
 import { actionSurgeSchema, useActionSurge } from './action-surge.service.js';
 import { breathOptionsSchema, breathPreviewSchema, breathUseSchema, breathOptions, previewBreath, useBreath, assertBreathManualUseAllowed } from './dragonborn-breath.service.js';
 import { secondWindSchema, useSecondWind } from './second-wind.service.js';
+import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from './know-your-enemy.service.js';
 import { Router } from 'express';
 import { authenticate, requireRole } from '../auth/auth.middleware.js';
 import {
@@ -772,3 +773,16 @@ charactersRouter.post('/:id/features/barbarian', authenticate, requireRole('MAST
 
 charactersRouter.get('/me/features/barbarian/options',authenticate,async(req,res)=>res.json(await barbarianOptions({...actorFrom(req),role:req.user!.role})));
 charactersRouter.get('/:id/features/barbarian/options',authenticate,requireRole('MASTER'),async(req,res)=>res.json(await barbarianOptions({...actorFrom(req),role:req.user!.role},String(req.params.id))));
+
+charactersRouter.get('/:id/features/know-your-enemy/options', authenticate, requireRole('MASTER'), async (req, res) => {
+  res.json(await alvosDeObservacao(String(req.params.id)));
+});
+
+charactersRouter.post('/:id/features/know-your-enemy', authenticate, requireRole('MASTER'), async (req, res) => {
+  const input = conhecerInimigoSchema.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: input.error.flatten() });
+    return;
+  }
+  res.json(await conhecerInimigo(String(req.params.id), input.data));
+});

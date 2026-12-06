@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { prisma } from '../config/prisma.js';
+import { createApp } from '../http/app.js';
+import { signToken } from '../lib/jwt.js';
 import { finalizeInitiative, nextTurn, rollInitiative } from '../modules/combat/combat.service.js';
 import { aplicarSobrevivente } from '../modules/combat/fighter-turn.js';
 import { deriveAttackActionLimit, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
@@ -14,6 +17,7 @@ import { ferramentaEstudanteDaGuerra, perfilSuperioridade } from '../modules/sha
 import { validateSpellbook } from '../modules/shared/spells/spellbook.js';
 import { eldritchKnightUnrestrictedLimit } from '../modules/shared/spells/class-lists.js';
 import { thirdCasterSpellcastingLimits } from '../modules/shared/spells/class-tables.js';
+import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from '../modules/characters/know-your-enemy.service.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -149,6 +153,10 @@ setBroadcaster({
 });
 const usuarios: string[] = [];
 const combates: string[] = [];
+const fixture = randomUUID();
+const regiao = await prisma.region.create({ data: { name: fixture } });
+let npcId: string | undefined;
+let localidadeId: string | undefined;
 try {
   const criar = async (role: 'MASTER' | 'PLAYER', nivel: number) => {
     const usuario = await prisma.user.create({
@@ -195,11 +203,53 @@ try {
     where: { id: ficha.id },
     data: { hpCurrent: 3, classes: [mestreDaBatalha(15)], classState: { used: { 'superiority-dice': 6 } } },
   });
+  const localidade = await prisma.locality.create({ data: { name: fixture, regionId: regiao.id } });
+  localidadeId = localidade.id;
+  const npc = await prisma.creature.create({
+    data: { name: fixture, kind: 'NPC', localities: { connect: { id: localidade.id } }, strength: 22, constitution: 12 },
+  });
+  npcId = npc.id;
+  const observacao = { alvo: { kind: 'creature' as const, id: npc.id }, criterios: ['strength', 'constitution'] as const, minutoConfirmado: true };
+  const pedido = conhecerInimigoSchema.parse(observacao);
+  assert.equal(conhecerInimigoSchema.safeParse({ ...observacao, minutoConfirmado: false }).success, false);
+  assert.equal(conhecerInimigoSchema.safeParse({ ...observacao, criterios: ['strength', 'strength'] }).success, false);
+  assert.ok((await alvosDeObservacao(ficha.id)).alvos.some(alvo => alvo.id === npc.id));
+  assert.deepEqual(await conhecerInimigo(ficha.id, pedido), {
+    resultados: [
+      { criterio: 'strength', comparacao: 'superior' },
+      { criterio: 'constitution', comparacao: 'inferior' },
+    ],
+  });
+  await assert.rejects(conhecerInimigo(outro.ficha.id, pedido), /nível 7/);
+  const servidor = createApp().listen(0, '127.0.0.1');
+  try {
+    await once(servidor, 'listening');
+    const endereco = servidor.address();
+    assert.ok(endereco && typeof endereco !== 'string');
+    const endpoint = `http://127.0.0.1:${endereco.port}/api/characters/${ficha.id}/features/know-your-enemy`;
+    const cabecalho = (autor: typeof usuario) => ({
+      authorization: `Bearer ${signToken({ sub: autor.id, role: autor.role, username: autor.username, displayName: autor.displayName })}`,
+      'content-type': 'application/json',
+    });
+    assert.equal((await fetch(`${endpoint}/options`)).status, 401);
+    assert.equal((await fetch(`${endpoint}/options`, { headers: cabecalho(usuario) })).status, 403);
+    const enviar = (autor: typeof usuario) => fetch(endpoint, {
+      method: 'POST', headers: cabecalho(autor), body: JSON.stringify(pedido),
+    });
+    assert.equal((await enviar(usuario)).status, 403);
+    const resposta = await enviar(mestre);
+    assert.equal(resposta.status, 200);
+    assert.deepEqual(await resposta.json(), await conhecerInimigo(ficha.id, pedido));
+  } finally {
+    servidor.close();
+    await once(servidor, 'close');
+  }
   const novoCombate = await prisma.combat.create({ data: {
     status: 'PENDING_INITIATIVE',
     combatants: { create: { kind: 'CHARACTER', name: ficha.name, characterId: ficha.id, ownerUserId: usuario.id, dexterityMod: 0 } },
   } });
   combates.push(novoCombate.id);
+  await assert.rejects(conhecerInimigo(ficha.id, pedido), /fora de combate/);
   const iniciativas = await Promise.allSettled([
     rollInitiative({ userId: usuario.id, role: 'PLAYER', username: usuario.username }),
     rollInitiative({ userId: usuario.id, role: 'PLAYER', username: usuario.username }),
@@ -209,6 +259,9 @@ try {
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.combat.deleteMany({ where: { id: { in: combates } } });
+  if (npcId) await prisma.creature.delete({ where: { id: npcId } });
+  if (localidadeId) await prisma.locality.delete({ where: { id: localidadeId } });
+  await prisma.region.delete({ where: { id: regiao.id } });
   await prisma.character.deleteMany({ where: { userId: { in: usuarios } } });
   await prisma.user.deleteMany({ where: { id: { in: usuarios } } });
   await prisma.$disconnect();

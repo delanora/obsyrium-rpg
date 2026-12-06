@@ -88,8 +88,14 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
 - Implacável recupera um dado ao rolar iniciativa sem saldo, no mesmo commit
   da iniciativa. A regressão usa dois pedidos concorrentes para confirmar
   uma única recuperação.
-- O texto de Conheça seu Inimigo foi corrigido. O fluxo de comparação
-  assistida, as 16 manobras, os cards e a Hotbar continuam pendentes.
+- Conheça seu Inimigo tem comparação assistida na ficha do Mestre. O
+  servidor exige Guerreiro 7 do Mestre da Batalha, duas características
+  distintas e confirmação de um minuto fora de combate. A resposta contém
+  só a comparação. Para uma criatura sem níveis cadastrados, esse dado fica
+  indisponível. O jogador escolhe os critérios na mesa e o Mestre comunica
+  o resultado. O smoke conferiu autorização HTTP e o Chromium viu as duas
+  funções em tela móvel.
+- As 16 manobras, os cards e a Hotbar continuam pendentes.
 
 ### Cavaleiro Arcano
 
