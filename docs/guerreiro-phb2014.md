@@ -35,7 +35,8 @@ em espelho isolado.
 
 ## Ponto de continuidade da implementação integral
 
-O Bloco A está em andamento. O recorte validado nesta rodada é Indomável
+O Bloco A está em andamento. O último commit funcional confirmado na
+`main` remota é `35abbf1b678a5edc9c20b41f8d0a9e9e3db0ff24`, com Indomável
 em Concentração e morte. A suíte isolada de salvaguardas especiais passou
 com 39 verificações de Inspiração e Indomável, incluindo concorrência,
 replay, saldo, ordem das decisões e efeitos naturais do novo d20.
