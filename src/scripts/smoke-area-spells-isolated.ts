@@ -8,6 +8,7 @@ import {seedSpellRepertoire,grantCastingComponents} from './spell-slot-fixtures.
 import {resolveSaveDamagePending} from '../modules/spells/execution/save-damage-resolution.js';
 const url=new URL(process.env.DATABASE_URL!);assert.equal(url.port,'55439');assert.equal(url.searchParams.get('schema'),'smoke_cure_wounds');
 const sentinel:any[]=await prisma.$queryRawUnsafe("SELECT current_setting('data_directory') AS directory,current_schema() AS schema");assert.equal(sentinel[0].directory,'/tmp/obsyrium-cura-pg');assert.equal(sentinel[0].schema,'smoke_cure_wounds');assert.equal(await prisma.user.count(),0);assert.equal(await prisma.combat.count(),0);
+const regioes: string[] = [], localidades: string[] = [];
 const users:string[]=[],chars:string[]=[],creatures:string[]=[],combats:string[]=[],scenes:string[]=[];let checks=0;const check=(label:string,b:unknown)=>{assert.ok(b,label);checks++;};
 try{
  const make=async(role:'PLAYER'|'MASTER')=>{const u=await prisma.user.create({data:{username:'area_lote_'+randomUUID(),passwordHash:'fixture',displayName:'Área Fixture',role}});users.push(u.id);const c=await prisma.character.create({data:{userId:u.id,name:role==='MASTER'?'Mestre Fixture':'Conjurador Fixture',intelligence:16,hpCurrent:1000,hpMax:1000,classes:[{classKey:'wizard',level:17}]}});chars.push(c.id);return{u,c,token:signToken({sub:u.id,username:u.username,displayName:u.displayName,role})};};
@@ -17,7 +18,9 @@ try{
  const gear=(await prisma.character.findUniqueOrThrow({where:{id:owner.c.id}})).inventory;
  const template=await prisma.creature.create({data:{name:'Criatura Área Fixture',hpCurrent:1000,hpMax:1000,speed:9}});creatures.push(template.id);
  const hiddenTemplate=await prisma.creature.create({data:{name:'SEGREDO_AREA_FIXTURE',hpCurrent:1000,hpMax:1000,speed:9}});creatures.push(hiddenTemplate.id);
- const scene=await prisma.scene.create({data:{name:'Cena Áreas Fixture',spatialConfig:{mode:'grid-2d',widthFeet:200,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
+ const regiao = await prisma.region.create({ data: { name: 'Região da fixture' } }); regioes.push(regiao.id);
+ const localidade = await prisma.locality.create({ data: { name: 'Localidade da fixture', regionId: regiao.id } }); localidades.push(localidade.id);
+ const scene=await prisma.scene.create({data:{localityId:localidade.id,name:'Cena Áreas Fixture',spatialConfig:{mode:'grid-2d',widthFeet:200,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
  const combat=await prisma.combat.create({data:{status:'ACTIVE',sceneId:scene.id,round:1,currentIndex:0,turnSequence:1,combatants:{create:[
  {kind:'CHARACTER',characterId:owner.c.id,ownerUserId:owner.u.id,name:owner.c.name,initiative:30,dexterityMod:0,spatialPosition:{xFeet:20,yFeet:20},elevationFeet:0,turnEconomy:{actionsGranted:1,actionsUsed:0,movementBudget:9}},
  {kind:'CHARACTER',characterId:ally.c.id,ownerUserId:ally.u.id,name:'Aliado Fixture',initiative:20,dexterityMod:0,spatialPosition:{xFeet:35,yFeet:20},elevationFeet:0},
@@ -122,5 +125,8 @@ try{
  await prisma.pendingEffectSave.deleteMany({where:{spellCastId:{in:ownCasts.map(c=>c.id)}}});
  const units=await prisma.combatant.findMany({where:{combatId:{in:combats}},select:{id:true}});
  await prisma.spellCastIntent.deleteMany({where:{casterEntityId:{in:[...chars,...units.map(u=>u.id)]}}});
- await prisma.spellCast.deleteMany({where:{combatId:{in:combats}}});await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});await prisma.character.deleteMany({where:{id:{in:chars}}});await prisma.creature.deleteMany({where:{id:{in:creatures}}});await prisma.user.deleteMany({where:{id:{in:users}}});assert.equal(await prisma.user.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();
+ await prisma.spellCast.deleteMany({where:{combatId:{in:combats}}});await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});
+ await prisma.locality.deleteMany({where:{id:{in:localidades}}});
+ await prisma.region.deleteMany({where:{id:{in:regioes}}});
+ await prisma.character.deleteMany({where:{id:{in:chars}}});await prisma.creature.deleteMany({where:{id:{in:creatures}}});await prisma.user.deleteMany({where:{id:{in:users}}});assert.equal(await prisma.user.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();
 }

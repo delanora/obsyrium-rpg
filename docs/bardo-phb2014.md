@@ -501,6 +501,8 @@ contrato continuam sendo Inspiração básica, sem conversão retroativa.
 
 As cinco suítes do fechamento e a regressão de salvaguardas especiais somaram 249 verificações aprovadas no PostgreSQL descartável. A checagem integral do backend com o Prisma da branch encontrou quatro smokes legados que criam cenas sem a localidade obrigatória. A validação restrita ao restante do backend foi executada no espelho isolado.
 
+Na revisão seguinte, os quatro smokes passaram a criar região e localidade próprias e removê-las ao final. As suítes de áreas, Sopro, Mãos Consagradas e neutralização somaram 214 verificações aprovadas. O typecheck e o build integrais do backend passaram no espelho isolado com o schema versionado.
+
 ### Magia de Batalha
 
 Bardo da Bravura 14 encontra **Magia de Batalha** na Hotbar e em **Arte do Bardo**.

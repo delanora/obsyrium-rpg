@@ -9,6 +9,7 @@ const url=new URL(process.env.DATABASE_URL!);
 assert.equal(url.port,'55439');assert.equal(url.searchParams.get('schema'),'smoke_cure_wounds');
 const sentinel:any[]=await prisma.$queryRawUnsafe("SELECT current_setting('data_directory') AS directory");assert.equal(sentinel[0].directory,'/tmp/obsyrium-cura-pg');
 assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);
+const regioes: string[] = [], localidades: string[] = [];
 const users:string[]=[],characters:string[]=[],combats:string[]=[],creatures:string[]=[],scenes:string[]=[];let checks=0;
 const check=(s:string,b:unknown)=>{assert.ok(b,s);checks++;};
 try {
@@ -21,7 +22,9 @@ try {
  const intruder=await prisma.character.create({data:{userId:other.id,name:'Humano Fixture',raceId:'human',hpCurrent:100,hpMax:100,speed:9,classes:[{classKey:'fighter',level:1}]}});characters.push(intruder.id);
  const template=await prisma.creature.create({data:{name:'Resistente Fixture',type:'Humanoide',hpMax:100,hpCurrent:100,resistances:['Ácido']}});creatures.push(template.id);
  const immune=await prisma.creature.create({data:{name:'Imune Oculto Fixture',type:'Constructo',hpMax:100,hpCurrent:100,immunities:['Ácido']}});creatures.push(immune.id);
- const scene=await prisma.scene.create({data:{name:'Cena Sopro Fixture',spatialConfig:{mode:'grid-2d',widthFeet:100,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
+ const regiao = await prisma.region.create({ data: { name: 'Região da fixture' } }); regioes.push(regiao.id);
+ const localidade = await prisma.locality.create({ data: { name: 'Localidade da fixture', regionId: regiao.id } }); localidades.push(localidade.id);
+ const scene=await prisma.scene.create({data:{localityId:localidade.id,name:'Cena Sopro Fixture',spatialConfig:{mode:'grid-2d',widthFeet:100,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
  const combat=await prisma.combat.create({data:{status:'ACTIVE',sceneId:scene.id,round:1,currentIndex:0,turnSequence:1,spatialConfig:{mode:'grid-2d',widthFeet:100,heightFeet:100,cellSizeFeet:5},combatants:{create:[
  {kind:'CHARACTER',characterId:hero.id,ownerUserId:player.id,name:hero.name,initiative:20,dexterityMod:0,spatialPosition:{xFeet:0,yFeet:0},elevationFeet:0,turnEconomy:{actionsGranted:1,actionsUsed:0,movementBudget:9}},
  {kind:'CHARACTER',characterId:intruder.id,ownerUserId:other.id,name:intruder.name,initiative:10,dexterityMod:0,spatialPosition:{xFeet:5,yFeet:20},elevationFeet:0},
@@ -79,6 +82,9 @@ try {
  const regressionCombat=await prisma.combat.create({data:{status:'ACTIVE',sceneId:scene.id,round:1,currentIndex:0,turnSequence:1,combatants:{create:[{kind:'CHARACTER',characterId:hero.id,ownerUserId:player.id,name:hero.name,initiative:20,dexterityMod:0,spatialPosition:{xFeet:5,yFeet:0},elevationFeet:0,turnEconomy:{actionsGranted:1,actionsUsed:0,movementBudget:9}}]}},include:{combatants:true}});combats.push(regressionCombat.id);
  await smokeCreatureArea(http,regressionCombat.id,regressionCombat.combatants[0].id,playerToken);
 } finally {
- await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});await prisma.character.deleteMany({where:{id:{in:characters}}});await prisma.creature.deleteMany({where:{id:{in:creatures}}});await prisma.user.deleteMany({where:{id:{in:users}}});
+ await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});
+ await prisma.locality.deleteMany({where:{id:{in:localidades}}});
+ await prisma.region.deleteMany({where:{id:{in:regioes}}});
+ await prisma.character.deleteMany({where:{id:{in:characters}}});await prisma.creature.deleteMany({where:{id:{in:creatures}}});await prisma.user.deleteMany({where:{id:{in:users}}});
  assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();
 }

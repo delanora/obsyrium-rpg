@@ -7,6 +7,7 @@ import {characterClassAdjustments} from '../modules/characters/characters.dto.js
 const url=new URL(process.env.DATABASE_URL!);assert.equal(url.port,'55439');assert.equal(url.searchParams.get('schema'),'smoke_cure_wounds');
 const sentinel:any[]=await prisma.$queryRawUnsafe("SELECT current_setting('data_directory') AS directory,current_schema() AS schema");assert.equal(sentinel[0].directory,'/tmp/obsyrium-cura-pg');assert.equal(sentinel[0].schema,'smoke_cure_wounds');
 assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);
+const regioes: string[] = [], localidades: string[] = [];
 const users:string[]=[],characters:string[]=[],combats:string[]=[],scenes:string[]=[],creatures:string[]=[];let checks=0;
 const check=(s:string,b:unknown)=>{assert.ok(b,s);checks++;};
 try{
@@ -34,7 +35,9 @@ try{
  await reset({hpCurrent:99});const cap=await use(await input(hero.c.id,'character',5));check('excesso respeita teto, mas gasta pontos escolhidos',cap.status===200&&cap.data.healed===1&&cap.data.remaining===5);
  const spent=await fresh(),resources=characterClassAdjustments(spent).resources,state=normalizeClassState(spent.classState);check('descanso curto não recupera reserva',(restoreShortRestResources(state,resources).used['lay-on-hands'])===5);check('descanso longo recupera reserva',(restoreLongRestResources(state,resources).used['lay-on-hands']??0)===0);
  await reset();
- const scene=await prisma.scene.create({data:{name:'Cena Mãos Fixture',spatialConfig:{mode:'grid-2d',widthFeet:100,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
+ const regiao = await prisma.region.create({ data: { name: 'Região da fixture' } }); regioes.push(regiao.id);
+ const localidade = await prisma.locality.create({ data: { name: 'Localidade da fixture', regionId: regiao.id } }); localidades.push(localidade.id);
+ const scene=await prisma.scene.create({data:{localityId:localidade.id,name:'Cena Mãos Fixture',spatialConfig:{mode:'grid-2d',widthFeet:100,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
  const template=await prisma.creature.create({data:{name:'NPC Fixture',type:'Humanoide',hpMax:100,hpCurrent:1}});creatures.push(template.id);
  const combat=await prisma.combat.create({data:{status:'ACTIVE',sceneId:scene.id,currentIndex:0,round:1,turnSequence:1,spatialConfig:{mode:'grid-2d',widthFeet:100,heightFeet:100,cellSizeFeet:5},combatants:{create:[
  {kind:'CHARACTER',characterId:hero.c.id,ownerUserId:hero.u.id,name:hero.c.name,initiative:20,dexterityMod:0,spatialPosition:{xFeet:0,yFeet:0},elevationFeet:0,turnEconomy:{actionsGranted:1,actionsUsed:0,movementBudget:9}},
@@ -61,5 +64,8 @@ try{
  if(process.env.LAY_ON_HANDS_FIXTURE_OUTPUT){await reset();await resetAction();writeFileSync(process.env.LAY_ON_HANDS_FIXTURE_OUTPUT,JSON.stringify({character:(await use(await input(hero.c.id,'character',1))).data.character,options:(await options()).data}));}
  console.log(`${checks} verificações de Mãos Consagradas aprovadas em HTTP/PostgreSQL isolados.`);
 }finally{
- await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});await prisma.character.deleteMany({where:{id:{in:characters}}});await prisma.creature.deleteMany({where:{id:{in:creatures}}});await prisma.user.deleteMany({where:{id:{in:users}}});assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();
+ await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});
+ await prisma.locality.deleteMany({where:{id:{in:localidades}}});
+ await prisma.region.deleteMany({where:{id:{in:regioes}}});
+ await prisma.character.deleteMany({where:{id:{in:characters}}});await prisma.creature.deleteMany({where:{id:{in:creatures}}});await prisma.user.deleteMany({where:{id:{in:users}}});assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();
 }
