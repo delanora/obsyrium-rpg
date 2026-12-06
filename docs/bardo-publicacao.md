@@ -104,4 +104,27 @@ raios, privacidade, clique duplo e celular. As evidências anteriores de 249 e
   alcance e uma salvaguarda sem essas condições.
 - [ ] Conferir Geografia e histórico persistente no painel do Mestre.
 
-Preparação concluída. A publicação aguarda autorização.
+### Ativação das extensões — 06/12/2026
+
+Publicação autorizada e concluída às 10:32 (America/Sao_Paulo), com a
+referência Git `5d62d38cfb2631218a21fd78e9524402c06f3b85` e baseline
+funcional `707f4cfe34a3e1acd859ff285664b0f0ce88b287`. A verificação da
+janela encontrou zero conexões abertas, combates ativos e iniciativas pendentes.
+Os 38 artefatos conferiram por SHA-256 após a instalação. O bundle foi instalado
+antes da troca atômica do HTML. Os dois conferiram por HTTP. Os demais
+artefatos e bundles anteriores foram verificados em disco.
+
+Backup em `/opt/rpg/backups/bardo-extensoes-20261206T133204Z`, com 1.553
+arquivos conferidos e dump integral PostgreSQL de 8.539.435 bytes. Catálogo
+e leitura dos dados do dump validados. SHA-256 do dump:
+`92091315e9a277275abb11d05fbaeee925cfd988281378b498557b4c08d4ae16`.
+As 52 entradas de tabelas e sequências conferiram antes e depois, incluindo
+Geografia e histórico persistente. Os 30 arquivos WIP verificados, o índice
+Git, schema, migrations e Prisma Client permaneceram íntegros.
+
+Somente `grimorio.service` reiniciou, PID `162128` → `196603`. Health
+`ok`, PostgreSQL `up` e seis rotas privadas retornaram 401 sem autenticação.
+O journal mostrou encerramento e inicialização normais. O aviso de chaves
+circulares em `narrative_placements` veio das leituras comparativas de dados
+do pg_dump. O backup integral foi validado separadamente. Rollback permaneceu
+disponível. O aceite manual segue pendente.

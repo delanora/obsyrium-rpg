@@ -514,7 +514,8 @@ conclusão de rituais e execução de magias ainda fora do catálogo automático
 Na exploração, o Mestre controla a oportunidade privada e a renovação da Reação
 de Palavras de Interrupção. A iniciativa ordinária de NPCs permanece fora da
 automação de Inspiração. O checklist da composição preparada está em
-`bardo-publicacao.md`. Publicação das extensões e aceite manual seguem pendentes.
+`bardo-publicacao.md`. As extensões foram publicadas em 06/12/2026 e o aceite
+manual segue pendente.
 
 - **Inspiração.** A suíte confirmou expiração na 100ª rodada após a concessão, recusa do consumo depois da expiração, nova concessão e recusa de um segundo consumo. O lifecycle conta rodadas no combate de origem. A inspeção do código mostrou que iniciar ou encerrar combate preserva o snapshot. Na exploração, o Mestre declara a passagem do tempo e encerra o efeito. Um efeito ainda ativo ao fim do combate conserva a âncora antiga e precisa dessa adjudicação. A transferência automática do saldo de rodadas entre contextos permanece fora da cobertura.
 - **Contra-encanto.** Salvaguardas de áreas de criatura agora consultam as condições explícitas na definição persistida da execução. Encanto e medo usam o mesmo resolvedor de alcance, audição, duração e interrupção. A suíte validou ambos, inclusive com execução privada, e descartou a menção textual a medo em uma área que só aplica envenenamento.

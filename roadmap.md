@@ -8,10 +8,9 @@
 
 ### Verificação do estado no Git — 06/12/2026
 
-- `main` e `origin/main` estão sincronizadas em `2859d3c90be0929d50536689c3bc856f3be650fe`.
+- A referência Git da ativação das extensões do Bardo foi `5d62d38cfb2631218a21fd78e9524402c06f3b85`, confirmada na `main` remota antes da publicação.
 - A base do Bárbaro está publicada; o aceite manual continua pendente.
-- A base do Bardo foi publicada parcialmente. As extensões recentes (ataques múltiplos, conjuradores NPCs, exploração, Concentração, morte e salvaguardas especiais) estão implementadas e versionadas no Git, mas ainda não foram publicadas no serviço ativo.
-- A auditoria final do Bardo, a publicação das extensões e o aceite manual permanecem pendentes; esta é a próxima frente de trabalho.
+- A base e as extensões do Bardo estão publicadas. O aceite manual e as adjudicações assistidas pelo Mestre seguem conforme `docs/bardo-phb2014.md`.
 
 ## 1. Caminho até a conclusão
 
@@ -48,11 +47,11 @@
 - [x] Bárbaro: implementação dos níveis 1–20 e das subclasses previstas.
 - [x] Bárbaro: publicação.
 - [ ] Bárbaro: aceite manual.
-- [x] Bardo: implementação e publicação parcial (base publicada; extensões posteriores ainda não publicadas).
-- [x] Bardo: extensões de ataques múltiplos, conjuradores NPCs, exploração, Concentração, morte e salvaguardas especiais (implementadas no Git; publicação pendente).
-- [ ] **Bardo: auditoria final dos níveis 1–20 e dos Colégios do Conhecimento e da Bravura.**
-- [ ] Bardo: fechamento das lacunas encontradas na auditoria, se houver.
-- [ ] Bardo: publicação das extensões e aceite manual.
+- [x] Bardo: implementação e publicação da base.
+- [x] Bardo: extensões de ataques múltiplos, conjuradores NPCs, exploração, Concentração, morte e Contra-encanto publicadas.
+- [x] Bardo: auditoria técnica dos níveis 1–20 e dos Colégios do Conhecimento e da Bravura no escopo documentado.
+- [x] Bardo: fechamento das lacunas confirmadas no escopo da entrega.
+- [ ] **Bardo: aceite manual.**
 - [ ] Definição da sequência das classes restantes.
 - [ ] Fechamento das dez classes restantes (matriz na seção de classes; ordem ainda não definida).
   - [ ] Bruxo.
@@ -211,7 +210,7 @@
 | Classe | Estado | Próxima entrega |
 |---|---|---|
 | Bárbaro | 🟣 Níveis 1–20 e subclasses publicados | Aceite manual |
-| **Bardo** | 🟡 Base publicada parcialmente; extensões implementadas no Git, ainda não publicadas | **Auditoria final 1–20/Colégios, publicação das extensões e aceite** |
+| **Bardo** | 🟣 Base e extensões publicadas no escopo funcional validado | **Aceite manual** |
 | Bruxo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
@@ -235,11 +234,11 @@
 ### 5.2. Próximos marcos do Bardo
 
 - [x] Regularização das quatro fixtures legadas e typecheck/build integrais do backend.
-- [x] Composição isolada das extensões preparada. Typechecks e builds integrais, 173 verificações, histórico persistente e Chromium aprovados. A ativação aguarda autorização.
+- [x] Composição isolada das extensões preparada. Typechecks e builds integrais, 173 verificações, histórico persistente e Chromium aprovados.
 - [x] Verificação dirigida da expiração de Inspiração, da elegibilidade de Magia de Batalha e da cobertura de Contra-encanto. Áreas com medo ou encanto explícito integram o resolvedor.
-- [ ] Auditoria final dos níveis 1–20 e dos Colégios do Conhecimento e da Bravura.
-- [ ] Fechamento de eventuais lacunas identificadas na auditoria.
-- [ ] Publicação das extensões posteriores à publicação parcial.
+- [x] Auditoria técnica dos níveis 1–20 e dos Colégios do Conhecimento e da Bravura, com limites assistidos documentados.
+- [x] Fechamento das lacunas confirmadas no escopo da entrega.
+- [x] Publicação das extensões e validação operacional em 06/12/2026.
 - [ ] Aceite manual da classe.
 
 ### 5.3. Consolidação do conteúdo jogável
