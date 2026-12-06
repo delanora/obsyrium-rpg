@@ -495,6 +495,27 @@ contrato continuam sendo Inspiração básica, sem conversão retroativa.
 
 ### Verificação dirigida da Fase 6.10
 
+#### Cobertura da classe nos níveis 1–20
+
+| Progressão | Cobertura integrada |
+|---|---|
+| Níveis 1–4 | Conjuração por Carisma, repertório, espaços, Inspiração, Pau para Toda Obra, Canção de Descanso, Especialização, escolha de Colégio e progressão de atributos. |
+| Níveis 5–9 | Fonte de Inspiração no descanso curto, aumento do dado, Contra-encanto, recursos de 6º nível dos Colégios e progressão de magias. |
+| Níveis 10–13 | Novo par de Especializações, Segredos Mágicos, dado d10 e progressão de magias e atributos. |
+| Níveis 14–19 | Segredos Mágicos, recursos de 14º nível dos Colégios, dado d12 e progressão de magias e atributos. |
+| Nível 20 | Inspiração Superior na iniciativa quando não restam usos, além da progressão final de conjuração. |
+| Conhecimento | Proficiências adicionais e Palavras de Interrupção no 3º nível, Segredos Mágicos Adicionais no 6º e Perícia Inigualável no 14º. |
+| Bravura | Proficiências adicionais e Inspiração de Combate no 3º nível, Ataque Extra no 6º e Magia de Batalha no 14º. |
+
+O servidor resolve progressão, custos, modificadores, janelas de decisão e
+resultados nos fluxos cobertos. As decisões assistidas incluem fatos espaciais
+ou sensoriais desconhecidos, ouvintes da Canção de Descanso, duração narrativa,
+conclusão de rituais e execução de magias ainda fora do catálogo automático.
+Na exploração, o Mestre controla a oportunidade privada e a renovação da Reação
+de Palavras de Interrupção. A iniciativa ordinária de NPCs permanece fora da
+automação de Inspiração. O checklist da composição preparada está em
+`bardo-publicacao.md`. Publicação das extensões e aceite manual seguem pendentes.
+
 - **Inspiração.** A suíte confirmou expiração na 100ª rodada após a concessão, recusa do consumo depois da expiração, nova concessão e recusa de um segundo consumo. O lifecycle conta rodadas no combate de origem. A inspeção do código mostrou que iniciar ou encerrar combate preserva o snapshot. Na exploração, o Mestre declara a passagem do tempo e encerra o efeito. Um efeito ainda ativo ao fim do combate conserva a âncora antiga e precisa dessa adjudicação. A transferência automática do saldo de rodadas entre contextos permanece fora da cobertura.
 - **Contra-encanto.** Salvaguardas de áreas de criatura agora consultam as condições explícitas na definição persistida da execução. Encanto e medo usam o mesmo resolvedor de alcance, audição, duração e interrupção. A suíte validou ambos, inclusive com execução privada, e descartou a menção textual a medo em uma área que só aplica envenenamento.
 - **Magia de Batalha.** A suíte verificou a elegibilidade pelo histórico com truque nativo e com um registro de magia de Segredos Mágicos na fonte Bardo. Também verificou recusa de fonte de outra classe, Ação Bônus, Reação, conjuração cancelada ou em resolução e registro do turno anterior. O ataque à distância gastou a Ação Bônus com replay idempotente e o golpe desarmado apareceu entre as opções. A suíte de Segredos Mágicos verificou o repertório separadamente.

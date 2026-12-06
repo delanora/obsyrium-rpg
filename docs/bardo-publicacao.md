@@ -39,3 +39,69 @@ entradas de tabelas/sequências auditadas; schema/migrations/Prisma intactos;
 Aguardar validação manual dos fluxos publicados. Próximos fechamentos continuam
 sendo múltiplas ocorrências mágicas, fontes mágicas NPC e consumidores na
 exploração; nenhuma nova mecânica foi introduzida nesta publicação.
+
+## Preparação das extensões da Fase 6.10 — 06/12/2026
+
+Candidato em `/tmp/bardo-extensoes.939VCe/candidato`, montado do espelho da
+publicação de `1985f64` com os 37 caminhos em `src/` e `client/` do intervalo
+até `707f4cfe34a3e1acd859ff285664b0f0ce88b287`. Os 18 módulos de runtime
+produzem 36 arquivos JS e mapas. Bundle e HTML completam os 38 artefatos
+do manifesto `bardo-extensoes-manifesto.json`. Compilados de testes ficam
+fora da publicação.
+
+A mescla a três vias de `dice.service.ts` preservou `prepareOnly`, a
+resolução autoritativa da Concentração e `remember(roll)` nos dois conflitos
+de publicação. `publishFinalRequestedRoll` continua usando `remember`.
+SHA-256 do fonte mesclado:
+`26b8c39c7e09c32b1d11c00ca2cca38390cc9333fffcea2c906dfee2b7982548`.
+O PostgreSQL descartável confirmou ausência da linha no d20 pendente e
+gravação final com o mesmo ID e total após a decisão.
+
+Os 465 artefatos da publicação anterior conferiram no ativo. O rebuild da
+referência conferiu 1.116 de 1.117 artefatos. A diferença isolada no mapa de
+`narrative.js` está fora da entrega e o JS correspondente coincide. Geografia
+e demais fontes operacionais ficaram preservados. O diff dos WIPs rastreados
+conferiu por SHA-256. O Prisma Client usado no build coincide com o ativo.
+Schema e migrations locais conferem com o backup anterior. Consulta de leitura
+ao banco ativo confirmou as tabelas de magias, áreas e histórico. A entrega
+dispensa migration e geração Prisma.
+
+Typechecks e builds integrais de backend e frontend aprovados. As suítes de
+múltiplos ataques (27), conjuradores NPCs (28), exploração (30), salvaguardas
+especiais (30) e apresentações (58) somaram 173 verificações. Chromium com API
+simulada aprovou exploração, Concentração, morte, escolha de NPC, múltiplos
+raios, privacidade, clique duplo e celular. As evidências anteriores de 249 e
+214 verificações seguem registradas separadamente.
+
+### Procedimento para a janela autorizada
+
+1. Confirmar SHA, autorização de publicação, janela sem sessão e restart
+   exclusivo de `grimorio.service`. Conferir PID, health e hashes anteriores
+   do manifesto. Revalidar a composição se houver divergência.
+2. Registrar caminhos e hashes dos WIPs, índice Git, Prisma e schema. Aplicar
+   apenas artefatos manifestados, preservando os WIPs e os bundles anteriores.
+3. Copiar integralmente os artefatos ativos para backup datado e conferir os
+   hashes. Criar dump consistente do PostgreSQL e validar seu catálogo.
+4. Instalar bundles antes da troca atômica do HTML. Aplicar backend na janela
+   controlada e reiniciar o serviço autorizado. Conferir hashes em disco
+   e por HTTP, health, logs, rotas privadas com 401 sem token, Geografia e
+   painel do histórico do Mestre.
+5. Em rollback, restaurar HTML e artefatos verificados. Retornar o backend
+   anterior apenas se a janela não tiver produzido estado incompatível,
+   inclusive checkpoints e decisões pendentes. Caso contrário, preservar
+   os dados e preparar correção compatível. O dump fica reservado à
+   recuperação de desastre sob autorização específica.
+
+### Aceite manual pendente
+
+- [ ] Retomar magia de múltiplos raios após uma decisão e recarregamento,
+  conferindo dados e custos únicos.
+- [ ] Resolver conjuração de NPC sem expor origem oculta ou dados privados.
+- [ ] Abrir Palavras na exploração pelo Mestre, responder como Bardo e
+  renovar a Reação explicitamente.
+- [ ] Usar Inspiração em Concentração e morte, com uma linha final no histórico.
+- [ ] Conferir Contra-encanto contra medo ou encanto explícito, audição,
+  alcance e uma salvaguarda sem essas condições.
+- [ ] Conferir Geografia e histórico persistente no painel do Mestre.
+
+Preparação concluída. A publicação aguarda autorização.

@@ -234,6 +234,8 @@
 
 ### 5.2. Próximos marcos do Bardo
 
+- [x] Regularização das quatro fixtures legadas e typecheck/build integrais do backend.
+- [x] Composição isolada das extensões preparada. Typechecks e builds integrais, 173 verificações, histórico persistente e Chromium aprovados. A ativação aguarda autorização.
 - [x] Verificação dirigida da expiração de Inspiração, da elegibilidade de Magia de Batalha e da cobertura de Contra-encanto. Áreas com medo ou encanto explícito integram o resolvedor.
 - [ ] Auditoria final dos níveis 1–20 e dos Colégios do Conhecimento e da Bravura.
 - [ ] Fechamento de eventuais lacunas identificadas na auditoria.

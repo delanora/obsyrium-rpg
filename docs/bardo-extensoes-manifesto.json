@@ -1,0 +1,196 @@
+{
+  "baseline": "707f4cfe34a3e1acd859ff285664b0f0ce88b287",
+  "fontes": [
+    "client/scripts/check-bard-exploration-browser.mjs",
+    "client/scripts/check-bard-special-saves-browser.mjs",
+    "client/scripts/check-cutting-words-magic-browser.mjs",
+    "client/scripts/check-inspiration-decision-browser.mjs",
+    "client/src/dice/BardExplorationWords.tsx",
+    "client/src/dice/CreatureInspirationPrompt.tsx",
+    "client/src/dice/DiceDock.tsx",
+    "client/src/dice/useBardDialogFocus.ts",
+    "src/modules/characters/bard-performance.service.ts",
+    "src/modules/characters/bard-rolls.ts",
+    "src/modules/combat/combat.service.ts",
+    "src/modules/combat/resolution-requests.ts",
+    "src/modules/combat/weapon-inspiration.ts",
+    "src/modules/death/death.service.ts",
+    "src/modules/dice/bard-exploration-words.ts",
+    "src/modules/dice/bard-free-rolls.ts",
+    "src/modules/dice/bard-special-saves.ts",
+    "src/modules/dice/dice.routes.ts",
+    "src/modules/dice/dice.service.ts",
+    "src/modules/shared/bard-state.ts",
+    "src/modules/shared/death.ts",
+    "src/modules/spells/execution/attack-damage-resolution.ts",
+    "src/modules/spells/execution/cutting-words-magic.ts",
+    "src/modules/spells/execution/magic-inspiration-checkpoint.ts",
+    "src/modules/spells/execution/magic-inspiration.service.ts",
+    "src/modules/spells/execution/valor-magic.ts",
+    "src/scripts/smoke-area-spells-isolated.ts",
+    "src/scripts/smoke-bard-completion-isolated.ts",
+    "src/scripts/smoke-bard-exploration-isolated.ts",
+    "src/scripts/smoke-bard-multiple-attacks-isolated.ts",
+    "src/scripts/smoke-bard-npc-caster-isolated.ts",
+    "src/scripts/smoke-bard-performances-isolated.ts",
+    "src/scripts/smoke-bard-special-saves-isolated.ts",
+    "src/scripts/smoke-bardic-inspiration-isolated.ts",
+    "src/scripts/smoke-dragonborn-breath-isolated.ts",
+    "src/scripts/smoke-lay-on-hands-isolated.ts",
+    "src/scripts/smoke-lay-on-hands-purify-isolated.ts"
+  ],
+  "artefatos": {
+    "dist/modules/characters/bard-performance.service.js": {
+      "anterior": "290adde378efe4bc01279f3a98db556b10128038b41ed065891d0f17beb518b7",
+      "candidato": "2890922ffc57fcae999e7a815f8241d74f9f2d1639bd80c088bca48cec509f22"
+    },
+    "dist/modules/characters/bard-performance.service.js.map": {
+      "anterior": "f698cf77ca2aedb235acfb325a6dc9e7fb0831542e038604dfc0451997de333f",
+      "candidato": "de14f8029c842e2bfd2d6d54623efbbedb8fe83412193c980eda2a0c82a62548"
+    },
+    "dist/modules/characters/bard-rolls.js": {
+      "anterior": "11a52cbbc4144ebbcbf0d9f4c2816c2f3458cf0a8531f85600eb3c100e50420b",
+      "candidato": "a0b6086d8456e3d158e23d5fc261d47997f3cd96a0f70cd0591104e7524a57fe"
+    },
+    "dist/modules/characters/bard-rolls.js.map": {
+      "anterior": "9b0a91f8aad4508b65416dd912a392af40c9bac870b903953f5698a5a9d0700e",
+      "candidato": "9ae0970f0f35c8caf58919d74117df308e64d6043eee7d28b979611d04418543"
+    },
+    "dist/modules/combat/combat.service.js": {
+      "anterior": "eac8ab47a4526b459bd6ac36cc0b804cbab93ecafde0bfbcbe51cee96bdfc709",
+      "candidato": "fb9f5d5a04927ec83932da74fe2aff72fd0472fb1a1e79fe627844c7743b88a2"
+    },
+    "dist/modules/combat/combat.service.js.map": {
+      "anterior": "849eedfca6db6c19b28e3aeff0db0bfb30fad325f879b66172c68d11f6cece40",
+      "candidato": "a0c0ebab13d0a915b3b10014098b43fd2674e346e23ab80d3fbd4b60f86d01ea"
+    },
+    "dist/modules/combat/resolution-requests.js": {
+      "anterior": "2db50e83da3e5547180b11d4a044b518feee35b1f416c78b81a5c815ce00f4f6",
+      "candidato": "1aa9ed15117024aee9aa4381c83a667f426639b8cbb8bdbe8ba5c4ea51bc67c8"
+    },
+    "dist/modules/combat/resolution-requests.js.map": {
+      "anterior": "e47ce59903a670bd7dbeb96dda30b5651acbfe412339b7fa5c458effaf8fae04",
+      "candidato": "0109a92848a8827bc2650b4bcba48ed611316e044582d5e9e602f4e851f60065"
+    },
+    "dist/modules/combat/weapon-inspiration.js": {
+      "anterior": "7553f1ad066633c90f63b87593b3cb9c95f052e1219c1ce09e13019518daac32",
+      "candidato": "b5b97200b75d33d1cae5ed61f2ef9b3d3a4ce0441f53ab2a9aed31a5f4ad7c33"
+    },
+    "dist/modules/combat/weapon-inspiration.js.map": {
+      "anterior": "c50da818a3d6243ef9bc86a29b5d8aae6d5976cb6c008d41d8b309e1b3dffc05",
+      "candidato": "5e53900d71e7da2b84f5a926d93b56a292a105beb236e09158d0b522d999fae5"
+    },
+    "dist/modules/death/death.service.js": {
+      "anterior": "aed39a96b02aff692bda18932232a3fad0ba14ce86b1ad1c96b549bf2f8d355c",
+      "candidato": "0c33036f226e7e34983d0cc730cfbf9e20a91c98fa0bc577402ef9066d0f6081"
+    },
+    "dist/modules/death/death.service.js.map": {
+      "anterior": "dcc9c462bfdbefc72e27b9c63c0a1bef37bb61c20d3c5688d86891c1cf051743",
+      "candidato": "ae538e367ca4bf1ea76ce4a67208c97d0a669d4b426fd7689b75e3b8ef0850ec"
+    },
+    "dist/modules/dice/bard-exploration-words.js": {
+      "anterior": null,
+      "candidato": "7251ca3a0131847c8ff8b09ac543f99f86977877a831704f433c533702091288"
+    },
+    "dist/modules/dice/bard-exploration-words.js.map": {
+      "anterior": null,
+      "candidato": "7df130adee0e66ff6a773561898abd000a78219f2ff90299b86a37202d437c9c"
+    },
+    "dist/modules/dice/bard-free-rolls.js": {
+      "anterior": null,
+      "candidato": "41c5f0ede6d0ddfa54997b7e095d3fc9cda7eb8a397f60057bafb7b0064542b5"
+    },
+    "dist/modules/dice/bard-free-rolls.js.map": {
+      "anterior": null,
+      "candidato": "903663c96190e5052352acd48fee1384bab0b070ad3c2e3fb37cbe7685b872ed"
+    },
+    "dist/modules/dice/bard-special-saves.js": {
+      "anterior": null,
+      "candidato": "06700a2a277e9f83a5857f1a873132f88a89ef829920469c9b16297b1f68a97a"
+    },
+    "dist/modules/dice/bard-special-saves.js.map": {
+      "anterior": null,
+      "candidato": "7b51cbcb2b688e97317345f52e470f8c80f9b100f5aa3c89188295ee18aebf80"
+    },
+    "dist/modules/dice/dice.routes.js": {
+      "anterior": "580dcadf646cc96f4cc0022ae62e070d3a19c09527522151a978c929a96fdf27",
+      "candidato": "39d083c5894c62c9f118081a7117387968919d269e85cb95d8cdead485ff5079"
+    },
+    "dist/modules/dice/dice.routes.js.map": {
+      "anterior": "8275b6c9f9d8b6e6a1726beb8b734e9eac7e0378528811bd9ff0c1193bbf33b8",
+      "candidato": "ee9f84c3249ca7ab8eea6cf51007e659807749c0661ef84dfd10fb5ad137a40e"
+    },
+    "dist/modules/dice/dice.service.js": {
+      "anterior": "e82acc6f2d91ca7ff6c892337d4b2d0fb8d6bc0c165d4b534a0b09b63ec18df8",
+      "candidato": "190adf2a83b6bb05cb020a41ec6c14126d2357ebc494460f649f922e5a565b12"
+    },
+    "dist/modules/dice/dice.service.js.map": {
+      "anterior": "e3ed7233b0a7e786db638acc57f7e5f44499c40aeafcabbca020d208de42f104",
+      "candidato": "d15b2a1869b52997889c5bb2e451dc025d394195ee03edd4952ca7f8a12d13c3"
+    },
+    "dist/modules/shared/bard-state.js": {
+      "anterior": "3dd625dc89637a10a9757b6568e60f243019f08495cb983c725dad4a208e6e7c",
+      "candidato": "6d38d5e7dc8c11617a265cce3dc63016536adbcd62773bb774052b3c25054da1"
+    },
+    "dist/modules/shared/bard-state.js.map": {
+      "anterior": "9ec7e11fa77317ec710640d462a17acfb6ae370c74b1671b05c4033b1ea93304",
+      "candidato": "b067c24f97793750f7e66be3d3388e680f508f395856c8e115f7df79f5e4317f"
+    },
+    "dist/modules/shared/death.js": {
+      "anterior": "79d7ca926dec47ba6fd662675d50ddc19315e47a2a1e0e5c6777cf3d72a5e53a",
+      "candidato": "04ea9678166c98d5b9c71a86017601103bedcecf22950b9288da0808409d4c6f"
+    },
+    "dist/modules/shared/death.js.map": {
+      "anterior": "7e311a738623a77516229c5b27b1f17b260739df11af1c4796a3af05cb5c97eb",
+      "candidato": "ba99ea98975a0a5f39eee68fac29cecf58e40231623010392ac7add9e263398f"
+    },
+    "dist/modules/spells/execution/attack-damage-resolution.js": {
+      "anterior": "5a66fc477daa31f76cab3e5c67d45743e93c5eb2b9890b0b90800c6c69c070c3",
+      "candidato": "3210b62bc10ad8f9f35430cabb660f1bc9b6014b625e255b2ad0b566b69fcd74"
+    },
+    "dist/modules/spells/execution/attack-damage-resolution.js.map": {
+      "anterior": "47da26a7dbdf55cfa1030516e3445f0b3a120dfe6d0d355eeefeb56c625a3f6e",
+      "candidato": "0d6dfebf6a3b59e35acd5c0e81233546e0b3123d65f7ac43b637722b6356c73c"
+    },
+    "dist/modules/spells/execution/cutting-words-magic.js": {
+      "anterior": "0f6003b5c7a53fba878c507dd8badceeef4404b2ab42afa731a952172c7ec6fe",
+      "candidato": "0a94e0c0adaf6dfe6a42dcfd5de4abed575e31a1ce3b69b4ac2e0abbf06ca8e7"
+    },
+    "dist/modules/spells/execution/cutting-words-magic.js.map": {
+      "anterior": "543d1b800ceec47efd245bfe2b10636fb03be6012f30d915acb787ec30834b27",
+      "candidato": "67a24330589d8469171155f940b012bcf7c2ddb011c98b3429acae055aa1e856"
+    },
+    "dist/modules/spells/execution/magic-inspiration-checkpoint.js": {
+      "anterior": "b174e7be8a4feb3524c3c58f2e29212ed02e8f05dfbebaee3f466318c4eaf08b",
+      "candidato": "025deb6c708b6585da3cb9840af2eb11cb6a456bb4c0a978cef4e605690aaa16"
+    },
+    "dist/modules/spells/execution/magic-inspiration-checkpoint.js.map": {
+      "anterior": "f69ce0d201a3e327221d212cf529a528dadfbcbfd3ae3e2fa6c0ecbca2f8896e",
+      "candidato": "cdd11daec13ff5c3ec139a174dfcb1a86ba15e06752561b25b35a126f1c2bae0"
+    },
+    "dist/modules/spells/execution/magic-inspiration.service.js": {
+      "anterior": "1c980db50c8e1d066690356e1f57d26f2ac8726ac3de8a48f81d7a7f7040018a",
+      "candidato": "a6956b72c712c4c5f34dd8c5fad0b100cbf7c693c12a44726c552464568d975a"
+    },
+    "dist/modules/spells/execution/magic-inspiration.service.js.map": {
+      "anterior": "9d9c1e09cb07e7194749f2dfb6114b2d279a8915b2c7ac95c37ae64f2774079c",
+      "candidato": "8c61cf8a5fc5676bd0a61c027ab98b44943c2c1fb8f60ac1abd254111c30a339"
+    },
+    "dist/modules/spells/execution/valor-magic.js": {
+      "anterior": "a71b86e65a59e404eb33b66e901ba7841a6eb94ea2af99a804f4223901e88b74",
+      "candidato": "9915109c2d96a34cca342fa7ee570c86b58e9ef4386640e4bfa08690c4fd9adf"
+    },
+    "dist/modules/spells/execution/valor-magic.js.map": {
+      "anterior": "667468a828d1e5ab30f08e6817e1c5d2e965ded46d637b60e2fc2d634b667e57",
+      "candidato": "fb249896f9af2879aadd3c7b6a9ca1f97c8f7c9f5f8a7b37db0a2a7497cd76e5"
+    },
+    "client/dist/assets/index-C2Qt1-WT.js": {
+      "anterior": null,
+      "candidato": "75cd39c8638ac287c486268a03ed13614b41b97db74cef466f839400001b9d1a"
+    },
+    "client/dist/index.html": {
+      "anterior": "24cfa4f4d60e83781f2827b3bd54a1942e5d3c39ffb94fadac2412e994ecd7c7",
+      "candidato": "e722155beb0c46ad9c1725dbe6b25662ad0d6093891712b3aa63c1b2d2d3d018"
+    }
+  }
+}
