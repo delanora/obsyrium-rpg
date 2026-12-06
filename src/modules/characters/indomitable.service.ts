@@ -27,11 +27,12 @@ export async function spendIndomitable(db: Prisma.TransactionClient, character: 
 /** Reutiliza a prévia do resolvedor com seus modificadores aplicáveis nesta rolagem. */
 export async function rerollIndomitable(
   db: Prisma.TransactionClient, character: Character, actor: DiceActor, input: TableRollInput,
+  golpeMistico = false,
 ) {
   if (!indomitableResource(character))
     throw new HttpError('Indomável sem usos disponíveis.', 409, 'INDOMITABLE_UNAVAILABLE');
   const { rollTableDice } = await import('../dice/dice.service.js');
-  const resultado = await rollTableDice(actor, { ...input, selectedEffectModifiers: undefined }, true);
+  const resultado = await rollTableDice(actor, { ...input, selectedEffectModifiers: undefined }, true, golpeMistico);
   if (resultado.autoFail) throw new HttpError('Não há dado para rerrolar.', 409, 'CONFLICT');
   await spendIndomitable(db, character);
   return resultado;

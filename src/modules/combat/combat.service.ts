@@ -25,6 +25,7 @@ import type { z } from 'zod';
 import { validateParticipantPositions } from './participants-position.js';
 import { deriveConditionEffects, effectiveSpeed, effectiveMaxHp, conditionAttackMode, mechanicalStateOf } from '../shared/conditions.js';
 import { publishEffects } from '../effects/effects.service.js';
+import { expirarGolpesMisticos, registrarGolpeMistico } from './eldritch-strike.js';
 import { rollSelectedOptional } from '../dice/effect-optional.js';
 import {
   effectArmorClassBonuses,
@@ -1312,6 +1313,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
 
     if(await endSurpriseTurn(db,outgoing,combat.id)&&outgoing.characterId)fichasNaTransicaoDeTurno.add(outgoing.characterId);
     await presenceTurnEnd(db,combat,outgoing);
+    if (outgoing.characterId) expiredTargets.push(...(await expirarGolpesMisticos(db, combat, outgoing.characterId)).map(item => item.target));
     if(outgoing.characterId&&await bardTurnEnd(db,outgoing.characterId,combat.id))fichasNaTransicaoDeTurno.add(outgoing.characterId);
     if(outgoing.characterId&&await barbarianTurnBoundary(db,outgoing.characterId,'end',combat.id))fichasNaTransicaoDeTurno.add(outgoing.characterId);
     const pendingLegendary=window ? legendaryCandidates(combat,window.outgoingId).filter(unit=>window.candidateIds.includes(unit.id)&&!window.decidedIds.includes(unit.id)) : legendaryCandidates(combat,outgoing.id);
@@ -1329,6 +1331,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
         await onTurnStartDeath(deathEntityOf(candidate), db);
         if(await endSurpriseTurn(db,candidate,combat.id)&&candidate.characterId)fichasNaTransicaoDeTurno.add(candidate.characterId);
         if(candidate.characterId&&await bardTurnEnd(db,candidate.characterId,combat.id))fichasNaTransicaoDeTurno.add(candidate.characterId);
+        if (candidate.characterId) expiredTargets.push(...(await expirarGolpesMisticos(db, combat, candidate.characterId, true)).map(item => item.target));
         if(candidate.characterId&&await barbarianTurnBoundary(db,candidate.characterId,'end',combat.id))fichasNaTransicaoDeTurno.add(candidate.characterId);
       }
     }
@@ -2238,6 +2241,8 @@ export async function resolveAttack<TReaction = never>(
       // 6.6I.1 — defesas e mutação de HP pelo núcleo COMPARTILHADO. Um ataque é
       // UM evento: as parcelas somam num único dano final, que alimenta o ciclo
       // de morte e UM teste de Concentração (quando > 0).
+      const marcaArcana = await registrarGolpeMistico(db, combat, attacker, target, input.operationId, actor.userId);
+      if (marcaArcana) effectTargets.push(marcaArcana);
       const damage = await resolveDamage(db, {
         eventId: input.operationId,
         source: { kind: 'weapon-attack', entity: attacker.characterId ? { kind: 'character', id: attacker.characterId } : { kind: 'combatant', id: attacker.id } },
@@ -2768,7 +2773,7 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
 
   const combat = await requireActiveCombat();
 
-  await prisma.$transaction(async (db) => {
+  const marcasExpiradas = await prisma.$transaction(async (db) => {
     await db.combat.update({
       where: { id: combat.id },
       data: { status: 'ENDED', legendaryWindow: Prisma.DbNull, endedAt: new Date(), version: { increment: 1 } },
@@ -2828,8 +2833,10 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     for(const row of words){const cp=wordsCheckpoint(row.snapshot);for(const id of cp?.receipts??[])await db.combatOperation.updateMany({where:{combatId:combat.id,operationId:id},data:{snapshot:{combat:hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER')),result:null,cuttingWordsCancelled:true} as unknown as Prisma.InputJsonValue}});}
     const awaiting=await db.combatOperation.findMany({where:{combatId:combat.id,snapshot:{path:['pendingWeapon','status'],equals:'pending'}}});
     if(awaiting.length){const ended=hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER'));for(const pending of awaiting)await db.combatOperation.update({where:{id:pending.id},data:{snapshot:{combat:ended,result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});}
+    return expirarGolpesMisticos(db, combat);
   });
 
+  if (marcasExpiradas.length) await publishEffects(marcasExpiradas.map(item => item.target));
   for (const unit of combat.combatants) if (unit.characterId) await publishCharacter(unit.characterId);
   emit(ServerEvents.COMBAT_ENDED, { combatId: combat.id });
 

@@ -139,4 +139,9 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
   e invocação.
 - A invocação de arma fora do inventário ainda exige recuperação pelo
   Mestre. A proteção contra desarme deve entrar no executor de Ataque
-  Desarmante. Golpe Místico segue pendente.
+  Desarmante.
+- Golpe Místico marca o alvo de um acerto de arma e impõe desvantagem à
+  primeira salvaguarda contra magia do próprio Cavaleiro. A marca é
+  individual, expira no fim do turno seguinte e também é encerrada ao fim
+  do combate. O smoke conferiu outros conjuradores, consumo único,
+  expiração e o novo d20 de Indomável com a mesma desvantagem.

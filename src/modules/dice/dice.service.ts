@@ -619,7 +619,7 @@ async function pendingCastResolutionKind(pending: {
     : null;
 }
 
-async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, previewOnly = false): Promise<DiceRollDto> {
+async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, previewOnly = false, golpeMistico = false): Promise<DiceRollDto> {
   if (!input.pendingEffectSaveId) {
     throw new HttpError('Informe a salvaguarda pendente.', 400, 'VALIDATION_ERROR');
   }
@@ -628,7 +628,7 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
     input.pendingEffectSaveId,
   );
   if (!previewOnly) {
-    const deferred = await rollInspiredEffectSave(actor, input, () => rollPendingEffectSave(actor, input, true));
+    const deferred = await rollInspiredEffectSave(actor, input, desvantagem => rollPendingEffectSave(actor, input, true, desvantagem));
     if (deferred) return deferred.pending
       ? deferred.roll
       : finalizePendingEffectRoll(actor, pending, targetEntity, deferred.roll);
@@ -655,7 +655,7 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
   const countercharm = await countercharmSaveAdvantage(
     prisma, targetEntity, pending.definitionId, pending.creatureAreaUseId,
   );
-  const mode = deriveSaveEffects(loaded.state, ability, [...(dangerSense&&pending.dangerSenseVisible?['danger-sense']:[]),...(countercharm?['countercharm']:[])], [], {
+  const mode = deriveSaveEffects(loaded.state, ability, [...(dangerSense&&pending.dangerSenseVisible?['danger-sense']:[]),...(countercharm?['countercharm']:[])], golpeMistico ? ['Golpe Místico'] : [], {
     dodge,
     effects: { advantage: effectMods.advantage, disadvantage: effectMods.disadvantage },
   });
@@ -810,7 +810,7 @@ async function finalizePendingEffectRoll(
   return roll;
 }
 
-export async function rollTableDice(actor: DiceActor, input: TableRollInput, deferPublication = false): Promise<DiceRollDto> {
+export async function rollTableDice(actor: DiceActor, input: TableRollInput, deferPublication = false, golpeMistico = false): Promise<DiceRollDto> {
   if (input.pendingCombatTestId) {
     const outcome = await resolveCombatTest(actor, input, canonical => rollTableDice(actor, canonical, true));
     if (!outcome.replayed && !outcome.roll.inspirationPending && !outcome.roll.peerlessPending && !outcome.roll.peerlessQueued && !outcome.roll.cuttingWordsPending && !outcome.roll.cuttingWordsQueued) { history = [outcome.roll, ...history].slice(0, HISTORY_LIMIT); publish(outcome.roll, actor); }
@@ -829,7 +829,7 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
 
   // SALVAGUARDA de aplicação de efeito (Fase 6.5H): Hold Person e futuros
   // efeitos com save inicial resolvem por aqui, com atributo/CD do servidor.
-  if (input.pendingEffectSaveId) return rollPendingEffectSave(actor, input, deferPublication);
+  if (input.pendingEffectSaveId) return rollPendingEffectSave(actor, input, deferPublication, golpeMistico);
 
   // Antes de sortear, avisa a mesa que os dados estão rolando (a janela de
   // quem assiste entra na mesma animação de queda). A rolagem da criação de

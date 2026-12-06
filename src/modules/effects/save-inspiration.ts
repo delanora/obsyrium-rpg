@@ -17,9 +17,11 @@ import { publishEffects } from './effects.service.js';
 import { journalSpellSaveOutcome } from '../combat/resolution-requests.js';
 import { indomitableResource, rerollIndomitable } from '../characters/indomitable.service.js';
 import { hideReservedSave } from '../dice/reserved-save.js';
+import { golpeMisticoDaSalvaguarda } from '../combat/eldritch-strike.js';
+import { endEffectInstances } from './effect-lifecycle.js';
 
 export type SaveInspirationCheckpoint = {
-  combatId: string; fingerprint: string; roll: DiceRollDto;
+  combatId: string; fingerprint: string; roll: DiceRollDto; golpeMistico?: boolean;
 } & ({ version: 1; effectId: string; sides: number } | { version: 2; effectId: null; sides: 20 });
 export function saveInspirationCheckpoint(snapshot: unknown): SaveInspirationCheckpoint | null {
   const value = (snapshot as { inspirationSave?: SaveInspirationCheckpoint } | null)?.inspirationSave;
@@ -28,7 +30,7 @@ export function saveInspirationCheckpoint(snapshot: unknown): SaveInspirationChe
   return value?.version === 1 && typeof value.effectId === 'string' && [6,8,10,12].includes(value.sides) ? value : null;
 }
 
-function checkpointIndomavel(base: Pick<SaveInspirationCheckpoint, 'combatId' | 'fingerprint'>, roll: DiceRollDto): SaveInspirationCheckpoint {
+function checkpointIndomavel(base: Pick<SaveInspirationCheckpoint, 'combatId' | 'fingerprint' | 'golpeMistico'>, roll: DiceRollDto): SaveInspirationCheckpoint {
   return {
     ...base, version: 2, effectId: null, sides: 20,
     roll: { ...roll, inspirationPending: true, label: 'Salvaguarda — decisão de Indomável' },
@@ -36,7 +38,7 @@ function checkpointIndomavel(base: Pick<SaveInspirationCheckpoint, 'combatId' | 
 }
 
 /** A rolagem reservada só gera convite se o Mestre autorizar explicitamente. */
-export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollInput, roll: () => Promise<DiceRollDto>): Promise<{ roll: DiceRollDto; pending: boolean } | null> {
+export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollInput, roll: (golpeMistico?: boolean) => Promise<DiceRollDto>): Promise<{ roll: DiceRollDto; pending: boolean } | null> {
   const seed = await prisma.pendingEffectSave.findUniqueOrThrow({ where: { id: input.pendingEffectSaveId } });
   if (!['character','combatant'].includes(seed.targetEntityKind))return null;
   const npc=seed.targetEntityKind==='combatant';
@@ -44,7 +46,7 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
   const reservada = seed.visibility === 'private' || (actor.role === 'MASTER' && input.visibility === 'private');
   if (seed.visibility === 'private' && actor.role !== 'MASTER')
     throw new HttpError('Salvaguarda indisponível.', 404, 'NOT_FOUND');
-  if (!npc && reservada && !input.inviteReservedSaveDecision) return null;
+  const podeDecidir = npc || !reservada || !!input.inviteReservedSaveDecision;
   const fingerprint = createHash('sha256').update(JSON.stringify({ actor: actor.userId, input })).digest('hex');
   const result = await prisma.$transaction(async db => {
     const unit = await db.combatant.findFirst({ where: { ...(npc?{id:seed.targetEntityId}:{characterId:seed.targetEntityId}),combat: { status: 'ACTIVE' } }, select: { combatId: true } });
@@ -59,15 +61,27 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
       if (previous.fingerprint !== fingerprint) throw new HttpError('O d20 já foi rolado; conclua a decisão no registro.',409,previous.roll.clientId === input.clientId ? 'IDEMPOTENCY_KEY_REUSED' : 'INSPIRATION_DECISION_PENDING');
       return { roll: previous.roll, pending: true };
     }
-    const effect = await db.effectInstance.findFirst({ where: { targetEntityKind:row.targetEntityKind,targetEntityId:row.targetEntityId, status: 'active', definitionId: { in: [...BARDIC_INSPIRATION_IDS] } }, orderBy: { createdAt: 'asc' } });
-    const character = npc ? null : await db.character.findUnique({ where: { id: row.targetEntityId } });
+    const recibo = (row.resolutionSnapshot as { golpeMisticoRoll?: { fingerprint: string; roll: DiceRollDto } } | null)?.golpeMisticoRoll;
+    if (recibo) {
+      if (recibo.fingerprint !== fingerprint) throw new HttpError('A salvaguarda já foi rolada.', 409, 'CONFLICT');
+      return { roll: recibo.roll, pending: false };
+    }
+    const marca = await golpeMisticoDaSalvaguarda(db, unit.combatId, row);
+    const effect = podeDecidir ? await db.effectInstance.findFirst({ where: { targetEntityKind:row.targetEntityKind,targetEntityId:row.targetEntityId, status: 'active', definitionId: { in: [...BARDIC_INSPIRATION_IDS] } }, orderBy: { createdAt: 'asc' } }) : null;
+    const character = npc || !podeDecidir ? null : await db.character.findUnique({ where: { id: row.targetEntityId } });
     const indomavel = character && indomitableResource(character);
-    if (!effect && !indomavel) return null;
+    if (!effect && !indomavel && !marca) return null;
     if (!input.clientId) throw new HttpError('Informe a chave da rolagem.', 400, 'VALIDATION_ERROR');
-    const provisional = await roll();
-    if (provisional.autoFail || (!effect && provisional.total >= row.dc))
-      return { roll: provisional, pending: false };
-    const base = { combatId: unit.combatId, fingerprint };
+    const provisional = await roll(!!marca);
+    const marcasGastas = marca ? await endEffectInstances({ id: marca.id }, 'consumed', db) : [];
+    if (provisional.autoFail || (!effect && (!indomavel || provisional.total >= row.dc))) {
+      if (marca) await db.pendingEffectSave.update({
+        where: { id: row.id },
+        data: { resolutionSnapshot: { golpeMisticoRoll: { fingerprint, roll: provisional } } as unknown as Prisma.InputJsonValue },
+      });
+      return { roll: provisional, pending: false, marcasGastas };
+    }
+    const base = { combatId: unit.combatId, fingerprint, ...(marca ? { golpeMistico: true } : {}) };
     const snapshot: SaveInspirationCheckpoint = effect
       ? { ...base, version: 1, effectId: effect.id, sides: Number(effect.definitionId!.split('.d')[1]), roll: { ...provisional, inspirationPending: true } }
       : checkpointIndomavel(base, provisional);
@@ -78,12 +92,14 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
         resolutionSnapshot: { inspirationSave: snapshot } as unknown as Prisma.InputJsonValue,
       },
     });
-    return { roll: snapshot.roll, pending: true };
+    return { roll: snapshot.roll, pending: true, marcasGastas };
   }, { timeout: 15000 });
   if (result?.pending) {
     const { publishPendingEffectSaves } = await import('./pending-effect-saves.js');
     await publishPendingEffectSaves([{kind:npc?'combatant':'character',id:seed.targetEntityId}]);
   }
+  if (result && 'marcasGastas' in result && result.marcasGastas?.length)
+    await publishEffects(result.marcasGastas.map(item => item.target));
   return result;
 }
 
@@ -133,7 +149,7 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
       const novo = await rerollIndomitable(db, character, rolador, {
         kind: 'save', pendingEffectSaveId: pendingId, dice: [{ sides: 20 }],
         ...(mestre ? { visibility: 'private' as const } : {}),
-      });
+      }, current.golpeMistico);
       result = { ...novo, clientId: current.roll.clientId, label: 'Salvaguarda · Indomável' };
     }
     if (current.version === 1 && result.total < row.dc && indomitableResource(character)) {

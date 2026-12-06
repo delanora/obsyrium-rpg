@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { prisma } from '../config/prisma.js';
 import { createApp } from '../http/app.js';
 import { signToken } from '../lib/jwt.js';
-import { finalizeInitiative, nextTurn, rollInitiative } from '../modules/combat/combat.service.js';
+import { finalizeInitiative, nextTurn, resolveAttack, rollInitiative } from '../modules/combat/combat.service.js';
 import { aplicarSobrevivente } from '../modules/combat/fighter-turn.js';
 import { deriveAttackActionLimit, economyOf, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
 import { computeMulticlassAdjustments, getClassDefinition, normalizeClassState, pendingFeatureChoices, restoreLongRestResources, restoreShortRestResources } from '../modules/shared/classes.js';
@@ -24,6 +24,9 @@ import { usarCargaArcana } from '../modules/combat/arcane-charge.service.js';
 import { reunir } from '../modules/combat/battle-master-maneuvers.service.js';
 import { useActionSurge } from '../modules/characters/action-surge.service.js';
 import { executarVinculo, opcoesVinculo } from '../modules/characters/weapon-bond.service.js';
+import { rollTableDice } from '../modules/dice/dice.service.js';
+import { attackSchema } from '../modules/combat/combat.schema.js';
+import { decideEffectSaveInspiration } from '../modules/effects/save-inspiration.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -159,6 +162,8 @@ setBroadcaster({
 });
 const usuarios: string[] = [];
 const combates: string[] = [];
+const conjuracoes: string[] = [];
+const fontesDeGolpe: string[] = [];
 const fixture = randomUUID();
 const regiao = await prisma.region.create({ data: { name: fixture } });
 let npcId: string | undefined;
@@ -174,7 +179,7 @@ try {
     });
     return { usuario, ficha };
   };
-  const { usuario: mestre } = await criar('MASTER', 1);
+  const { usuario: mestre, ficha: fichaMestre } = await criar('MASTER', 1);
   const { usuario, ficha } = await criar('PLAYER', 18);
   const outro = await criar('PLAYER', 17);
   const combate = await prisma.combat.create({
@@ -408,8 +413,87 @@ try {
   assert.equal(economyOf(aposInvocacao.turnEconomy).bonusActionUsed, true);
   assert.equal(economyOf(aposInvocacao.turnEconomy).actionsUsed, 0);
   console.log('Vínculo com Arma: ritual, arma mágica, substituição, invocação e replay aprovados.');
+  fontesDeGolpe.push(ficha.id);
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classes: [{ classKey: 'fighter', level: 10, subclass: 'eldritch-knight' }], hpCurrent: 3,
+  } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: {
+    turnEconomy: onTurnStart(9), spatialPosition: { xFeet: 5, yFeet: 5 },
+  } });
+  const atacar = async () => {
+    const input = attackSchema.parse({
+      combatId: tabuleiro.id, attackerCombatantId: corpo.id, targetCombatantId: aliado.id, attackId: 'unarmed',
+      operationId: randomUUID(),
+      expectedVersion: (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version,
+    });
+    const executado = await resolveAttack(jogador, input, { roll: () => 20 });
+    assert.ok(executado.result?.hit);
+  };
+  const marcas = () => prisma.effectInstance.count({ where: { sourceEntityId: ficha.id,
+    targetEntityId: outro.ficha.id, definitionId: 'feature.eldritch-strike', status: 'active' } });
+  await atacar();
+  assert.equal(await marcas(), 1);
+  const salvaguarda = async (casterEntityId: string, cd = 1) => {
+    const cast = await prisma.spellCast.create({ data: {
+      spellId: 'hold-person', casterEntityKind: 'character', casterEntityId, combatId: tabuleiro.id,
+      targets: [{ kind: 'character', id: outro.ficha.id }], operationId: randomUUID(),
+      fingerprint: fixture, status: 'resolving',
+    } });
+    conjuracoes.push(cast.id);
+    const pendente = await prisma.pendingEffectSave.create({ data: {
+      definitionId: 'spell.hold-person', spellCastId: cast.id, casterEntityKind: 'character', casterEntityId,
+      targetEntityKind: 'character', targetEntityId: outro.ficha.id, ability: 'wisdom', dc: cd,
+      operationId: randomUUID(), fingerprint: fixture, createdBy: mestre.id,
+    } });
+    const rolagem = await rollTableDice(
+      { userId: outro.usuario.id, role: 'PLAYER', username: outro.usuario.username, displayName: outro.usuario.displayName },
+      { kind: 'save', dice: [{ sides: 20 }], pendingEffectSaveId: pendente.id, clientId: randomUUID() },
+    );
+    return { pendente, rolagem };
+  };
+  assert.equal((await salvaguarda(fichaMestre.id)).rolagem.disadvantage, false);
+  assert.equal(await marcas(), 1);
+  const { rolagem: afetada } = await salvaguarda(ficha.id);
+  assert.equal(afetada.disadvantage, true);
+  assert.equal(afetada.dice.length, 2);
+  assert.equal(await marcas(), 0);
+  assert.equal((await salvaguarda(ficha.id)).rolagem.disadvantage, false);
+  const passarTurno = async () => nextTurn(ator, {
+    combatId: tabuleiro.id, operationId: randomUUID(),
+    expectedVersion: (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version,
+  });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { turnEconomy: onTurnStart(9) } });
+  await atacar();
+  await passarTurno();
+  await passarTurno();
+  assert.equal(await marcas(), 1);
+  await passarTurno();
+  assert.equal(await marcas(), 0);
+  await passarTurno();
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { classes: [campeao(9)], classState: {} } });
+  await atacar();
+  const { pendente: falha, rolagem: provisoria } = await salvaguarda(ficha.id, 25);
+  assert.equal(provisoria.disadvantage, true);
+  assert.equal(provisoria.inspirationPending, true);
+  const veredito = await decideEffectSaveInspiration(
+    { userId: outro.usuario.id, role: 'PLAYER', username: outro.usuario.username, displayName: outro.usuario.displayName },
+    falha.id,
+    { expectedVersion: (await fichaAtualizada()).version, expectedTestVersion: 2, operationId: randomUUID(), useInspiration: true },
+  );
+  assert.equal(veredito.roll.disadvantage, true);
+  assert.equal(veredito.roll.dice.length, 2);
+  assert.equal(normalizeClassState((await fichaAtualizada()).classState).used.indomitable, 1);
+  console.log('Golpe Místico: acerto, fonte, consumo único e fim do turno seguinte aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
+  const gruposDeMagia = await prisma.spellCast.findMany({
+    where: { id: { in: conjuracoes }, effectGroupId: { not: null } },
+    select: { effectGroupId: true },
+  });
+  await prisma.pendingEffectSave.deleteMany({ where: { spellCastId: { in: conjuracoes } } });
+  await prisma.spellCast.deleteMany({ where: { id: { in: conjuracoes } } });
+  await prisma.effectInstance.deleteMany({ where: { groupId: { in: gruposDeMagia.flatMap(item => item.effectGroupId ? [item.effectGroupId] : []) } } });
+  await prisma.effectInstance.deleteMany({ where: { sourceEntityId: { in: fontesDeGolpe }, definitionId: 'feature.eldritch-strike' } });
   await prisma.combat.deleteMany({ where: { id: { in: combates } } });
   if (npcId) await prisma.creature.delete({ where: { id: npcId } });
   if (localidadeId) await prisma.locality.delete({ where: { id: localidadeId } });
