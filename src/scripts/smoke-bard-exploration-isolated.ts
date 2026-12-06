@@ -463,7 +463,12 @@ try {
   const pendencia = opcoes.data.pendingRoll;
   check("salvaguarda livre aguarda Mestre sem Inspiração", primeira.status === 201 && pendencia.phase === "save-adjudication");
   const historico = async () => (await http("/dice/history")).data.rolls.filter((r: { id: string }) => r.id === primeira.data.roll.id);
+  const persistido = () => prisma.$queryRaw<{ total: number }[]>`
+    SELECT (roll->>'total')::int AS total FROM dice_roll_logs WHERE id = ${primeira.data.roll.id}
+  `;
   check("provisória ainda não entra no histórico", (await historico()).length === 0);
+  if (process.env.EXPECT_PERSISTED_DICE_HISTORY)
+    check("provisória não é gravada no PostgreSQL", (await persistido()).length === 0);
   const adjudicar = { use: false, adjudication: "failure", pendingId: pendencia.id, expectedVersion: opcoes.data.version, operationId: randomUUID() };
   check("dono não confirma a própria falha", (await http("/characters/me/features/bard/roll", adjudicar, guerreiro.token)).status === 403);
   check("Mestre não adjudica outro recibo", (await http(`${endpoint}/roll`, { ...adjudicar, pendingId: randomUUID() })).status === 409);
@@ -481,6 +486,16 @@ try {
     && concorrentes[0].data.roll.total === concorrentes[1].data.roll.total
     && normalizeClassState((await prisma.character.findUniqueOrThrow({ where: { id: guerreiro.c.id } })).classState).used.indomitable === 1);
   check("histórico contém somente o resultado definitivo", (await historico()).length === 1);
+  if (process.env.EXPECT_PERSISTED_DICE_HISTORY) {
+    let registros = await persistido();
+    for (let i = 0; i < 20 && !registros.length; i++) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+      registros = await persistido();
+    }
+    check("histórico persistente contém somente o total definitivo",
+      registros.length === 1 && registros[0].total === concorrentes[0].data.roll.total);
+    await prisma.$executeRaw`DELETE FROM dice_roll_logs WHERE id = ${primeira.data.roll.id}`;
+  }
   check("retry da entrada devolve o resultado definitivo", (await http("/dice/roll", entrada, guerreiro.token)).data.roll.total === concorrentes[0].data.roll.total);
   const atualGuerreiro = await prisma.character.findUniqueOrThrow({ where: { id: guerreiro.c.id } });
   check("resultado já adjudicado não pode ser reaberto", (await http(`${endpoint}/roll`, {

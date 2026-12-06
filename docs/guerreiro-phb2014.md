@@ -40,7 +40,7 @@ em espelho isolado.
 ## Ponto de continuidade da implementação integral
 
 O Bloco A está em andamento. O último commit funcional confirmado na
-`main` remota é `776678dd859c1418f956f6e4b4cca14e76e8e1d1`.
+`main` remota é `ecd704d4f08349db49dcc6a36b7fa6bbfc478361`.
 O checkpoint de salvaguardas contra dano e
 efeitos usa a versão 2 para a decisão de Indomável, depois da versão 1 de
 Inspiração quando aplicável. O mesmo card também atende às salvaguardas
@@ -56,7 +56,12 @@ executados no espelho isolado.
 
 A validação da salvaguarda livre incluiu a adjudicação pelo Mestre e a
 decisão pelo proprietário via HTTP, replay concorrente e uma única entrada
-no histórico. Chromium com API simulada verificou também o controle do Mestre.
+no histórico. Foram 43 verificações no espelho da main e 45 no espelho com
+o adaptador de histórico publicado. Neste último, a linha provisória ficou
+ausente do PostgreSQL e somente o total definitivo foi persistido. A função
+`publishFinalRequestedRoll` deve preservar a chamada operacional a
+`remember` ao compor uma futura publicação. Chromium com API simulada
+verificou também o controle do Mestre.
 
 Retomar em `src/modules/effects/save-inspiration.ts`, na exclusão inicial de
 salvaguardas privadas de personagens em `rollInspiredEffectSave`. O checkpoint
