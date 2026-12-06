@@ -493,6 +493,14 @@ contrato continuam sendo Inspiração básica, sem conversão retroativa.
   resolução travada, preservando custos já comprometidos. Usar, recusar,
   repetir ou cancelar não rola a arma ou o d20 novamente.
 
+### Verificação dirigida da Fase 6.10
+
+- **Inspiração.** A suíte confirmou expiração na 100ª rodada após a concessão, recusa do consumo depois da expiração, nova concessão e recusa de um segundo consumo. O lifecycle conta rodadas no combate de origem. A inspeção do código mostrou que iniciar ou encerrar combate preserva o snapshot. Na exploração, o Mestre declara a passagem do tempo e encerra o efeito. Um efeito ainda ativo ao fim do combate conserva a âncora antiga e precisa dessa adjudicação. A transferência automática do saldo de rodadas entre contextos permanece fora da cobertura.
+- **Contra-encanto.** Salvaguardas de áreas de criatura agora consultam as condições explícitas na definição persistida da execução. Encanto e medo usam o mesmo resolvedor de alcance, audição, duração e interrupção. A suíte validou ambos, inclusive com execução privada, e descartou a menção textual a medo em uma área que só aplica envenenamento.
+- **Magia de Batalha.** A suíte verificou a elegibilidade pelo histórico com truque nativo e com um registro de magia de Segredos Mágicos na fonte Bardo. Também verificou recusa de fonte de outra classe, Ação Bônus, Reação, conjuração cancelada ou em resolução e registro do turno anterior. O ataque à distância gastou a Ação Bônus com replay idempotente e o golpe desarmado apareceu entre as opções. A suíte de Segredos Mágicos verificou o repertório separadamente.
+
+As cinco suítes do fechamento e a regressão de salvaguardas especiais somaram 249 verificações aprovadas no PostgreSQL descartável. A checagem integral do backend com o Prisma da branch encontrou quatro smokes legados que criam cenas sem a localidade obrigatória. A validação restrita ao restante do backend foi executada no espelho isolado.
+
 ### Magia de Batalha
 
 Bardo da Bravura 14 encontra **Magia de Batalha** na Hotbar e em **Arte do Bardo**.

@@ -547,6 +547,35 @@ try {
     ).status === 200,
   );
   check("Benefício conhecido pelo servidor", await benefit());
+  const area = await prisma.creatureAreaUse.create({
+    data: {
+      combatId: combat.id,
+      casterEntityKind: "combatant",
+      casterEntityId: src.id,
+      casterLabel: "Origem oculta",
+      abilityId: "fixture-area",
+      label: "Área de teste",
+      definition: { conditions: ["charmed"] },
+      placement: {},
+      targets: [],
+      visibility: "private",
+    },
+  });
+  const benefitArea = () => prisma.$transaction((db) =>
+    countercharmSaveAdvantage(db, { kind: "character", id: target.c.id },
+      "creature-ability.fixture-area", area.id),
+  );
+  check("Área com encanto explícito recebe Contra-encanto", await benefitArea());
+  await prisma.creatureAreaUse.update({
+    where: { id: area.id },
+    data: { definition: { conditions: ["frightened"] } },
+  });
+  check("Área com medo explícito recebe Contra-encanto", await benefitArea());
+  await prisma.creatureAreaUse.update({
+    where: { id: area.id },
+    data: { definition: { conditions: ["poisoned"], description: "causa medo" } },
+  });
+  check("Área sem encanto ou medo explícito não recebe vantagem", !(await benefitArea()));
   const fear = await prisma.pendingEffectSave.create({
     data: {
       definitionId: "feature.barbarian.intimidating-presence",

@@ -25,6 +25,7 @@ import {
 import { endEffectInstances } from "../effects/effect-lifecycle.js";
 import { publishEffects } from "../effects/effects.service.js";
 import { findEffectDefinition } from "../effects/definitions/registry.js";
+import { parseEffectConditions } from "../effects/effect-modifiers.js";
 import {
   loadCombatById,
   publishCharacter,
@@ -190,8 +191,17 @@ export async function countercharmSaveAdvantage(
   db: Prisma.TransactionClient,
   target: MechanicalEntity,
   definitionId: string,
+  creatureAreaUseId?: string | null,
 ) {
-  const conditions = findEffectDefinition(definitionId)?.conditions() ?? [];
+  const area = creatureAreaUseId
+    ? await db.creatureAreaUse.findUnique({
+        where: { id: creatureAreaUseId },
+        select: { definition: true },
+      })
+    : null;
+  const conditions = area
+    ? parseEffectConditions((area.definition as { conditions?: unknown } | null)?.conditions)
+    : findEffectDefinition(definitionId)?.conditions() ?? [];
   if (!conditions.some((c) => c === "charmed" || c === "frightened"))
     return false;
   const markers = await db.effectInstance.findMany({

@@ -234,6 +234,7 @@
 
 ### 5.2. Próximos marcos do Bardo
 
+- [x] Verificação dirigida da expiração de Inspiração, da elegibilidade de Magia de Batalha e da cobertura de Contra-encanto. Áreas com medo ou encanto explícito integram o resolvedor.
 - [ ] Auditoria final dos níveis 1–20 e dos Colégios do Conhecimento e da Bravura.
 - [ ] Fechamento de eventuais lacunas identificadas na auditoria.
 - [ ] Publicação das extensões posteriores à publicação parcial.

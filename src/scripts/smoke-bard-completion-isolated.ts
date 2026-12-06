@@ -182,7 +182,7 @@ try {
   );
   const cast = await prisma.spellCast.create({
     data: {
-      spellId: "fire-bolt",
+      spellId: "vicious-mockery",
       casterEntityKind: "character",
       casterEntityId: valor.c.id,
       combatId: combat.id,
@@ -200,6 +200,25 @@ try {
     },
   });
   casts.push(cast.id);
+  for (const [label, change] of [
+    ["outra classe", { spellcastingSourceId: "wizard" }],
+    ["Ação Bônus", { castingTimeKind: "bonusAction" }],
+    ["Reação", { castingTimeKind: "reaction" }],
+    ["cancelada", { status: "cancelled" }],
+    ["em resolução", { status: "resolving" }],
+    ["turno anterior", { turnSequence: 0 }],
+  ] as const) {
+    await prisma.spellCast.update({ where: { id: cast.id }, data: change });
+    const result = await http("/characters/me/features/bard/options", undefined, valor.token);
+    check(`Magia de Batalha recusa conjuração: ${label}`,
+      result.status === 200 && result.data.battleMagic.available === false);
+    await prisma.spellCast.update({ where: { id: cast.id }, data: {
+      spellcastingSourceId: "bard", castingTimeKind: "action", status: "resolved", turnSequence: 1,
+    } });
+  }
+  const native = await http("/characters/me/features/bard/options", undefined, valor.token);
+  check("Truque nativo de Bardo libera Magia de Batalha", native.data.battleMagic.available);
+  await prisma.spellCast.update({ where: { id: cast.id }, data: { spellId: "fire-bolt" } });
   const options = await http(
     "/characters/me/features/bard/options",
     undefined,
@@ -208,7 +227,8 @@ try {
   check(
     "Magia de Batalha projetada do histórico",
     options.data.battleMagic.available &&
-      options.data.battleMagic.attacks.some((a: any) => a.id === "bow"),
+      options.data.battleMagic.attacks.some((a: any) => a.id === "bow") &&
+      options.data.battleMagic.attacks.some((a: any) => a.id === "unarmed"),
   );
   attackInput = { ...attackInput, expectedVersion: await cv() };
   const hit = await http("/combat/attack", attackInput, valor.token);

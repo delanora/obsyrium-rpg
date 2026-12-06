@@ -1,9 +1,11 @@
 /** Concessão de Inspiração: PostgreSQL/HTTP descartáveis, sem campanha real. */
 import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {writeFileSync} from 'node:fs';
+import { consumeInspirationForRoll } from '../modules/effects/inspiration-consumption.js';
+import type { DiceRollDto } from '../modules/dice/dice.dto.js';
 import {prisma} from '../config/prisma.js';import {signToken} from '../lib/jwt.js';import {bardicInspirationDie,BARDIC_INSPIRATION_DEFINITIONS} from '../modules/effects/definitions/bardic-inspiration.js';
 import {normalizeClassState,restoreShortRestResources,restoreLongRestResources,resourceMaxAtLevel} from '../modules/shared/classes.js';import {characterClassAdjustments} from '../modules/characters/characters.dto.js';import {effectModifierSetFor} from '../modules/effects/effects.service.js';import {processDurationExpirations,expireEffectByDuration} from '../modules/spells/execution/effect-duration.service.js';
 const url=new URL(process.env.DATABASE_URL!);assert.equal(url.port,'55439');assert.equal(url.searchParams.get('schema'),'smoke_cure_wounds');const sentinel:any[]=await prisma.$queryRawUnsafe("SELECT current_setting('data_directory') AS directory,current_schema() AS schema");assert.equal(sentinel[0].directory,'/tmp/obsyrium-cura-pg');assert.equal(sentinel[0].schema,'smoke_cure_wounds');assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);
-const users:string[]=[],characters:string[]=[],combats:string[]=[],scenes:string[]=[];let checks=0;const check=(s:string,b:unknown)=>{assert.ok(b,s);checks++;};
+const users:string[]=[],characters:string[]=[],combats:string[]=[],scenes:string[]=[],localities:string[]=[],regions:string[]=[];let checks=0;const check=(s:string,b:unknown)=>{assert.ok(b,s);checks++;};
 try{
  for(const[level,die]of[[1,6],[4,6],[5,8],[9,8],[10,10],[14,10],[15,12],[20,12]])check('tier PHB por nível de Bardo',bardicInspirationDie(level)===die);
  check('nenhum dado é oferecido antes do d20',Object.values(BARDIC_INSPIRATION_DEFINITIONS).every(d=>!d.requiresConcentration&&d.modifiers().length===0&&d.conditions().length===0));
@@ -14,7 +16,9 @@ try{
  const http=async(path:string,method='GET',body?:unknown,token=bard.token)=>{const r=await fetch('http://127.0.0.1:3309/api'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return{status:r.status,data:await r.json() as any};};
  const opts=(token=bard.token)=>http('/characters/me/features/bardic-inspiration/options','GET',undefined,token);const grant=(body:unknown,token=bard.token)=>http('/characters/me/features/bardic-inspiration/grant','POST',body,token);
  const out=await opts();check('fora do grid exige Mestre sem inventar alcance',(out.status===200&&!out.data.canUse&&out.data.requiresMaster&&out.data.targets.some((t:any)=>t.requiresConfirmation)));
- const scene=await prisma.scene.create({data:{name:'Cena Inspiração Fixture',spatialConfig:{mode:'grid-2d',widthFeet:200,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
+ const region=await prisma.region.create({data:{name:'Região Inspiração Fixture'}});regions.push(region.id);
+ const locality=await prisma.locality.create({data:{name:'Localidade Inspiração Fixture',regionId:region.id}});localities.push(locality.id);
+ const scene=await prisma.scene.create({data:{name:'Cena Inspiração Fixture',localityId:locality.id,spatialConfig:{mode:'grid-2d',widthFeet:200,heightFeet:100,cellSizeFeet:5}}});scenes.push(scene.id);
  const combat=await prisma.combat.create({data:{status:'ACTIVE',sceneId:scene.id,currentIndex:0,round:1,turnSequence:1,spatialConfig:{mode:'grid-2d',widthFeet:200,heightFeet:100,cellSizeFeet:5},combatants:{create:[
  {kind:'CHARACTER',characterId:bard.character.id,ownerUserId:bard.user.id,name:bard.character.name,initiative:30,dexterityMod:0,spatialPosition:{xFeet:0,yFeet:0},elevationFeet:0,turnEconomy:{actionsGranted:1,actionsUsed:0,movementBudget:9}},
  {kind:'CHARACTER',characterId:other.character.id,ownerUserId:other.user.id,name:other.character.name,initiative:20,dexterityMod:0,spatialPosition:{xFeet:0,yFeet:10},elevationFeet:0,turnEconomy:{actionsGranted:1,actionsUsed:0,movementBudget:9}},
@@ -37,6 +41,19 @@ try{
  const mods=await effectModifierSetFor({kind:'character',id:target.character.id});check('concessão não injeta bônus em rolagem',mods.attack.bonus===0&&mods.attack.dice.length===0&&mods.attack.optional.length===0);
  await prisma.combat.update({where:{id:combat.id},data:{round:100}});await prisma.$transaction(db=>processDurationExpirations(db,combat.id));check('não expira antes de cem rodadas',(await prisma.effectInstance.findUniqueOrThrow({where:{id:stored.id}})).status==='active');
  await prisma.combat.update({where:{id:combat.id},data:{round:101}});await prisma.$transaction(db=>processDurationExpirations(db,combat.id));check('expira pelo lifecycle canônico na rodada devida',(await prisma.effectInstance.findUniqueOrThrow({where:{id:stored.id}})).status==='ended');await prisma.combat.update({where:{id:combat.id},data:{round:1}});
+ const original = { total: 12 } as DiceRollDto;
+ const consume = async (effectId: string) => {
+   const recipient = await prisma.character.findUniqueOrThrow({ where: { id: target.character.id } });
+   return prisma.$transaction(db => consumeInspirationForRoll(db, recipient.id, recipient.version, effectId, original));
+ };
+ const unavailable = (error: unknown) => (error as { code?: string }).code === 'INSPIRATION_UNAVAILABLE';
+ await assert.rejects(consume(stored.id), unavailable);
+ checks++;
+ const replacement = await grant(await body());
+ check('nova Inspiração concedida após expiração', replacement.status === 200 && replacement.data.effect.id !== stored.id);
+ check('dado novo aplicado uma vez', (await consume(replacement.data.effect.id)).total > original.total);
+ await assert.rejects(consume(replacement.data.effect.id), unavailable);
+ checks++;
  await reset({classes:[{classKey:'bard',level:5},{classKey:'fighter',level:10}]});
  check('autoalvo forjado é recusado',(await grant({...await body(),targetCharacterId:bard.character.id,expectedTargetVersion:(await fresh()).version})).status===409);
  for(const extra of [{sides:20},{bonus:99},{sourceCharacterId:other.character.id},{hearingConfirmed:true}])check('não aceita dado, custo ou autoridade inventados',(await grant({...await body(),...extra})).status===400);
@@ -62,5 +79,5 @@ try{
  if(process.env.BARDIC_FIXTURE_OUTPUT){await reset({classes:[{classKey:'bard',level:5}],charisma:16});writeFileSync(process.env.BARDIC_FIXTURE_OUTPUT,JSON.stringify({character:(await http('/characters/me')).data.character,options:(await opts()).data}));}
  console.log(`${checks} verificações de concessão de Inspiração de Bardo aprovadas.`);
 }finally{
- await prisma.effectInstance.deleteMany({where:{OR:[{sourceEntityId:{in:characters}},{targetEntityId:{in:characters}}]}});await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});await prisma.character.deleteMany({where:{id:{in:characters}}});await prisma.user.deleteMany({where:{id:{in:users}}});assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();
+ await prisma.effectInstance.deleteMany({where:{OR:[{sourceEntityId:{in:characters}},{targetEntityId:{in:characters}}]}});await prisma.combat.deleteMany({where:{id:{in:combats}}});await prisma.scene.deleteMany({where:{id:{in:scenes}}});await prisma.locality.deleteMany({where:{id:{in:localities}}});await prisma.region.deleteMany({where:{id:{in:regions}}});await prisma.character.deleteMany({where:{id:{in:characters}}});await prisma.user.deleteMany({where:{id:{in:users}}});assert.equal(await prisma.user.count(),0);assert.equal(await prisma.character.count(),0);assert.equal(await prisma.combat.count(),0);await prisma.$disconnect();
 }

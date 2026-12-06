@@ -650,7 +650,9 @@ async function rollPendingEffectSave(actor: DiceActor, input: TableRollInput, pr
   const barbarian=ability==='dexterity'&&targetEntity.kind==='character'?await prisma.character.findUnique({where:{id:targetEntity.id}}):null;
   const dangerSense=!!barbarian&&barbarianProfile(barbarian).level>=2&&!senses.incapacitated&&!senses.sightChecksAutoFail&&!senses.hearingChecksAutoFail;
   if(dangerSense&&pending.dangerSenseVisible===undefined)throw new HttpError('Senso de Perigo: o Mestre precisa confirmar se você consegue ver o efeito antes da salvaguarda.',409,'DANGER_SENSE_UNKNOWN');
-  const countercharm = await countercharmSaveAdvantage(prisma,targetEntity,pending.definitionId);
+  const countercharm = await countercharmSaveAdvantage(
+    prisma, targetEntity, pending.definitionId, pending.creatureAreaUseId,
+  );
   const mode = deriveSaveEffects(loaded.state, ability, [...(dangerSense&&pending.dangerSenseVisible?['danger-sense']:[]),...(countercharm?['countercharm']:[])], [], {
     dodge,
     effects: { advantage: effectMods.advantage, disadvantage: effectMods.disadvantage },
