@@ -16,6 +16,7 @@ import { spellExecutionDefinition } from '../spells/execution/spell-execution-re
 import { definitionLabel } from '../effects/pending-effect-saves.js';
 import { appendCombatJournal } from './combat-journal.js';
 import { orderCombatants } from './combat.dto.js';
+import { cardsProtecao } from './protection.service.js';
 
 /**
  * FASE 6.6I — COMBAT RESOLUTION CARDS (read-model).
@@ -38,7 +39,7 @@ import { orderCombatants } from './combat.dto.js';
  */
 
 /** Tipos implementados nesta fase. */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words' | 'combat-inspiration';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words' | 'combat-inspiration' | 'protection';
 
 /** Status de um card (só `pending` é emitido hoje; os demais são histórico). */
 export type CombatResolutionStatus =
@@ -83,6 +84,7 @@ export interface CombatResolutionCountersDto {
 }
 
 export interface CombatResolutionCardDto {
+  protection?: Awaited<ReturnType<typeof cardsProtecao>>[number];
   cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
   combatInspiration?:NonNullable<Awaited<ReturnType<typeof import('./valor-inspiration.js').valorCard>>>;
   inspirationDecision?: { indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
@@ -420,6 +422,19 @@ export async function resolutionRequestsForCombat(
   if(words)requests.push({id:`cutting-words:${words.id}`,kind:'cutting-words',status:'pending',target:{kind:'character',id:words.characterId,name:words.name,ownerUserId:words.ownerUserId},title:'Palavras de Interrupção',shortDescription:words.context==='damage'?'O dano aguarda a reação antes de ser aplicado.':words.context==='check'?'O teste aguarda a reação, sem revelar o veredito.':'O ataque aguarda a reação, sem revelar o veredito.',ability:null,phase:null,optional:true,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:words.characterId}},createdAt:at,cuttingWords:words});
   const valor=await (await import('./valor-inspiration.js')).valorCard(actor,await loadCombatById(combatId));
   if(valor)requests.push({id:`valor:${valor.operationId}`,kind:'combat-inspiration',status:'pending',target:{kind:'character',id:valor.beneficiaryId,name:'Beneficiário',ownerUserId:valor.ownerUserId},title:'Inspiração de Combate',shortDescription:'Decida antes de concluir esta resolução.',ability:null,phase:null,optional:true,canResolve:valor.canDecide||actor.role==='MASTER',actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,reference:{pendingId:null,entity:{kind:'character',id:valor.beneficiaryId}},createdAt:at,combatInspiration:valor});
+  for (const protecao of await cardsProtecao(actor, combatId, combat.version)) {
+    const unidade = combat.combatants.find(item => item.id === protecao.unidadeId);
+    if (!unidade?.character) continue;
+    const entity = { kind: 'character' as const, id: unidade.character.id };
+    requests.push({
+      id: `protection:${protecao.id}`, kind: 'protection', status: 'pending',
+      target: { ...entity, name: unidade.name, ownerUserId: protecao.ownerUserId },
+      title: 'Proteção', shortDescription: 'Uma criatura próxima foi atacada. Decida antes da rolagem.',
+      ability: null, phase: null, optional: true, canResolve: true, actions: [],
+      presentation: { tone: 'arcane', icon: 'sparkle' }, counters: null,
+      reference: { pendingId: null, entity }, createdAt: protecao.createdAt, protection: protecao,
+    });
+  }
   return { combatId, requests, at };
 }
 

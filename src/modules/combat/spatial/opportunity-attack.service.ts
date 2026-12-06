@@ -254,7 +254,7 @@ export async function reactionOpportunitiesForCombat(
 
   const [storedRows, intents] = await Promise.all([
     prisma.reactionOpportunity.findMany({
-      where: { combatId, status: 'pending', kind:{not:'cutting-words'} },
+      where: { combatId, status: 'pending', kind: { in: ['opportunity-attack', 'barbarian-retaliation'] } },
       orderBy: [{ createdAt: 'asc' }],
       take: 60,
     }),
@@ -663,7 +663,7 @@ export async function assertOpportunityActionable(
   attackId?: string,
 ): Promise<{ mover: CombatantSourced; reactor: CombatantSourced }> {
   const row = await db.reactionOpportunity.findUnique({ where: { id: opportunityId } });
-  if (!row || row.combatId !== combat.id) {
+  if (!row || row.combatId !== combat.id || !['opportunity-attack', 'barbarian-retaliation'].includes(row.kind)) {
     throw new HttpError('Oportunidade de Reação não encontrada.', 404);
   }
   if (inspiredOpportunityOperation(row.resolution))throw new HttpError('Aguarde a decisão de Inspiração deste ataque.',409,'ATTACK_INSPIRATION_PENDING');
@@ -1028,7 +1028,7 @@ export async function declineOpportunity(
     { combatId, opportunityId, kind: 'decline', ...input },
     async (db, combat, onSegment) => {
       const row = await db.reactionOpportunity.findUnique({ where: { id: opportunityId } });
-      if (!row || row.combatId !== combatId) {
+      if (!row || row.combatId !== combatId || !['opportunity-attack', 'barbarian-retaliation'].includes(row.kind)) {
         throw new HttpError('Oportunidade de Reação não encontrada.', 404);
       }
       if (row.status !== 'pending') {
@@ -1104,7 +1104,7 @@ export async function confirmOpportunityVisibility(
     { ...input, combatId, opportunityId, kind: 'visibility' },
     async (db, combat, onSegment) => {
       const row = await db.reactionOpportunity.findUnique({ where: { id: opportunityId } });
-      if (!row || row.combatId !== combatId) {
+      if (!row || row.combatId !== combatId || !['opportunity-attack', 'barbarian-retaliation'].includes(row.kind)) {
         throw new HttpError('Oportunidade de Reação não encontrada.', 404);
       }
       if (row.status !== 'pending') {

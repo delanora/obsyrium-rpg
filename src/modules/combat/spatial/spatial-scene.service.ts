@@ -1,4 +1,5 @@
 import { assertNoPendingWeapon } from '../weapon-inspiration.js';
+import { aguardarProtecao } from '../protection.service.js';
 import { assertLegendaryTurnOpen } from '../../shared/legendary-actions.js';
 import { clearSpecificHostility } from '../hostility.js';
 import { createHash } from 'node:crypto';
@@ -170,6 +171,7 @@ export async function runSpatialOperation<T extends { combat: CombatDto }>(
       }
       const combat = await loadCombatById(input.combatId, db);
       await assertNoPendingWeapon(db,combat.id);
+      await aguardarProtecao(db, combat.id);
         if(!['combatant-spatial-visibility','combat-test-request','combat-test-cancel'].includes(type))assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({

@@ -26,6 +26,7 @@ import { validateParticipantPositions } from './participants-position.js';
 import { deriveConditionEffects, effectiveSpeed, effectiveMaxHp, conditionAttackMode, mechanicalStateOf } from '../shared/conditions.js';
 import { publishEffects } from '../effects/effects.service.js';
 import { expirarGolpesMisticos, registrarGolpeMistico } from './eldritch-strike.js';
+import { abrirProtecao, aguardarProtecao, operacaoPermitidaDuranteProtecao } from './protection.service.js';
 import { rollSelectedOptional } from '../dice/effect-optional.js';
 import {
   effectArmorClassBonuses,
@@ -562,6 +563,7 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       });
       if (changed.count !== 1) throw new HttpError('Combate mudou ou não está ativo. Atualize e tente novamente.', 409, 'CONFLICT');
       const combat = await loadCombatById(input.combatId, db);
+      if (!operacaoPermitidaDuranteProtecao(type)) await aguardarProtecao(db, combat.id);
       if (!['weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
       if(!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
       if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
@@ -1654,6 +1656,7 @@ export interface AttackResolutionOptions<TReaction>
   onInspirationPending?: (db:Prisma.TransactionClient) => Promise<void>;
   legendaryAction?: boolean;
   operationInput?: CombatOperationInput;
+  protectionChoice?: (input: { db: Prisma.TransactionClient; combat: CombatSourced }) => Promise<boolean>;
   /** Continuação interna; nunca aceita pelo schema HTTP. */
   inspirationContinuation?: { operationId: string; checkpoint: WeaponInspirationCheckpoint; inspirationDie?: { sides: number; value: number; sign: 1 | -1 } };
 }
@@ -1662,7 +1665,7 @@ export async function resolveAttack<TReaction = never>(
   actor: CombatActor,
   input: AttackInput,
   options: AttackResolutionOptions<TReaction> = {},
-): Promise<{ combat: CombatDto; result: AttackResolvedPayload | null; reaction?: TReaction; inspirationPending?: boolean }> {
+): Promise<{ combat: CombatDto; result: AttackResolvedPayload | null; reaction?: TReaction; inspirationPending?: boolean; protectionPending?: boolean }> {
   const publications = new Set<string>();
   const rolls: DiceRolledPayload[] = [];
   // Entidades cujo ciclo de morte mudou nesta transação: o evento `death:updated`
@@ -1678,6 +1681,7 @@ export async function resolveAttack<TReaction = never>(
     result: AttackResolvedPayload | null;
     pendingWeapon?: WeaponInspirationCheckpoint;
     pendingWords?: CuttingWordsCheckpoint;
+    protectionPending?: boolean;
     weaponTargetId?: string;
     reaction?: TReaction;
   }>(actor, options.operationInput ?? input, options.operationType ?? 'attack', async (db, combat) => {
@@ -1839,6 +1843,11 @@ export async function resolveAttack<TReaction = never>(
         }
       }
     }
+    if (!continuation && !options.protectionChoice && !options.forcedReaction && !options.legendaryAction &&
+        !options.onResolved && !input.prepared && await abrirProtecao(db, combat, actor, input, attacker, target)) {
+      return { combat: toCombatDto(combat, actor.role), result: null, protectionPending: true };
+    }
+    const protegida = options.protectionChoice ? await options.protectionChoice({ db, combat }) : false;
     if (!continuation) economy.attacksAttempted++;
     await db.combatant.update({ where: { id: attacker.id }, data: { turnEconomy: economy } });
 
@@ -1900,13 +1909,13 @@ export async function resolveAttack<TReaction = never>(
     // vale) — mesmo critério da janela de dados.
     const barbarianAuras=barbarianAttackAuras(combat,attacker,target,attack.ranged,options.operationType==='opportunity-attack');
     if(barbarianAuras.unknown.length)throw new HttpError('O Mestre precisa adjudicar as condições da aura totêmica nos recursos do Bárbaro: '+barbarianAuras.unknown.join('; '),409,'BARBARIAN_AURA_UNKNOWN');
-    const { advantage, disadvantage } = conditionAttackMode(
+    const { advantage, disadvantage } = continuation?.checkpoint.selection ?? conditionAttackMode(
       combatantMechanicalState(attacker),
       combatantMechanicalState(target),
       Boolean(input.advantage) || !!attacker.character && !attack.ranged && attack.ability==='strength' && !!barbarianProfile(attacker.character).execution.reckless,
       // Long range (6.6L.2) é desvantagem e compõe com a engine central: se o
       // atacante também tiver vantagem, os dois lados se CANCELAM.
-      Boolean(input.disadvantage) || frightenedVisibleSource(combat,attacker) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
+      protegida || Boolean(input.disadvantage) || frightenedVisibleSource(combat,attacker) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
       // A Esquiva do alvo só vale se ele CONSEGUIR ver o atacante (ver `canSeeAttacker`)
       // E se o benefício estiver ativo: Incapacitado ou deslocamento efetivo 0
       // suspendem a Esquiva sem apagar o estado (PHB 2014).
@@ -2406,7 +2415,7 @@ export async function resolveAttack<TReaction = never>(
   });
   if (!response.result) {
     if(!response.replayed)for(const id of publications)await publishCharacter(id);
-    return {combat:response.combat,result:null,inspirationPending:!!response.pendingWeapon};
+    return {combat:response.combat,result:null,inspirationPending:!!response.pendingWeapon,protectionPending:response.protectionPending};
   }
   if (!response.replayed) {
     for (const id of publications) await publishCharacter(id);

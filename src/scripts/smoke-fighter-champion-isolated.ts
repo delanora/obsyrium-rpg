@@ -28,6 +28,7 @@ import { rollTableDice } from '../modules/dice/dice.service.js';
 import { attackSchema } from '../modules/combat/combat.schema.js';
 import { decideEffectSaveInspiration } from '../modules/effects/save-inspiration.js';
 import { concessoesArcanas } from '../modules/shared/spells/eldritch-knight-repertoire.js';
+import { cardsProtecao, decidirProtecao } from '../modules/combat/protection.service.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -509,6 +510,76 @@ try {
   assert.equal(novamente.spells.list.find(item => item.id === 'disguise-self')?.fighterGrant?.indice, 2);
   await assert.rejects(salvoArcano(novamente.spells.list.map(item => item.id).filter(id => id !== 'mage-hand')), /truques já conhecidos/);
   console.log('Repertório do Cavaleiro Arcano: concessão original, troca única e limite por classe aprovados.');
+  const protetor = await criar('PLAYER', 2);
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { mechanicalState: {} } });
+  await prisma.character.update({ where: { id: protetor.ficha.id }, data: {
+    classes: [{ classKey: 'paladin', level: 2, subclass: '' }],
+    classState: { choices: { 'paladin-fighting-style': ['protection'] } },
+    inventory: [{ id: 'escudo-fixture', name: 'Escudo', category: 'Escudo', quantity: 1, slot: 'hand2', details: {} }],
+  } });
+  const defensor = await prisma.combatant.create({ data: {
+    combatId: tabuleiro.id, characterId: protetor.ficha.id, ownerUserId: protetor.usuario.id,
+    kind: 'CHARACTER', name: 'Protetor', initiative: 5, spatialPosition: { xFeet: 10, yFeet: 10 },
+    turnEconomy: onTurnStart(9),
+  } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { turnEconomy: onTurnStart(9) } });
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 0 } });
+  const atacando = async (advantage = false) => attackSchema.parse({
+    combatId: tabuleiro.id, attackerCombatantId: corpo.id, targetCombatantId: aliado.id,
+    attackId: 'unarmed', advantage, operationId: randomUUID(),
+    expectedVersion: (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version,
+  });
+  const defensorAtor = { userId: protetor.usuario.id, role: 'PLAYER' as const, username: protetor.usuario.username };
+  const golpe = await atacando();
+  let dadosRolados = 0;
+  assert.equal((await resolveAttack(jogador, golpe, { roll: () => { dadosRolados++; return 20; } })).protectionPending, true);
+  assert.equal(dadosRolados, 0);
+  const economiaAntes = await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } });
+  assert.equal(economyOf(economiaAntes.turnEconomy).actionsUsed, 0);
+  const versionProtecao = (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version;
+  assert.equal((await cardsProtecao(jogador, tabuleiro.id, versionProtecao)).length, 0);
+  const [card] = await cardsProtecao(defensorAtor, tabuleiro.id, versionProtecao);
+  assert.ok(card.canUse);
+  const respostaProtecao = {
+    combatId: tabuleiro.id, expectedVersion: versionProtecao,
+    operationId: randomUUID(), opportunityId: card.id, action: 'use' as const,
+  };
+  await assert.rejects(decidirProtecao(jogador, respostaProtecao), /Oportunidade indisponível/);
+  await Promise.all([decidirProtecao(defensorAtor, respostaProtecao), decidirProtecao(defensorAtor, respostaProtecao)]);
+  assert.equal((await resolveAttack(jogador, golpe)).result?.disadvantage, true);
+  assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: defensor.id } })).turnEconomy).reactionAvailable, false);
+  await prisma.combatant.update({ where: { id: defensor.id }, data: { turnEconomy: onTurnStart(9) } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { turnEconomy: onTurnStart(9) } });
+  const recusado = await atacando(true);
+  assert.equal((await resolveAttack(jogador, recusado)).protectionPending, true);
+  const vrecusado = (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version;
+  const [recusa] = await cardsProtecao(defensorAtor, tabuleiro.id, vrecusado);
+  await decidirProtecao(defensorAtor, { ...respostaProtecao, action: 'decline', operationId: randomUUID(),
+    expectedVersion: vrecusado, opportunityId: recusa.id });
+  assert.equal((await resolveAttack(jogador, recusado)).result?.advantage, true);
+  assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: defensor.id } })).turnEconomy).reactionAvailable, true);
+  await prisma.combatant.update({ where: { id: npcAliado.id }, data: {
+    initiative: 40, spatialPosition: { xFeet: 15, yFeet: 5 }, hpCurrent: 10, hpMax: 10, turnEconomy: onTurnStart(9),
+  } });
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 0 } });
+  const oculto = { ...await atacando(true), attackerCombatantId: npcAliado.id };
+  assert.equal((await resolveAttack(ator, oculto)).protectionPending, true);
+  const vOculto = (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version;
+  assert.equal((await cardsProtecao(defensorAtor, tabuleiro.id, vOculto)).length, 0);
+  const [privado] = await cardsProtecao(ator, tabuleiro.id, vOculto);
+  assert.ok(privado.canConfirm);
+  await decidirProtecao(ator, { ...respostaProtecao, action: 'confirm', opportunityId: privado.id,
+    expectedVersion: vOculto, operationId: randomUUID() });
+  const vConfirmado = (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version;
+  const [confirmado] = await cardsProtecao(defensorAtor, tabuleiro.id, vConfirmado);
+  assert.ok(confirmado.canUse);
+  assert.equal('atacante' in confirmado || 'moverCombatantId' in confirmado, false);
+  await decidirProtecao(defensorAtor, { ...respostaProtecao, opportunityId: confirmado.id,
+    expectedVersion: vConfirmado, operationId: randomUUID() });
+  const cancelamento = (await resolveAttack(ator, oculto)).result;
+  assert.equal(cancelamento?.advantage, false);
+  assert.equal(cancelamento?.disadvantage, false);
+  console.log('Proteção: abertura antes do d20, escudo, dono da Reação, recusa e replay aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   const gruposDeMagia = await prisma.spellCast.findMany({

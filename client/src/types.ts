@@ -3427,7 +3427,7 @@ export interface EffectsUpdatedPayload {
  * apresentação. O card NÃO contém a regra: ele aponta para a pendência
  * persistida (`PendingEffectSave`) ou para o ciclo de morte real.
  */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words' | 'combat-inspiration';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words' | 'combat-inspiration' | 'protection';
 
 export type CombatResolutionStatus =
   | 'pending'
@@ -3445,6 +3445,7 @@ export interface CombatResolutionActionDto {
 }
 
 export interface CombatResolutionCardDto {
+  protection?: { id: string; combatId: string; version: number; canUse: boolean; canDecline: boolean; canConfirm: boolean; canCancel: boolean };
   cuttingWords?: {id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;privateRoll?:boolean;total:number|null;natural:number|null;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean;context?:'attack'|'check'|'damage';damageComponents?:{index:number;type:string|null;total:number}[]};
   combatInspiration?:{combatId:string;combatVersion:number;operationId:string;characterVersion:number;beneficiaryId:string;ownerUserId:string|null;critical:boolean;canDecide:boolean;canCancel:boolean;kind:'armor'|'damage';sides:number;total:number;natural:number;label:string;components:{index:number;type:string|null;total:number}[]};
   inspirationDecision?: { indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };

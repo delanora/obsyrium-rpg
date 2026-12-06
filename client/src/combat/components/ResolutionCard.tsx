@@ -1,5 +1,6 @@
 import {ValorInspirationCard} from './ValorInspirationCard';
 import {CuttingWordsCard} from './CuttingWordsCard';
+import { ProtectionCard } from './ProtectionCard';
 import { createOperationId } from '../../utils';
 import { notifyResolutionRequestsChanged } from '../resolutionApi';
 import { useEffect, useRef, useState } from 'react';
@@ -149,6 +150,7 @@ export function ResolutionCard({
 
   if(card.combatInspiration)return <ValorInspirationCard value={card.combatInspiration} disabled={busy}/>;
   if(card.cuttingWords)return <CuttingWordsCard value={card.cuttingWords} disabled={busy}/>;
+  if (card.protection) return <ProtectionCard value={card.protection} defensor={card.target.name} disabled={busy} />;
   return (
     <article
       className={`resolution-card ${card.presentation.tone}${ongoing ? ' ongoing' : ''}`}

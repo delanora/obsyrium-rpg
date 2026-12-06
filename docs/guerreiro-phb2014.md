@@ -71,10 +71,15 @@ O convite reservado para efeitos e solicitações passou nas regressões HTTP
 de efeito (48), teste solicitado (39), dano (39) e Inspiração de NPC (50).
 Chromium conferiu o card redigido, a recusa e o layout móvel.
 
-Para Proteção, os pontos de integração são `resolveAttack` antes de
-`selectAttackRoll` e o resolvedor de ocorrências em
-`src/modules/spells/execution/attack-damage-resolution.ts`. A janela deve
-preservar a identidade do ataque e revalidar alcance, visão e Reação.
+Proteção em ataques comuns com arma, inclusive de NPC, abre um card
+persistido antes do d20. O servidor verifica o estilo adquirido, escudo,
+Reação, visão e os 5 pés até a criatura protegida. O Mestre adjudica os
+fatos incertos. A aceitação gasta uma Reação e a recusa preserva o saldo.
+Foram verificadas composição de vantagem/desvantagem, privacidade da origem
+oculta, replay, Paladino e Chromium. Ataques mágicos e ataques com
+continuação especial ainda precisam do gancho anterior ao d20. Para a
+magia, o próximo ponto é `resolveAttackDamageSpell` em
+`src/modules/spells/execution/attack-damage-resolution.ts`.
 
 ### Fundamentos do Mestre da Batalha
 
