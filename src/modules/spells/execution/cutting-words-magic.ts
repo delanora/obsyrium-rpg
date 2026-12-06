@@ -411,7 +411,7 @@ export async function decideCuttingWordsMagic(
 export async function finishReceipts(
   db: Prisma.TransactionClient,
   combatId: string,
-  cp: MagicInspirationCheckpoint,
+  cp: Pick<MagicInspirationCheckpoint, 'receipts'>,
   cast: ReturnType<typeof toSpellCastDto>,
 ) {
   for (const operationId of cp.receipts ?? []) {

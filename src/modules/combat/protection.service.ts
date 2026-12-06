@@ -25,9 +25,10 @@ export const protectionDecisionSchema = combatOperationSchema.extend({
   action: z.enum(['use', 'decline', 'confirm', 'cancel']),
 });
 
-type Pendencia = {
-  ataque: AttackInput; autor: CombatActor; alvoId: string; turno: number;
-};
+type Pendencia = { parentId: string; alvoId: string; turno: number } & (
+  { kind: 'weapon'; ataque: AttackInput; autor: CombatActor } |
+  { kind: 'magic'; castId: string; indice: number }
+);
 function detalhes(row: ReactionOpportunity): Pendencia {
   return row.resolution as unknown as Pendencia;
 }
@@ -55,10 +56,11 @@ function candidato(
 }
 
 export async function abrirProtecao(
-  db: Prisma.TransactionClient, combat: CombatSourced, autor: CombatActor, ataque: AttackInput,
+  db: Prisma.TransactionClient, combat: CombatSourced, dados: Omit<Extract<Pendencia, {kind:'weapon'}>, 'alvoId' | 'turno'> |
+    Omit<Extract<Pendencia, {kind:'magic'}>, 'alvoId' | 'turno'>,
   atacante: CombatantSourced, alvo: CombatantSourced,
 ) {
-  const pendencia: Pendencia = { ataque, autor, alvoId: alvo.id, turno: combat.turnSequence ?? 0 };
+  const pendencia: Pendencia = { ...dados, alvoId: alvo.id, turno: combat.turnSequence ?? 0 };
   const data = combat.combatants.flatMap((defensor, orderIndex) => {
     const visibilidade = candidato(combat, defensor, atacante, alvo);
     return visibilidade ? [{
@@ -81,7 +83,7 @@ export async function aguardarProtecao(db: Prisma.TransactionClient, combatId: s
 }
 
 function grupo(combatId: string, parentId: string) {
-  return { combatId, kind: tipo, status: 'pending', resolution: { path: ['ataque', 'operationId'], equals: parentId } };
+  return { combatId, kind: tipo, status: 'pending', resolution: { path: ['parentId'], equals: parentId } };
 }
 
 export async function cardsProtecao(actor: CombatActor, combatId: string, version: number) {
@@ -109,14 +111,15 @@ export async function decidirProtecao(actor: CombatActor, input: z.infer<typeof 
       (['confirm', 'cancel'].includes(input.action) && actor.role !== 'MASTER'))
     throw new HttpError('Esta decisão pertence ao dono da Reação ou ao Mestre.', 403, 'FORBIDDEN');
 
-  const { ataque, autor, turno, alvoId } = detalhes(seed);
-  const grupoDeReacoes = grupo(seed.combatId, ataque.operationId);
+  const pendencia = detalhes(seed);
+  const { parentId, turno, alvoId } = pendencia;
+  const grupoDeReacoes = grupo(seed.combatId, parentId);
   const operacao = { ...input, deciderUserId: actor.userId };
   const operaRetomada = { ...operacao, operationId: `protection:${input.operationId}` };
   async function dtoAtual() {
     return { combat: toCombatDto(await loadCombatById(seed!.combatId), actor.role) };
   }
-  if (await replayCombatOperation(autor, operaRetomada, retomada) ||
+  if (pendencia.kind === 'weapon' && await replayCombatOperation(pendencia.autor, operaRetomada, retomada) ||
       await replayCombatOperation(actor, operacao, resposta)) return dtoAtual();
 
   async function atualizar(db: Prisma.TransactionClient, combat: CombatSourced, retoma: boolean) {
@@ -125,12 +128,16 @@ export async function decidirProtecao(actor: CombatActor, input: z.infer<typeof 
       throw new HttpError('O ataque ou a oportunidade mudou.', 409, 'CONFLICT');
     if (input.action === 'cancel') {
       await db.reactionOpportunity.updateMany({ where: grupoDeReacoes, data: { status: 'cancelled', resolvedAt: new Date() } });
-      const dto = toCombatDto(combat, 'MASTER');
-      await db.combatOperation.update({
-        where: { combatId_operationId: { combatId: combat.id, operationId: ataque.operationId } },
-        data: { snapshot: { combat: autor.role === 'MASTER' ? dto : hideMasterPrivateState(dto),
-          result: null, protectionCancelled: true } as unknown as Prisma.InputJsonValue },
-      });
+      if (pendencia.kind === 'weapon') {
+        const dto = toCombatDto(combat, 'MASTER');
+        await db.combatOperation.update({
+          where: { combatId_operationId: { combatId: combat.id, operationId: parentId } },
+          data: { snapshot: { combat: pendencia.autor.role === 'MASTER' ? dto : hideMasterPrivateState(dto),
+            result: null, protectionCancelled: true } as unknown as Prisma.InputJsonValue },
+        });
+      } else {
+        await (await import('../spells/execution/magic-protection.js')).cancelarMagiaProtegida(db, combat.id, pendencia.castId);
+      }
       return false;
     }
     if (input.action === 'decline') {
@@ -163,17 +170,24 @@ export async function decidirProtecao(actor: CombatActor, input: z.infer<typeof 
   }
 
   const ultimaRecusa = input.action === 'decline' && await prisma.reactionOpportunity.count({ where: grupoDeReacoes }) === 1;
-  if (input.action === 'use' || ultimaRecusa) {
-    await resolveAttack(autor, ataque, {
+  const continuar = input.action === 'use' || ultimaRecusa;
+  if (continuar && pendencia.kind === 'weapon') {
+    await resolveAttack(pendencia.autor, pendencia.ataque, {
       operationType: retomada, operationInput: operaRetomada,
-      cuttingWordsReceipts: [ataque.operationId],
+      cuttingWordsReceipts: [parentId],
       protectionChoice: ({ db, combat }) => atualizar(db, combat, true),
     });
     return dtoAtual();
   }
+  const magia = pendencia.kind === 'magic' && continuar ? await import('../spells/execution/magic-protection.js') : null;
+  let resolucao: Awaited<ReturnType<NonNullable<typeof magia>['retomarMagiaProtegida']>> | undefined;
   await runCombatOperation(actor, operacao, resposta, async (db, combat) => {
-    await atualizar(db, combat, false);
+    const usou = await atualizar(db, combat, continuar);
+    if (magia && pendencia.kind === 'magic') {
+      resolucao = await magia.retomarMagiaProtegida(db, combat, pendencia.castId, pendencia.indice, usou);
+    }
     return { combat: toCombatDto(await loadCombatById(combat.id, db), actor.role) };
   });
+  if (resolucao) await (await import('../spells/execution/attack-damage-resolution.js')).publishAttackDamageResult(resolucao);
   return dtoAtual();
 }

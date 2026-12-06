@@ -95,6 +95,27 @@ export function magicCheckpoint(
   const parsed = checkpointSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
+
+const protectionSchema = checkpointSchema.pick({
+  combatId: true, turnSequence: true, definitionHash: true, receipts: true,
+  assignments: true, completed: true, selectedByAttack: true, index: true,
+  damageComponents: true,
+}).extend({
+  kind: z.literal('magic-protection'),
+  version: z.literal(1),
+  assignments: z.array(entitySchema),
+  completed: z.array(spellAttackOccurrenceSnapshotSchema),
+  selectedByAttack: z.record(z.array(z.string())),
+  coverConfirmations: z.array(z.object({
+    targetKey: z.string(),
+    level: z.enum(['none', 'half', 'three-quarters', 'total']),
+  })).optional(),
+});
+export type MagicProtectionCheckpoint = z.infer<typeof protectionSchema>;
+export function magicProtectionCheckpoint(value: unknown): MagicProtectionCheckpoint | null {
+  const parsed = protectionSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 export function magicContextHash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }

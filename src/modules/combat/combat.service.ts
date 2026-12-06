@@ -1817,7 +1817,6 @@ export async function resolveAttack<TReaction = never>(
       if (input.attackActionId || attack.id.startsWith('offhand:')) throw new HttpError('Ataque preparado não é continuação nem mão secundária.', 400);
       spendEconomy(economy, 'reaction');
       economy.ready = null;
-      await appendEconomyLog(db, combat, attacker, 'Executou ataque preparado usando Reação; gatilho confirmado manualmente.', 'prepared-attack');
     } else {
       requireOwnTurn(combat, attacker);
       if(input.bardBattleMagic){
@@ -1844,10 +1843,13 @@ export async function resolveAttack<TReaction = never>(
       }
     }
     if (!continuation && !options.protectionChoice && !options.forcedReaction && !options.legendaryAction &&
-        !options.onResolved && !input.prepared && await abrirProtecao(db, combat, actor, input, attacker, target)) {
+        !options.onResolved && await abrirProtecao(db, combat,
+          { kind: 'weapon', parentId: input.operationId, autor: actor, ataque: input }, attacker, target)) {
       return { combat: toCombatDto(combat, actor.role), result: null, protectionPending: true };
     }
     const protegida = options.protectionChoice ? await options.protectionChoice({ db, combat }) : false;
+    if (!continuation && input.prepared)
+      await appendEconomyLog(db, combat, attacker, 'Executou ataque preparado usando Reação; gatilho confirmado manualmente.', 'prepared-attack');
     if (!continuation) economy.attacksAttempted++;
     await db.combatant.update({ where: { id: attacker.id }, data: { turnEconomy: economy } });
 
@@ -2830,10 +2832,13 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     const {cancelCommittedOpportunitySpells} = await import('./spatial/opportunity-attack.service.js');
     await cancelCommittedOpportunitySpells(db, combat.id);
     await db.spellCast.updateMany({where:{combatId:combat.id,status:'resolving',resolutionSnapshot:{path:['kind'],equals:'shared-damage-words'}},data:{status:'cancelled',outcome:'cancelled',resolutionReason:'combat-ended',resolvedAt:new Date()}});
-    const magicPending=await db.spellCast.findMany({where:{combatId:combat.id,status:'resolving',resolutionSnapshot:{path:['kind'],equals:'magic-inspiration'}}});
+    const magicPending=await db.spellCast.findMany({where:{combatId:combat.id,status:'resolving',OR:[
+      {resolutionSnapshot:{path:['kind'],equals:'magic-inspiration'}},
+      {resolutionSnapshot:{path:['kind'],equals:'magic-protection'}},
+    ]}});
     for(const cast of magicPending){
-      const {magicCheckpoint}=await import('../spells/execution/magic-inspiration-checkpoint.js');
-      const cp=magicCheckpoint(cast.resolutionSnapshot);
+      const {magicCheckpoint,magicProtectionCheckpoint}=await import('../spells/execution/magic-inspiration-checkpoint.js');
+      const cp=magicCheckpoint(cast.resolutionSnapshot) ?? magicProtectionCheckpoint(cast.resolutionSnapshot);
       const cancelled=await db.spellCast.update({where:{id:cast.id},data:{status:'cancelled',outcome:'cancelled',resolutionReason:'combat-ended',resolvedAt:new Date()}});
       if(cp){const {finishReceipts}=await import('../spells/execution/cutting-words-magic.js');const {toSpellCastDto}=await import('../spells/execution/spell-cast.dto.js');await finishReceipts(db,combat.id,cp,toSpellCastDto(cancelled));}
     }

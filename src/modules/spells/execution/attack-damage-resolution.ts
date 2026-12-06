@@ -5,7 +5,8 @@ import { rangedCloseQuartersDisadvantage } from '../../combat/ranged-close-quart
 import { loadCombatById } from '../../combat/combat.service.js';
 import {hasCuttingWordsCandidate,openCuttingWords} from '../../combat/cutting-words.service.js';
 import { activeWeaponInspiration,weaponTargetHash } from '../../combat/weapon-inspiration.js';
-import { magicCheckpoint, magicContextHash, type MagicInspirationCheckpoint } from './magic-inspiration-checkpoint.js';
+import { magicCheckpoint, magicContextHash, magicProtectionCheckpoint, type MagicInspirationCheckpoint, type MagicProtectionCheckpoint } from './magic-inspiration-checkpoint.js';
+import { abrirProtecao } from '../../combat/protection.service.js';
 import { scaledDice } from '../../shared/spells/cantrip-scaling.js';
 import { cantripScalingLevelOf } from './cantrip-scaling.service.js';
 import { queueSpellAttackHostility } from '../../combat/hostility.js';
@@ -98,6 +99,7 @@ export interface AttackDamageContext {
 export interface AttackDamageOptions {
   /** Continuação interna; nunca aceita pelo corpo HTTP. */
   inspirationContinuation?: { checkpoint: MagicInspirationCheckpoint; die?: { sides:number;value:number;sign:1|-1 } };
+  protectionContinuation?: { checkpoint: MagicProtectionCheckpoint; usou: boolean };
   /**
    * Fonte de aleatoriedade INJETÁVEL — usada por testes determinísticos de
    * nat 1/nat 20/crítico/advantage. NUNCA vem de HTTP.
@@ -210,11 +212,16 @@ export async function resolveAttackDamageSpell(
   const fresh = await db.spellCast.findUniqueOrThrow({ where: { id: cast.id } });
   if (fresh.status !== 'resolving') return replayOf(fresh);
   const waiting = magicCheckpoint(fresh.resolutionSnapshot);
-  if (waiting && !options.inspirationContinuation) {
+  const esperandoProtecao = magicProtectionCheckpoint(fresh.resolutionSnapshot);
+  if ((waiting && !options.inspirationContinuation) || (esperandoProtecao && !options.protectionContinuation)) {
     return { cast:fresh, snapshot: {kind:'attack-damage',attacks:[],targets:[],casterName:context.caster.name,noEffectReason:null,at:new Date().toISOString()}, replayed:true, publications:[],deathTargets:[],concentrationTarget:null,affectedEffects:[] };
   }
   const continuation=options.inspirationContinuation;
   if (continuation && (!waiting || waiting.definitionHash!==magicContextHash(execution))) throw new HttpError('A definição da magia mudou; o Mestre deve cancelar a continuação.',409,'ATTACK_CONTEXT_CHANGED');
+  const protecao = options.protectionContinuation;
+  if (protecao && (!esperandoProtecao || esperandoProtecao.definitionHash !== magicContextHash(execution)))
+    throw new HttpError('O ataque mágico aguardando Proteção mudou.', 409, 'ATTACK_CONTEXT_CHANGED');
+  const progresso = continuation?.checkpoint ?? protecao?.checkpoint;
 
   const attackBonus = fresh.spellAttackBonus;
   if (attackBonus === null || attackBonus === undefined) {
@@ -227,7 +234,7 @@ export async function resolveAttackDamageSpell(
 
   const scalingLevel = resolution.damage.components.some(component => component.scaling)
     ? (await cantripScalingLevelOf(context.caster, db)).level : 1;
-  const damageComponents = continuation?.checkpoint.damageComponents ?? resolution.damage.components.map(component => ({ ...component,
+  const damageComponents = progresso?.damageComponents ?? resolution.damage.components.map(component => ({ ...component,
     ...(component.dice ? { dice: scaledDice(component.dice, component.scaling, scalingLevel) } : {}),
   }));
   const roll: AttackRollSource = options.roll ?? ((sides: number) => rollDie(sides));
@@ -235,11 +242,11 @@ export async function resolveAttackDamageSpell(
   const deathTargets: MechanicalEntity[] = [];
   const affectedEffects: MechanicalEntity[] = [];
   let concentrationTarget: MechanicalEntity | null = null;
-  const occurrences: SpellAttackOccurrenceSnapshot[] = [...(continuation?.checkpoint.completed??[])];
-  const startIndex=continuation?.checkpoint.index??0;
-  if(startIndex>=attackCount||occurrences.length!==startIndex||occurrences.some((item,index)=>item.index!==index)||continuation?.checkpoint.assignments&&magicContextHash(context.assignments.map(a=>a.entity))!==magicContextHash(continuation.checkpoint.assignments))throw new HttpError('Sequência de ataques inconsistente.',409,'ATTACK_CONTEXT_CHANGED');
-  const selectedByAttack=continuation?.checkpoint.selectedByAttack??Object.fromEntries(context.assignments.map((_,index)=>[index,[...(options.selectedEffectModifiersByAttack?.[index]??options.selectedEffectModifiers??[])]]));
-  const sequence=()=>({assignments:context.assignments.map(a=>a.entity),completed:[...occurrences],selectedByAttack,receipts:continuation?.checkpoint.receipts??[]});
+  const occurrences: SpellAttackOccurrenceSnapshot[] = [...(progresso?.completed??[])];
+  const startIndex=progresso?.index??0;
+  if(startIndex>=attackCount||occurrences.length!==startIndex||occurrences.some((item,index)=>item.index!==index)||progresso?.assignments&&magicContextHash(context.assignments.map(a=>a.entity))!==magicContextHash(progresso.assignments))throw new HttpError('Sequência de ataques inconsistente.',409,'ATTACK_CONTEXT_CHANGED');
+  const selectedByAttack=progresso?.selectedByAttack??Object.fromEntries(context.assignments.map((_,index)=>[index,[...(options.selectedEffectModifiersByAttack?.[index]??options.selectedEffectModifiers??[])]]));
+  const sequence=()=>({assignments:context.assignments.map(a=>a.entity),completed:[...occurrences],selectedByAttack,receipts:progresso?.receipts??[]});
 
   // ORDEM DE RESOLUÇÃO: 0 → 1 → 2. Cada jogada relê o estado ATUAL, porque a
   // anterior pode ter mudado HP/Conditions/Concentração do alvo.
@@ -290,6 +297,24 @@ export async function resolveAttackDamageSpell(
     const totemAuras=combatContext&&casterUnit&&targetUnit?barbarianAttackAuras(combatContext,casterUnit,targetUnit,resolution.attack.kind==='ranged'):{advantages:[],disadvantages:[],unknown:[]};
     if(totemAuras.unknown.length)throw new HttpError('O Mestre precisa adjudicar a aura totêmica.',409,'BARBARIAN_AURA_UNKNOWN');
     const frozen=index===startIndex?continuation?.checkpoint:undefined;
+    const decidiuProtecao = protecao && index === startIndex;
+    if (!frozen && !decidiuProtecao && combatContext && casterUnit && targetUnit &&
+        await abrirProtecao(db, combatContext, {
+          kind: 'magic', parentId: attackOccurrenceIdOf(fresh.id, index), castId: fresh.id, indice: index,
+        }, casterUnit, targetUnit)) {
+      const checkpoint: MagicProtectionCheckpoint = {
+        kind: 'magic-protection', version: 1, index, ...sequence(), damageComponents,
+        combatId: combatContext.id, turnSequence: combatContext.turnSequence ?? 0,
+        definitionHash: magicContextHash(execution),
+        ...(options.coverConfirmations ? { coverConfirmations: [...options.coverConfirmations] } : {}),
+      };
+      const paused = await db.spellCast.update({
+        where: { id: fresh.id }, data: { resolutionSnapshot: checkpoint as unknown as Prisma.InputJsonValue },
+      });
+      return { cast: paused, snapshot: { kind: 'attack-damage', attacks: [], targets: [],
+        casterName: context.caster.name, noEffectReason: null, at: new Date().toISOString() }, replayed: false,
+        publications: [...publications], deathTargets, concentrationTarget, affectedEffects };
+    }
     if (!frozen && casterUnit) {
       const unit=await db.combatant.findUniqueOrThrow({where:{id:casterUnit.id}});
       const economy=economyOf(unit.turnEconomy);economy.attacksAttempted++;
@@ -300,7 +325,7 @@ export async function resolveAttackDamageSpell(
       currentCaster.state,
       currentTarget.state,
       false,
-      closeQuarters || !!combatContext&&!!casterUnit&&frightenedVisibleSource(combatContext,casterUnit),
+      !!(decidiuProtecao && protecao.usou) || closeQuarters || !!combatContext&&!!casterUnit&&frightenedVisibleSource(combatContext,casterUnit),
       {
         targetDodging: defense.targetDodging,
         targetSpeed: defense.targetSpeed,
@@ -382,7 +407,7 @@ export async function resolveAttackDamageSpell(
           const character=await loadEntity(currentCaster.entity,db);
         const sourceStateHash=currentCaster.entity.kind==='combatant'?weaponTargetHash(combat.combatants.find(u=>u.id===currentCaster.entity.id)!):undefined;
           const record=currentTarget.entity.kind==='character'?await db.character.findUniqueOrThrow({where:{id:currentTarget.entity.id}}):await db.combatant.findUniqueOrThrow({where:{id:currentTarget.entity.id}});
-          const checkpoint:MagicInspirationCheckpoint={kind:'magic-inspiration',version:1,...sequence(),combatId:combat.id,sourceEntity:currentCaster.entity,sourceStateHash,ownerUserId:character.ownerUserId??fresh.createdBy??'master',characterId:character.entity.id,sourceVersion:character.version,combatVersion:combat.version,turnSequence:combat.turnSequence??0,effectId:null,sides:null,phase:'valor-armor',valor:{effectId:held.id,characterId:defender.character?.id??defender.id,unitId:defender.id,sides:Number(held.definitionId!.split('.d')[1])},definitionHash:magicContextHash(execution),contextHash:magicContextHash(record),index,target:currentTarget.entity,selection,effectBonus,effectDice,sources:frozen?.sources??rollModifierSourceLabels(attackerMods),targetAc,cover,selected:[...selected],damageComponents,receipts:continuation?.checkpoint.receipts??[],valorArmorHandled:frozen?.valorArmorHandled};
+          const checkpoint:MagicInspirationCheckpoint={kind:'magic-inspiration',version:1,...sequence(),combatId:combat.id,sourceEntity:currentCaster.entity,sourceStateHash,ownerUserId:character.ownerUserId??fresh.createdBy??'master',characterId:character.entity.id,sourceVersion:character.version,combatVersion:combat.version,turnSequence:combat.turnSequence??0,effectId:null,sides:null,phase:'valor-armor',valor:{effectId:held.id,characterId:defender.character?.id??defender.id,unitId:defender.id,sides:Number(held.definitionId!.split('.d')[1])},definitionHash:magicContextHash(execution),contextHash:magicContextHash(record),index,target:currentTarget.entity,selection,effectBonus,effectDice,sources:frozen?.sources??rollModifierSourceLabels(attackerMods),targetAc,cover,selected:[...selected],damageComponents,valorArmorHandled:frozen?.valorArmorHandled};
           const paused=await db.spellCast.update({where:{id:fresh.id},data:{resolutionSnapshot:checkpoint as unknown as Prisma.InputJsonValue}});
           return {cast:paused,snapshot:{kind:'attack-damage',attacks:[],targets:[],casterName:context.caster.name,noEffectReason:null,at:new Date().toISOString()},replayed:false,publications:[...publications],deathTargets,concentrationTarget,affectedEffects};
         }
@@ -412,7 +437,7 @@ export async function resolveAttackDamageSpell(
           const character=await loadEntity(currentCaster.entity,db);
         const sourceStateHash=currentCaster.entity.kind==='combatant'?weaponTargetHash(combat.combatants.find(u=>u.id===currentCaster.entity.id)!):undefined;
           const targetRecord=currentTarget.entity.kind==='character'?await db.character.findUniqueOrThrow({where:{id:currentTarget.entity.id}}):currentTarget.entity.kind==='combatant'?await db.combatant.findUniqueOrThrow({where:{id:currentTarget.entity.id}}):await db.creature.findUniqueOrThrow({where:{id:currentTarget.entity.id}});
-          const checkpoint:MagicInspirationCheckpoint={kind:'magic-inspiration',version:1,...sequence(),combatId:combat.id,sourceEntity:currentCaster.entity,sourceStateHash,ownerUserId:character.ownerUserId??fresh.createdBy??'master',characterId:character.entity.id,sourceVersion:character.version,combatVersion:combat.version,turnSequence:combat.turnSequence??0,effectId:null,sides:null,phase:'cutting-words-damage',definitionHash:magicContextHash(execution),contextHash:magicContextHash(targetRecord),wordsSourceHash:weaponTargetHash(casterUnit),wordsTargetHash:targetUnit?weaponTargetHash(targetUnit):null,index, target:currentTarget.entity,selection,effectBonus,effectDice,sources:frozen?.sources??rollModifierSourceLabels(attackerMods),targetAc,cover,selected:[...selected],damageComponents,rolledDamage:rolled,receipts:continuation?.checkpoint.receipts??[],valorArmorHandled:frozen?.valorArmorHandled};
+          const checkpoint:MagicInspirationCheckpoint={kind:'magic-inspiration',version:1,...sequence(),combatId:combat.id,sourceEntity:currentCaster.entity,sourceStateHash,ownerUserId:character.ownerUserId??fresh.createdBy??'master',characterId:character.entity.id,sourceVersion:character.version,combatVersion:combat.version,turnSequence:combat.turnSequence??0,effectId:null,sides:null,phase:'cutting-words-damage',definitionHash:magicContextHash(execution),contextHash:magicContextHash(targetRecord),wordsSourceHash:weaponTargetHash(casterUnit),wordsTargetHash:targetUnit?weaponTargetHash(targetUnit):null,index, target:currentTarget.entity,selection,effectBonus,effectDice,sources:frozen?.sources??rollModifierSourceLabels(attackerMods),targetAc,cover,selected:[...selected],damageComponents,rolledDamage:rolled,valorArmorHandled:frozen?.valorArmorHandled};
           if(await openCuttingWords(db,combat,casterUnit.id,fresh.id,{actor:{userId:character.ownerUserId??fresh.createdBy??'master',username:character.name,role:currentCaster.entity.kind==='character'?'PLAYER':'MASTER'}},{spellCastId:fresh.id})){
             const paused=await db.spellCast.update({where:{id:fresh.id},data:{resolutionSnapshot:checkpoint as unknown as Prisma.InputJsonValue}});
             return{cast:paused,snapshot:{kind:'attack-damage',attacks:[],targets:[],casterName:context.caster.name,noEffectReason:null,at:new Date().toISOString()},replayed:false,publications:[...publications],deathTargets,concentrationTarget,affectedEffects};

@@ -11,7 +11,7 @@ import { consumeEntityInspirationForRoll } from '../../effects/inspiration-consu
 import { publishEffects } from '../../effects/effects.service.js';
 import { loadEntity } from '../../mechanical/mechanical.service.js';
 import type { DiceRollDto } from '../../dice/dice.dto.js';
-import { magicCheckpoint, magicContextHash,loadMagicSource,magicSourceUnit } from './magic-inspiration-checkpoint.js';
+import { magicCheckpoint, magicContextHash, magicProtectionCheckpoint,loadMagicSource,magicSourceUnit } from './magic-inspiration-checkpoint.js';
 import { spellExecutionDefinition } from './spell-execution-registry.js';
 import { publishAttackDamageResult, resolveAttackDamageSpell, type AttackDamageResult } from './attack-damage-resolution.js';
 import { toSpellCastDto } from './spell-cast.dto.js';
@@ -51,7 +51,8 @@ export async function decideMagicInspiration(actor:CombatActor, combatId:string,
     changedEntity=character.entity;
     resolution=await resolveAttackDamageSpell(db,cast,{caster:await loadEntity(character.entity,db),assignments:await Promise.all((pending.assignments??[pending.target]).map(target=>loadEntity(target,db)))},execution,{inspirationContinuation:{checkpoint:pending,die}});
     if(!resolution.snapshot.attacks.length){
-      const next=magicCheckpoint(resolution.cast.resolutionSnapshot)!;
+      const next=magicCheckpoint(resolution.cast.resolutionSnapshot) ?? magicProtectionCheckpoint(resolution.cast.resolutionSnapshot);
+      if (!next) throw new HttpError('A continuação do ataque mágico não foi gravada.', 409, 'ATTACK_CONTEXT_CHANGED');
       await db.spellCast.update({where:{id:castId},data:{resolutionSnapshot:{...next,receipts:[...(next.receipts??[]),input.operationId]} as unknown as import('@prisma/client').Prisma.InputJsonValue}});
       return {combat:actor.role==='MASTER'?toCombatDto(await loadCombatById(combatId,db),'MASTER'):hideMasterPrivateState(toCombatDto(await loadCombatById(combatId,db),'MASTER')),cast:toSpellCastDto(resolution.cast)};
     }

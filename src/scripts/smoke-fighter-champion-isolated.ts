@@ -29,6 +29,12 @@ import { attackSchema } from '../modules/combat/combat.schema.js';
 import { decideEffectSaveInspiration } from '../modules/effects/save-inspiration.js';
 import { concessoesArcanas } from '../modules/shared/spells/eldritch-knight-repertoire.js';
 import { cardsProtecao, decidirProtecao } from '../modules/combat/protection.service.js';
+import { resolveAttackDamageSpell } from '../modules/spells/execution/attack-damage-resolution.js';
+import { SPELL_EXECUTION_DEFINITIONS } from '../modules/spells/execution/spell-execution-registry.js';
+import { FIRE_BOLT_DEFINITION } from '../modules/spells/execution/damage-cantrips.js';
+import { magicProtectionCheckpoint } from '../modules/spells/execution/magic-inspiration-checkpoint.js';
+import { loadEntity } from '../modules/mechanical/mechanical.service.js';
+import { parseSpellResolutionSnapshot } from '../modules/spells/execution/spell-resolution-snapshot.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -168,6 +174,7 @@ const combates: string[] = [];
 const conjuracoes: string[] = [];
 const fontesDeGolpe: string[] = [];
 const fixture = randomUUID();
+const magiaDeFixture = 'fixture.warrior.protection';
 const regiao = await prisma.region.create({ data: { name: fixture } });
 let npcId: string | undefined;
 let localidadeId: string | undefined;
@@ -580,8 +587,54 @@ try {
   assert.equal(cancelamento?.advantage, false);
   assert.equal(cancelamento?.disadvantage, false);
   console.log('Proteção: abertura antes do d20, escudo, dono da Reação, recusa e replay aprovados.');
+  await prisma.combatant.update({ where: { id: defensor.id }, data: { turnEconomy: onTurnStart(9) } });
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { hpCurrent: 100, hpMax: 100 } });
+  const alvoMagico = { kind: 'character' as const, id: outro.ficha.id };
+  const fonteMagica = { kind: 'character' as const, id: ficha.id };
+  const definicaoDeFixture = {
+    ...FIRE_BOLT_DEFINITION, spellId: magiaDeFixture,
+    resolution: { ...FIRE_BOLT_DEFINITION.resolution, attacks: { count: { kind: 'fixed', count: 3 } } },
+  } as typeof FIRE_BOLT_DEFINITION;
+  SPELL_EXECUTION_DEFINITIONS[magiaDeFixture] = definicaoDeFixture;
+  const magia = await prisma.spellCast.create({ data: {
+    spellId: magiaDeFixture, casterEntityKind: 'character', casterEntityId: ficha.id,
+    targets: [alvoMagico, alvoMagico, alvoMagico], combatId: tabuleiro.id, combatantId: corpo.id,
+    spellAttackBonus: 5, spellLevel: 2, castAtLevel: 2, castingTimeKind: 'action',
+    fingerprint: fixture, operationId: randomUUID(), status: 'resolving',
+  } });
+  conjuracoes.push(magia.id);
+  let d20DaMagia = 0;
+  const pausaMagica = await prisma.$transaction(async db => {
+    const fonte = await loadEntity(fonteMagica, db);
+    const alvo = await loadEntity(alvoMagico, db);
+    return resolveAttackDamageSpell(db, magia, { caster: fonte, assignments: [alvo, alvo, alvo] },
+      definicaoDeFixture, { roll: () => { d20DaMagia++; return 10; } });
+  });
+  assert.ok(magicProtectionCheckpoint(pausaMagica.cast.resolutionSnapshot));
+  assert.equal(d20DaMagia, 0);
+  const versaoMagica = async () => (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version;
+  const [primeiroRaio] = await cardsProtecao(defensorAtor, tabuleiro.id, await versaoMagica());
+  await decidirProtecao(defensorAtor, { ...respostaProtecao, action: 'decline', opportunityId: primeiroRaio.id,
+    expectedVersion: await versaoMagica(), operationId: randomUUID() });
+  const noSegundoRaio = await prisma.spellCast.findUniqueOrThrow({ where: { id: magia.id } });
+  const checkpointMagico = magicProtectionCheckpoint(noSegundoRaio.resolutionSnapshot)!;
+  assert.equal(checkpointMagico.index, 1);
+  assert.equal(checkpointMagico.completed.length, 1);
+  const [segundoRaio] = await cardsProtecao(defensorAtor, tabuleiro.id, await versaoMagica());
+  const decisaoMagica = { ...respostaProtecao, opportunityId: segundoRaio.id,
+    expectedVersion: await versaoMagica(), operationId: randomUUID() };
+  await Promise.all([decidirProtecao(defensorAtor, decisaoMagica), decidirProtecao(defensorAtor, decisaoMagica)]);
+  const magiaConcluida = await prisma.spellCast.findUniqueOrThrow({ where: { id: magia.id } });
+  const resMagico = parseSpellResolutionSnapshot(magiaConcluida.resolutionSnapshot);
+  assert.equal(magiaConcluida.status, 'resolved');
+  assert.ok(resMagico?.kind === 'attack-damage');
+  assert.deepEqual(resMagico.attacks[0], checkpointMagico.completed[0]);
+  assert.equal(resMagico.attacks[1].attack.mode, 'disadvantage');
+  assert.equal(resMagico.attacks[2].attack.mode, 'normal');
+  console.log('Proteção mágica: três raios, decisão anterior ao d20, continuação e replay aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
+  delete SPELL_EXECUTION_DEFINITIONS[magiaDeFixture];
   const gruposDeMagia = await prisma.spellCast.findMany({
     where: { id: { in: conjuracoes }, effectGroupId: { not: null } },
     select: { effectGroupId: true },
