@@ -12,7 +12,6 @@ import {
   type MechanicalState,
 } from "../shared/conditions.js";
 import {
-  getMulticlassFeatures,
   normalizeClassEntries,
   bardLevel,
   songOfRestDie,
@@ -629,6 +628,9 @@ export async function bardPerformanceOptions(actor: Actor, targetId?: string) {
         })
       : [];
   const combat = loaded.combat ? await loadCombatById(loaded.combat.id) : null;
+  const atorNoCombate = combat?.combatants.find(u => u.characterId === row.id);
+  const {battleMagicAvailable, tipoAtaqueAposConjuracao} = await import('../combat/bard-battle-magic.js');
+  const tipoAtaque = tipoAtaqueAposConjuracao(row.classes);
   const targets =
     actor.role === "MASTER"
       ? combat
@@ -644,12 +646,19 @@ export async function bardPerformanceOptions(actor: Actor, targetId?: string) {
   return {
     ritual:await (await import('./bard-ritual.js')).bardRitualOptions(row),
     combatVersion:combat?.version??null,
-    battleMagic:combat&&loaded.combat&&getMulticlassFeatures(normalizeClassEntries(row.classes)).some(f=>f.id==='battle-magic')?await (async()=>{
-      const unit=combat.combatants.find(u=>u.characterId===row.id)!;
-      const {battleMagicAvailable}=await import('../combat/bard-battle-magic.js');
-      const {combatantAttacks}=await import('../combat/combat.dto.js');
-      return{combatId:combat.id,version:combat.version,attackerId:unit.id,available:await prisma.$transaction(db=>battleMagicAvailable(db,combat,unit)),attacks:combatantAttacks(unit).filter(a=>!a.id.startsWith('offhand:')&&!a.blocked).map(a=>({id:a.id,name:a.name})),targets:combat.combatants.filter(u=>u.id!==unit.id&&(actor.role==='MASTER'||u.spatialVisibility!=='master-only')).map(u=>({id:u.id,name:u.name}))};
-    })():null,
+    battleMagic: combat && atorNoCombate && tipoAtaque ? {
+      feature: tipoAtaque,
+      combatId: combat.id,
+      version: combat.version,
+      attackerId: atorNoCombate.id,
+      available: await prisma.$transaction(db => battleMagicAvailable(db, combat, atorNoCombate)),
+      attacks: (await import('../combat/combat.dto.js')).combatantAttacks(atorNoCombate)
+        .filter(a => !a.id.startsWith('offhand:') && !a.blocked)
+        .map(a => ({id: a.id, name: a.name})),
+      targets: combat.combatants
+        .filter(u => u.id !== atorNoCombate.id && (actor.role === 'MASTER' || u.spatialVisibility !== 'master-only'))
+        .map(u => ({id: u.id, name: u.name})),
+    } : null,
     pendingRoll:await (await import('./bard-rolls.js')).bardPendingOptions(row),
     version: row.version,
     level: level(row),

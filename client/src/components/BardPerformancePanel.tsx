@@ -15,11 +15,13 @@ export function BardPerformancePanel({
   master = false,
   onUpdated,
   refreshKey,
+  onlyAttackAfterCast = false,
 }: {
   character: Character;
   master?: boolean;
   onUpdated?: (c: Character) => void;
   refreshKey?: string | number;
+  onlyAttackAfterCast?: boolean;
 }) {
   const { readOnly } = useSheetAccess(),
     id = master ? character.id : undefined;
@@ -55,14 +57,61 @@ export function BardPerformancePanel({
       setBusy(false);
     }
   }
+  const ataque = options?.battleMagic;
+  const tituloAtaque = ataque?.feature === 'improved-war-magic' ? 'Magia de Guerra Aprimorada'
+    : ataque?.feature === 'war-magic' ? 'Magia de Guerra' : 'Magia de Batalha';
+  async function atacarAposConjurar() {
+    if (!ataque?.available || !battleWeapon || !battleTarget || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const key = [ataque.combatId, ataque.version, battleWeapon, battleTarget].join(':');
+      battleIds.current[key] ??= newId();
+      await api('/api/combat/attack', {method: 'POST', body: {
+        combatId: ataque.combatId,
+        expectedVersion: ataque.version,
+        operationId: battleIds.current[key],
+        attackerCombatantId: ataque.attackerId,
+        attackId: battleWeapon,
+        targetCombatantId: battleTarget,
+        bardBattleMagic: true,
+      }});
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível atacar.');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  const controleAtaque = ataque && !readOnly && (
+    <div>
+      <h4>{tituloAtaque}</h4>
+      <p>Após conjurar {ataque.feature === 'war-magic' ? 'um truque'
+        : ataque.feature === 'improved-war-magic' ? 'uma magia ou truque' : 'uma magia de Bardo'}
+        {' '}com Ação, faça um ataque de arma como Ação Bônus.</p>
+      <select aria-label={`Arma de ${tituloAtaque}`} value={battleWeapon} onChange={e => setBattleWeapon(e.target.value)}>
+        <option value="">Escolha a arma</option>
+        {ataque.attacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+      <select aria-label={`Alvo de ${tituloAtaque}`} value={battleTarget} onChange={e => setBattleTarget(e.target.value)}>
+        <option value="">Escolha o alvo</option>
+        {ataque.targets.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+      <button className="btn btn-small" disabled={busy || !ataque.available || !battleWeapon || !battleTarget}
+        onClick={() => void atacarAposConjurar()}>Atacar com Ação Bônus</button>
+    </div>
+  );
+  const alerta = error && <p role="alert" className="form-error">{error}</p>;
+  if (onlyAttackAfterCast) {
+    return controleAtaque || alerta
+      ? <section className="bard-performance-panel">{alerta}{controleAtaque}</section> : null;
+  }
   return (
     <section className="bard-performance-panel">
       <h3>Arte do Bardo</h3>
-      {error ? (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      ) : null}
+      {alerta}
       {options ? (
         <>
           {options.ritual&&!readOnly?<BardRitualPanel value={options.ritual} version={options.version} combatVersion={options.combatVersion??null} master={master} targetId={id} onUpdated={onUpdated} refresh={refresh}/>:null}
@@ -75,7 +124,7 @@ export function BardPerformancePanel({
               Inspiração de Bardo
             </button>
           ) : null}
-          {options.battleMagic&&!readOnly?<div><h4>Magia de Batalha</h4><p>Depois de conjurar uma magia de Bardo com Ação, faça um ataque com arma como Ação Bônus.</p><select aria-label="Arma de Magia de Batalha" value={battleWeapon} onChange={e=>setBattleWeapon(e.target.value)}><option value="">Escolha a arma</option>{options.battleMagic.attacks.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><select aria-label="Alvo de Magia de Batalha" value={battleTarget} onChange={e=>setBattleTarget(e.target.value)}><option value="">Escolha o alvo</option>{options.battleMagic.targets.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button className="btn btn-small" disabled={busy||!options.battleMagic.available||!battleWeapon||!battleTarget} onClick={()=>void(async()=>{if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');try{const b=options.battleMagic!;const key=[b.combatId,b.version,battleWeapon,battleTarget].join(':');battleIds.current[key]??=newId();await api('/api/combat/attack',{method:'POST',body:{combatId:b.combatId,expectedVersion:b.version,operationId:battleIds.current[key],attackerCombatantId:b.attackerId,attackId:battleWeapon,targetCombatantId:battleTarget,bardBattleMagic:true}});await refresh();}catch(e){setError(e instanceof Error?e.message:'Não foi possível atacar.');}finally{inFlight.current=false;setBusy(false);}})()}>Atacar com Ação Bônus</button></div>:null}
+          {controleAtaque}
           {options.level >= 2 ? (
             <div>
               <h4>Canção de Descanso</h4>

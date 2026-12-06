@@ -372,20 +372,19 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
       focusKinds: [],
     },
     features: [
-      // PENDENTE (Fase 5): invocar/vincular as armas é uma ação.
       {
         id: 'weapon-bond',
         name: 'Vínculo com Arma',
         level: 3,
         description:
-          'Você faz um ritual de 1 hora para vincular até duas armas: não pode ser desarmado delas a menos que esteja incapacitado, e pode invocá-las para a mão como ação bônus. Você não pode vincular uma arma mágica.',
+          'Em um ritual de 1 hora, que pode ocorrer durante um descanso curto, mantenha a arma ao alcance e toque nela ao concluir. Você pode manter duas armas vinculadas. Ninguém pode desarmá-lo delas enquanto você não estiver incapacitado. Use uma Ação Bônus para invocar uma delas do mesmo plano de existência diretamente para a mão.',
       },
       {
         id: 'war-magic',
         name: 'Magia de Guerra',
         level: 7,
         description:
-          'Ao usar a ação de Ataque, você pode lançar um truque como ação bônus (mesmo os que não sejam de abjuração ou evocação).',
+          'Quando usar sua Ação para conjurar um truque, você pode fazer um ataque de arma como Ação Bônus.',
       },
       {
         id: 'eldritch-strike',
@@ -399,14 +398,14 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
         name: 'Carga Arcana',
         level: 15,
         description:
-          'Ao usar Ataque Extra, você pode se teletransportar até 9 m (30 pés) como parte do ataque, para um espaço desocupado que veja. Não conta como deslocamento.',
+          'Quando usar Surto de Ação, pode se teletransportar até 9 m (30 pés) para um espaço desocupado que veja, antes ou depois da Ação adicional.',
       },
       {
         id: 'improved-war-magic',
         name: 'Magia de Guerra Aprimorada',
         level: 18,
         description:
-          'Quando lançar uma magia com uma ação, você pode fazer um ataque corpo a corpo com arma como ação bônus.',
+          'Quando usar sua Ação para conjurar uma magia, você pode fazer um ataque de arma como Ação Bônus.',
       },
     ],
   },

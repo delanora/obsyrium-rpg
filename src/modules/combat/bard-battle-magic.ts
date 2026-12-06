@@ -11,19 +11,27 @@ import {
   type CombatSourced,
   type CombatantSourced,
 } from "./combat.dto.js";
-/** Magia de Batalha usa o histórico autoritativo do turno, não um selo do cliente. */
+export function tipoAtaqueAposConjuracao(classes: unknown) {
+  const recursos = getMulticlassFeatures(normalizeClassEntries(classes));
+  return recursos.some(f => f.id === 'improved-war-magic') ? 'improved-war-magic'
+    : recursos.some(f => f.id === 'war-magic') ? 'war-magic'
+    : recursos.some(f => f.id === 'battle-magic') ? 'battle-magic' : null;
+}
+
+/** Magia de Batalha e Magia de Guerra compartilham o histórico e a economia. */
 export async function battleMagicAvailable(
   db: Prisma.TransactionClient,
   combat: CombatSourced,
   unit: CombatantSourced,
 ) {
-  if (
-    !unit.character ||
-    !getMulticlassFeatures(normalizeClassEntries(unit.character.classes)).some(
-      (f) => f.id === "battle-magic",
-    )
-  )
-    return false;
+  if (!unit.character) return false;
+  const recursos = getMulticlassFeatures(normalizeClassEntries(unit.character.classes));
+  const permite: Prisma.SpellCastWhereInput[] = [];
+  if (recursos.some(f => f.id === 'battle-magic'))
+    permite.push({ spellcastingSourceKind: 'class', spellcastingSourceId: 'bard' });
+  if (recursos.some(f => f.id === 'improved-war-magic')) permite.push({ casterEntityKind: 'character' });
+  else if (recursos.some(f => f.id === 'war-magic')) permite.push({ spellLevel: 0 });
+  if (!permite.length) return false;
   if (
     combat.status !== "ACTIVE" ||
     orderCombatants(combat.combatants)[combat.currentIndex]?.id !== unit.id ||
@@ -37,8 +45,7 @@ export async function battleMagicAvailable(
       turnSequence: combat.turnSequence,
       casterEntityKind: "character",
       casterEntityId: unit.character.id,
-      spellcastingSourceKind: "class",
-      spellcastingSourceId: "bard",
+      OR: permite,
       castingTimeKind: "action",
       status: "resolved",
     },
@@ -68,7 +75,7 @@ export async function assertBattleMagic(
     !(await battleMagicAvailable(db, combat, unit))
   )
     throw new HttpError(
-      "Magia de Batalha exige uma magia de Bardo concluída com Ação neste turno e uma arma disponível.",
+      "O ataque como Ação Bônus exige uma conjuração elegível concluída com Ação neste turno e uma arma disponível.",
       409,
       "BARD_BATTLE_MAGIC_UNAVAILABLE",
     );

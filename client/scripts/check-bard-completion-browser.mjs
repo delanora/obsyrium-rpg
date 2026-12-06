@@ -13,7 +13,7 @@ await build({
     loader: "tsx",
     contents: `
 import React from'react';import{createRoot}from'react-dom/client';import{CuttingWordsCard}from'./src/combat/components/CuttingWordsCard';import{RequestCombatTestPanel}from'./src/combat/components/RequestCombatTestPanel';import{BardRollPrompt}from'./src/components/BardRollPrompt';import{BardPerformancePanel}from'./src/components/BardPerformancePanel';import{ValorInspirationCard}from'./src/combat/components/ValorInspirationCard';import{SheetAccessProvider}from'./src/readonly';import'./src/styles.css';
-function App(){const[mode,setMode]=React.useState('peerless');window.mode=setMode;const value={combatId:'combat-fixture',operationId:'attack-fixture',combatVersion:8,characterVersion:4,beneficiaryId:'hero-fixture',ownerUserId:mode==='npc'?null:'owner-fixture',critical:mode==='damage',canDecide:mode!=='master',canCancel:mode==='master',kind:mode==='damage'?'damage':'armor',sides:10,total:18,natural:12,label:'Espada Fixture',components:[{index:0,type:'Cortante',total:12},{index:1,type:'Fogo',total:6}]};return <SheetAccessProvider value={{readOnly:false,creationLocked:true,masterView:false}}><main style={{maxWidth:550,margin:'auto',padding:16}}>{mode==='private-request'?<RequestCombatTestPanel combat={{id:'combat-fixture',version:8}} combatant={{id:'npc-fixture',name:'NPC público'}} busy={false} onRun={fn=>void fn()}/>:mode==='private-words'?<CuttingWordsCard value={{id:'private-fixture',operationId:'test-fixture',combatId:'combat-fixture',combatVersion:8,characterId:'hero-fixture',characterVersion:4,name:'Bardo',ownerUserId:'owner-fixture',rollerName:'NPC público',attackName:'Rolagem reservada autorizada pelo Mestre',privateRoll:true,total:null,natural:null,sides:8,canUse:true,canDecline:true,canConfirm:false,canCancel:false,needsConfirmation:false,context:'check'}} disabled={false}/>:mode==='peerless'?<BardRollPrompt character={{id:'hero-fixture',version:4}}/>:(mode==='battle'||mode==='ritual')?<BardPerformancePanel character={{id:'hero-fixture',version:4}} master={mode==='ritual'}/>:<ValorInspirationCard key={mode} value={value} disabled={false}/>}</main></SheetAccessProvider>};createRoot(document.getElementById('root')).render(<App/>);`,
+function App(){const[mode,setMode]=React.useState('peerless');window.mode=setMode;const value={combatId:'combat-fixture',operationId:'attack-fixture',combatVersion:8,characterVersion:4,beneficiaryId:'hero-fixture',ownerUserId:mode==='npc'?null:'owner-fixture',critical:mode==='damage',canDecide:mode!=='master',canCancel:mode==='master',kind:mode==='damage'?'damage':'armor',sides:10,total:18,natural:12,label:'Espada Fixture',components:[{index:0,type:'Cortante',total:12},{index:1,type:'Fogo',total:6}]};return <SheetAccessProvider value={{readOnly:false,creationLocked:true,masterView:false}}><main style={{maxWidth:550,margin:'auto',padding:16}}>{mode==='private-request'?<RequestCombatTestPanel combat={{id:'combat-fixture',version:8}} combatant={{id:'npc-fixture',name:'NPC público'}} busy={false} onRun={fn=>void fn()}/>:mode==='private-words'?<CuttingWordsCard value={{id:'private-fixture',operationId:'test-fixture',combatId:'combat-fixture',combatVersion:8,characterId:'hero-fixture',characterVersion:4,name:'Bardo',ownerUserId:'owner-fixture',rollerName:'NPC público',attackName:'Rolagem reservada autorizada pelo Mestre',privateRoll:true,total:null,natural:null,sides:8,canUse:true,canDecline:true,canConfirm:false,canCancel:false,needsConfirmation:false,context:'check'}} disabled={false}/>:mode==='peerless'?<BardRollPrompt character={{id:'hero-fixture',version:4}}/>:(['battle','ritual','war'].includes(mode))?<BardPerformancePanel character={{id:'hero-fixture',version:4}} master={mode==='ritual'} onlyAttackAfterCast={mode==='war'}/>:<ValorInspirationCard key={mode} value={value} disabled={false}/>}</main></SheetAccessProvider>};createRoot(document.getElementById('root')).render(<App/>);`,
   },
   bundle: true,
   jsx: "automatic",
@@ -39,6 +39,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   let pending = true,
     battle = true,
+    recursoDeAtaque,
     ritual = null,
     ritualVersion = 4;
   await page.route("**/*", async (route) => {
@@ -78,6 +79,7 @@ try {
               }
             : null,
           battleMagic: {
+            feature: recursoDeAtaque,
             combatId: "combat-fixture",
             version: 8,
             attackerId: "bard-fixture",
@@ -214,6 +216,16 @@ try {
     true,
   );
   await page.screenshot({ path: path.join(temp, "valor-celular.png") });
+  recursoDeAtaque = "war-magic";
+  battle = true;
+  await page.evaluate(() => window.mode("war"));
+  await page.getByRole("heading", { name: "Magia de Guerra", exact: true }).waitFor();
+  assert.equal(await page.getByRole("heading", { name: "Arte do Bardo" }).count(), 0);
+  await page.getByRole("combobox", { name: "Arma de Magia de Guerra" }).selectOption("bow");
+  await page.getByRole("combobox", { name: "Alvo de Magia de Guerra" }).selectOption("target-fixture");
+  await page.getByRole("button", { name: "Atacar com Ação Bônus" }).click();
+  await page.waitForFunction(() => document.querySelector('button:disabled')?.textContent === 'Atacar com Ação Bônus');
+  assert.equal(calls.filter((c) => c.path === "/api/combat/attack").length, 2);
   await page.evaluate(() => window.mode("ritual"));
   await page
     .getByRole("combobox", { name: "Ritual conhecido" })

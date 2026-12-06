@@ -90,3 +90,17 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
   uma única recuperação.
 - O texto de Conheça seu Inimigo foi corrigido. O fluxo de comparação
   assistida, as 16 manobras, os cards e a Hotbar continuam pendentes.
+
+### Cavaleiro Arcano
+
+- Magia de Guerra (7) e Magia de Guerra Aprimorada (18) usam o histórico
+  de conjurações concluídas com Ação no turno atual e o executor já usado
+  pela Magia de Batalha. O ataque consome somente a Ação Bônus e aparece na
+  ficha durante o combate.
+- O smoke de integração somou 35 verificações, incluindo os limites de
+  nível, círculo, gasto da Ação Bônus e replay. O Chromium exercitou o
+  controle com API simulada.
+- A aquisição e substituição de magias ainda precisam conservar as
+  concessões irrestritas de repertório. O próximo ponto é
+  `validateSpellbook` em `src/modules/shared/spells/spellbook.ts`.
+  Os executores de Vínculo com Arma, Golpe Místico e Carga Arcana seguem pendentes.

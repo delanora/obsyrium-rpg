@@ -5,6 +5,7 @@ export interface BardPerformanceOptions {
   ritual?:import('./components/BardRitualPanel').BardRitualOptions;
   combatVersion?:number|null;
   battleMagic?: {
+    feature?: 'battle-magic' | 'war-magic' | 'improved-war-magic';
     combatId: string;
     version: number;
     attackerId: string;

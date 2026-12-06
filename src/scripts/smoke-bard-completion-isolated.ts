@@ -230,6 +230,31 @@ try {
       options.data.battleMagic.attacks.some((a: any) => a.id === "bow") &&
       options.data.battleMagic.attacks.some((a: any) => a.id === "unarmed"),
   );
+  for (const [nivel, circulo, esperado, feature] of [
+    [6, 0, false, null],
+    [7, 1, false, "war-magic"],
+    [7, 0, true, "war-magic"],
+    [18, 1, true, "improved-war-magic"],
+  ] as const) {
+    await prisma.character.update({
+      where: { id: valor.c.id },
+      data: { classes: [{ classKey: "fighter", level: nivel, subclass: "eldritch-knight" }] },
+    });
+    await prisma.spellCast.update({
+      where: { id: cast.id },
+      data: {
+        spellId: circulo === 0 ? "fire-bolt" : "magic-missile",
+        spellLevel: circulo,
+        spellcastingSourceKind: "subclass",
+        spellcastingSourceId: "eldritch-knight",
+      },
+    });
+    const resultado = await http("/characters/me/features/bard/options", undefined, valor.token);
+    check(`Cavaleiro Arcano ${nivel}, círculo ${circulo}: Magia de Guerra ${esperado ? "disponível" : "indisponível"}`,
+      resultado.status === 200 &&
+      (resultado.data.battleMagic?.feature ?? null) === feature &&
+      (resultado.data.battleMagic?.available ?? false) === esperado);
+  }
   attackInput = { ...attackInput, expectedVersion: await cv() };
   const hit = await http("/combat/attack", attackInput, valor.token);
   assert.equal(hit.status, 200, JSON.stringify(hit.data));
@@ -261,6 +286,10 @@ try {
       )
     ).status === 409,
   );
+  await prisma.character.update({
+    where: { id: valor.c.id },
+    data: { classes: [{ classKey: "bard", level: 14, subclass: "valor" }] },
+  });
   check(
     "Bravura6 concede dois ataques",
     deriveAttackActionLimit([

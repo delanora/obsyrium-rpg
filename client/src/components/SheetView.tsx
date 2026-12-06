@@ -228,6 +228,9 @@ export function SheetView({
         <div className="sheet-resources">
           <BardRollPrompt character={character} masterView={masterView}/>
           {character.classes.some(entry=>entry.classKey==='bard')?<BardPerformancePanel character={character} onUpdated={onBardicInspirationUpdated} master={masterView} refreshKey={deathRefreshKey}/>:null}
+          {!character.classes.some(entry => entry.classKey === 'bard') &&
+            character.activeFeatures.some(feature => feature.id === 'war-magic') &&
+            <BardPerformancePanel character={character} master={masterView} refreshKey={deathRefreshKey} onlyAttackAfterCast />}
           {character.classes.some(entry=>entry.classKey==='barbarian')?<BarbarianPanel character={character} onUpdated={onBarbarianUpdated} master={masterView} refreshKey={deathRefreshKey}/>:null}
           <ResourcesSection
             character={character}
