@@ -37,7 +37,9 @@ em espelho isolado.
 
 ## Ponto de continuidade da implementação integral
 
-O Bloco A está em andamento. O checkpoint de salvaguardas contra dano e
+O Bloco A está em andamento. O último commit funcional confirmado na
+`main` remota é `776678dd859c1418f956f6e4b4cca14e76e8e1d1`.
+O checkpoint de salvaguardas contra dano e
 efeitos usa a versão 2 para a decisão de Indomável, depois da versão 1 de
 Inspiração quando aplicável. O mesmo card também atende às salvaguardas
 solicitadas, cujo veredito aguarda as decisões anteriores. O executor comum
