@@ -5,7 +5,7 @@ import type {
   SubclassDefinition,
 } from './types.js';
 import { ALL_FIGHTING_STYLES } from './fighting-styles.js';
-import { ARTISAN_TOOL_OPTIONS } from './option-lists.js';
+import { toolsByCategory } from '../tools/index.js';
 
 // ---------------------------------------------------------------------------
 // Guerreiro (Fighter) — PHB 2014
@@ -282,7 +282,7 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
         name: 'Superioridade em Combate',
         level: 3,
         description:
-          'Você aprende manobras alimentadas por dados de superioridade (d8; d10 no 10º nível e d12 no 18º). Dados: 4 no 3º nível, 5 no 7º e 6 no 15º — recuperados num descanso curto ou longo. CD das manobras = 8 + proficiência + o MAIOR dos modificadores de Força ou Destreza.',
+          'Você aprende manobras alimentadas por dados de superioridade (d8; d10 no 10º nível e d12 no 18º). Dados: 4 no 3º nível, 5 no 7º e 6 no 15º — recuperados num descanso curto ou longo. CD das manobras = 8 + proficiência + seu modificador de Força ou de Destreza, à sua escolha.',
         effect: {
           type: 'resource',
           id: 'superiority-dice',
@@ -304,7 +304,7 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
         level: 3,
         description:
           'Você conhece três manobras à sua escolha (mais duas no 7º nível, duas no 10º e duas no 15º).',
-        choice: { prompt: 'Manobras conhecidas', count: 3, options: [...MANEUVER_OPTIONS] },
+        choice: { prompt: 'Manobras conhecidas', count: 3, excludeChosen: true, options: [...MANEUVER_OPTIONS] },
       },
       {
         id: 'student-of-war',
@@ -312,37 +312,37 @@ const FIGHTER_SUBCLASSES: SubclassDefinition[] = [
         level: 3,
         description:
           'Você ganha proficiência com uma ferramenta de artesão à sua escolha.',
-        choice: { prompt: 'Ferramenta de artesão', count: 1, options: [...ARTISAN_TOOL_OPTIONS] },
+        choice: { prompt: 'Ferramenta de artesão', count: 1,
+          options: toolsByCategory('artisan').map(tool => ({ key: tool.id, name: tool.namePt })) },
       },
       {
         id: 'maneuvers-7',
         name: 'Manobras',
         level: 7,
         description: 'Você conhece mais duas manobras.',
-        choice: { prompt: 'Manobras (nível 7)', count: 2, options: [...MANEUVER_OPTIONS] },
+        choice: { prompt: 'Manobras (nível 7)', count: 2, excludeChosen: true, options: [...MANEUVER_OPTIONS] },
       },
       {
         id: 'know-your-enemy',
         name: 'Conheça seu Inimigo',
         level: 7,
         description:
-          'Se você passar ao menos 1 minuto observando ou interagindo com uma criatura, o mestre revela o que ela tem de melhor e de pior nas capacidades (Força, Destreza, Constituição, CA, PV, imunidades, resistências...).',
+          'Após ao menos 1 minuto observando ou interagindo com uma criatura fora de combate, escolha duas características: Força, Destreza, Constituição, CA, PV atuais, níveis totais de classe ou níveis de Guerreiro, quando houver. O Mestre informa se a criatura é superior, igual ou inferior a você em cada uma.',
       },
       {
         id: 'maneuvers-10',
         name: 'Manobras',
         level: 10,
         description: 'Você conhece mais duas manobras; seus dados de superioridade viram d10.',
-        choice: { prompt: 'Manobras (nível 10)', count: 2, options: [...MANEUVER_OPTIONS] },
+        choice: { prompt: 'Manobras (nível 10)', count: 2, excludeChosen: true, options: [...MANEUVER_OPTIONS] },
       },
       {
         id: 'maneuvers-15',
         name: 'Manobras',
         level: 15,
         description: 'Você conhece mais duas manobras.',
-        choice: { prompt: 'Manobras (nível 15)', count: 2, options: [...MANEUVER_OPTIONS] },
+        choice: { prompt: 'Manobras (nível 15)', count: 2, excludeChosen: true, options: [...MANEUVER_OPTIONS] },
       },
-      // PENDENTE (Fase 5): recuperar um dado ao rolar iniciativa sem nenhum.
       {
         id: 'relentless',
         name: 'Implacável',

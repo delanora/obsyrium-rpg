@@ -43,8 +43,8 @@ em espelho isolado.
 
 ## Ponto de continuidade da implementação integral
 
-O Bloco A está em andamento. O último commit funcional confirmado na
-`main` remota é `ecd704d4f08349db49dcc6a36b7fa6bbfc478361`.
+O Bloco A está em andamento. Os convites reservados foram integrados no
+commit `9ada9215462afd1ed8ef328889570024b350c4b9`.
 O checkpoint de salvaguardas contra dano e
 efeitos usa a versão 2 para a decisão de Indomável, depois da versão 1 de
 Inspiração quando aplicável. O mesmo card também atende às salvaguardas
@@ -75,3 +75,18 @@ Para Proteção, os pontos de integração são `resolveAttack` antes de
 `selectAttackRoll` e o resolvedor de ocorrências em
 `src/modules/spells/execution/attack-damage-resolution.ts`. A janela deve
 preservar a identidade do ataque e revalidar alcance, visão e Reação.
+
+### Fundamentos do Mestre da Batalha
+
+- O catálogo impede repetir manobras entre as concessões. A troca de uma
+  manobra anterior no Level Up segue pendente.
+- Estudante da Guerra deriva a proficiência no catálogo de ferramentas,
+  preserva as chaves legadas e aplica a proficiência no teste autoritativo.
+- O perfil calcula as faces, a CD com Força ou Destreza e o padrão sugerido
+  pelo maior modificador. A interface de escolha e o consumo pelas manobras
+  ainda dependem do executor compartilhado.
+- Implacável recupera um dado ao rolar iniciativa sem saldo, no mesmo commit
+  da iniciativa. A regressão usa dois pedidos concorrentes para confirmar
+  uma única recuperação.
+- O texto de Conheça seu Inimigo foi corrigido. O fluxo de comparação
+  assistida, as 16 manobras, os cards e a Hotbar continuam pendentes.

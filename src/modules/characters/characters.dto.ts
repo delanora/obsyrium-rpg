@@ -1,3 +1,4 @@
+import { ferramentaEstudanteDaGuerra } from '../shared/battle-master.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import { SPELL_SCHOOL_LABELS } from '../shared/spells/index.js';
 import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
@@ -914,6 +915,7 @@ export function toCharacterDto(
   if(barbarianProfile(character).aspect==='bear')derived.carryingCapacity*=2;
 
   const deathState = deathStateOf(character.deathState);
+  const ferramentaDeClasse = ferramentaEstudanteDaGuerra(character.classes, character.classState);
 
   return {
     id: character.id,
@@ -974,7 +976,7 @@ export function toCharacterDto(
     proficiencies,
     weaponProficienciesDisplay,
     toolProficiencies: character.toolProficiencies ?? [],
-    tools: resolveTools(character.toolProficiencies ?? []),
+    tools: resolveTools([...new Set([...(character.toolProficiencies ?? []), ...(ferramentaDeClasse ? [ferramentaDeClasse] : [])])]),
     inventory: inventoryWithProficiency,
     spells: spellsForDisplay,
     attacks,

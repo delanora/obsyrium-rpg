@@ -7,6 +7,7 @@ import { bardStateOf } from "../shared/bard-state.js";
 import { mechanicalStateOf } from "../shared/conditions.js";
 import { SKILL_ABILITY, halfProficiencyForAbility, type AbilityKey } from "../shared/dnd5e.js";
 import { savingThrowBonus } from "../shared/saving-throws.js";
+import { ferramentaEstudanteDaGuerra } from "../shared/battle-master.js";
 import { toCharacterDto, characterClassAdjustments } from "./characters.dto.js";
 import { hasPeerless } from "../combat/peerless-skill.js";
 import { spendBardDie } from "./bard-resource.js";
@@ -153,6 +154,7 @@ export async function maybeBardFreeRoll(
   }
   if (
     !podeAdjudicar &&
+    !(input.kind === "skill" && input.toolKey && ferramentaEstudanteDaGuerra(seed.classes, seed.classState) === input.toolKey) &&
     !(await prisma.characterOperation.findUnique({
       where: {
         characterId_operationId: {
@@ -220,7 +222,7 @@ export async function maybeBardFreeRoll(
     const bonus = input.kind==='save'?await (await import('../shared/saving-throws.js')).savingThrowBonus({kind:'character',id:row.id},ability,db):input.skillKey
       ? derived.skills[input.skillKey].total
       : derived.modifiers[ability] +
-        (input.toolKey && row.toolProficiencies.includes(input.toolKey)
+        (input.toolKey && (row.toolProficiencies.includes(input.toolKey) || ferramentaEstudanteDaGuerra(row.classes,row.classState) === input.toolKey)
           ? derived.proficiencyBonus
           : halfProficiencyForAbility(
               characterClassAdjustments(row).halfProficiency,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../config/prisma.js';
-import { finalizeInitiative, nextTurn } from '../modules/combat/combat.service.js';
+import { finalizeInitiative, nextTurn, rollInitiative } from '../modules/combat/combat.service.js';
 import { aplicarSobrevivente } from '../modules/combat/fighter-turn.js';
 import { deriveAttackActionLimit, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
 import { computeMulticlassAdjustments, getClassDefinition, normalizeClassState, pendingFeatureChoices, restoreLongRestResources, restoreShortRestResources } from '../modules/shared/classes.js';
@@ -10,8 +10,21 @@ import { rollDice } from '../modules/shared/dice.js';
 import { deriveWeaponAttacks, type WeaponInventoryItem } from '../modules/shared/weapon-attacks.js';
 import { itemDetailsSchema } from '../modules/shared/item-details.js';
 import { setBroadcaster } from '../realtime/hub.js';
+import { ferramentaEstudanteDaGuerra, perfilSuperioridade } from '../modules/shared/battle-master.js';
 
 const campeao = (level: number) => ({ classKey: 'fighter', subclass: 'champion', level });
+const mestreDaBatalha = (level: number) => ({ classKey: 'fighter', subclass: 'battle-master', level });
+for (const [nivel, faces, maximo] of [[3, 8, 4], [7, 8, 5], [10, 10, 5], [15, 10, 6], [18, 12, 6]]) {
+  const classes = [mestreDaBatalha(nivel)];
+  assert.equal(perfilSuperioridade(classes, { strength: 16, dexterity: 14 }, nivel)?.faces, faces);
+  assert.equal(computeMulticlassAdjustments(classes, normalizeClassState({})).resources.find(r => r.id === 'superiority-dice')?.max, maximo);
+}
+assert.equal(perfilSuperioridade([mestreDaBatalha(3)], { strength: 16, dexterity: 14 }, 5, 'dexterity')?.cd, 13);
+assert.equal(ferramentaEstudanteDaGuerra([mestreDaBatalha(3)], { choices: { 'student-of-war': ['carpenter'] } }), 'carpenter-tools');
+assert.equal(ferramentaEstudanteDaGuerra([campeao(3)], { choices: { 'student-of-war': ['carpenter'] } }), null);
+const novasManobras = pendingFeatureChoices(getClassDefinition('fighter')!, 7,
+  { maneuvers: ['rally', 'parry', 'trip-attack'] }, 'battle-master').find(item => item.featureId === 'maneuvers-7');
+assert.ok(novasManobras && novasManobras.options.every(opcao => !['rally', 'parry', 'trip-attack'].includes(opcao.key)));
 const ajustes = (nivel: number) => computeMulticlassAdjustments([campeao(nivel)], normalizeClassState({}));
 for (const [nivel, limite] of [[4, 1], [5, 2], [11, 3], [20, 4]]) {
   assert.equal(deriveAttackActionLimit([campeao(nivel)]), limite);
@@ -148,6 +161,22 @@ try {
   await prisma.character.update({ where: { id: ficha.id }, data: { hpCurrent: 0 } });
   assert.equal(await prisma.$transaction(db => aplicarSobrevivente(db, ficha.id)), 0);
   assert.equal((await atual()).hpCurrent, 0);
+  await prisma.combat.update({ where: { id: combate.id }, data: { status: 'ENDED' } });
+  await prisma.character.update({
+    where: { id: ficha.id },
+    data: { hpCurrent: 3, classes: [mestreDaBatalha(15)], classState: { used: { 'superiority-dice': 6 } } },
+  });
+  const novoCombate = await prisma.combat.create({ data: {
+    status: 'PENDING_INITIATIVE',
+    combatants: { create: { kind: 'CHARACTER', name: ficha.name, characterId: ficha.id, ownerUserId: usuario.id, dexterityMod: 0 } },
+  } });
+  combates.push(novoCombate.id);
+  const iniciativas = await Promise.allSettled([
+    rollInitiative({ userId: usuario.id, role: 'PLAYER', username: usuario.username }),
+    rollInitiative({ userId: usuario.id, role: 'PLAYER', username: usuario.username }),
+  ]);
+  assert.equal(iniciativas.filter(item => item.status === 'fulfilled').length, 1);
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 5);
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.combat.deleteMany({ where: { id: { in: combates } } });

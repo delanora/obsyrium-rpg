@@ -2,6 +2,7 @@ import {openCuttingWords} from './cutting-words.service.js';
 import {wordsCheckpoint,type CuttingWordsCheckpoint} from './cutting-words-checkpoint.js';
 import { bardTurnEnd } from '../characters/bard-performance.service.js';
 import { superiorBardicInspirationState } from '../shared/bard.js';
+import { implacavelNaIniciativa } from '../shared/battle-master.js';
 import { endSurpriseTurn } from './surprise.service.js';
 import { frightenedVisibleSource } from './frightened-spatial.js';
 import { barbarianAttackAuras } from './barbarian-auras.js';
@@ -1120,11 +1121,14 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
     const modifier = combatant.character ? toCharacterDto(combatant.character).derived.initiative : combatant.dexterityMod;
     const total = roll + modifier;
     if (combatant.character) {
-      const resource = characterClassAdjustments(combatant.character).resources.find(item => item.id === 'bardic-inspiration');
-      const next = superiorBardicInspirationState(combatant.character.classes, combatant.character.classState, resource);
+      const { classes, classState } = combatant.character;
+      const recursos = characterClassAdjustments(combatant.character).resources;
+      const inspiracao = superiorBardicInspirationState(classes, classState, recursos.find(item => item.id === 'bardic-inspiration'));
+      const implacavel = implacavelNaIniciativa(classes, inspiracao ?? classState, recursos.find(item => item.id === 'superiority-dice'));
+      const next = implacavel ?? inspiracao;
       if (next) {
         const changed = await db.character.updateMany({where:{id:combatant.character.id,version:combatant.character.version},data:{classState:next as unknown as Prisma.InputJsonValue,version:{increment:1}}});
-        if (!changed.count) throw new HttpError('A reserva de Inspiração mudou; confira a ficha.',409,'CONFLICT');
+        if (!changed.count) throw new HttpError('A ficha mudou durante a recuperação ligada à iniciativa.',409,'CONFLICT');
         updatedCharacters.push(combatant.character.id);
       }
     }
