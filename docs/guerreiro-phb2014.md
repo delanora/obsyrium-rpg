@@ -31,7 +31,11 @@ em espelho isolado.
   inclusive sem Inspiração. Nas salvaguardas livres, o Mestre confirma sucesso
   ou falha na ficha do personagem. A adjudicação fica vinculada ao recibo
   original e somente o dono pode gastar Indomável após a falha. O histórico
-  recebe apenas a rolagem definitiva. Falta o fluxo de decisão reservado.
+  recebe apenas a rolagem definitiva. Nas salvaguardas reservadas de dano,
+  efeito ou solicitadas, o Mestre pode abrir um convite sem mostrar d20, CD,
+  atributo, total ou origem. O resultado segue restrito ao Mestre, inclusive
+  no replay. As salvaguardas especiais de personagens continuam com a
+  audiência canônica pública de Concentração e morte.
 - **Proteção.** Falta pausar o ataque antes do d20, adjudicar alcance e visão
   quando necessário, resolver a reação e aplicar a desvantagem.
 - Os controles de Indomável em Concentração, morte e cards de salvaguarda
@@ -63,10 +67,11 @@ ausente do PostgreSQL e somente o total definitivo foi persistido. A função
 `remember` ao compor uma futura publicação. Chromium com API simulada
 verificou também o controle do Mestre.
 
-Retomar em `src/modules/effects/save-inspiration.ts`, na exclusão inicial de
-salvaguardas privadas de personagens em `rollInspiredEffectSave`. O checkpoint
-reservado deve oferecer ao proprietário apenas o convite autorizado, sem
-projetar a rolagem provisória, e preservar a audiência do resultado final.
-Depois integrar o mesmo contrato às salvaguardas solicitadas e concluir
-Proteção antes do d20 nos ataques de arma e magia. Blocos B, C e D aguardam
-o fechamento do Bloco A.
+O convite reservado para efeitos e solicitações passou nas regressões HTTP
+de efeito (48), teste solicitado (39), dano (39) e Inspiração de NPC (50).
+Chromium conferiu o card redigido, a recusa e o layout móvel.
+
+Para Proteção, os pontos de integração são `resolveAttack` antes de
+`selectAttackRoll` e o resolvedor de ocorrências em
+`src/modules/spells/execution/attack-damage-resolution.ts`. A janela deve
+preservar a identidade do ataque e revalidar alcance, visão e Reação.

@@ -16,6 +16,7 @@ import { resolvePendingEffectSave, publishHoldPersonResult } from './hold-person
 import { publishEffects } from './effects.service.js';
 import { journalSpellSaveOutcome } from '../combat/resolution-requests.js';
 import { indomitableResource, rerollIndomitable } from '../characters/indomitable.service.js';
+import { hideReservedSave } from '../dice/reserved-save.js';
 
 export type SaveInspirationCheckpoint = {
   combatId: string; fingerprint: string; roll: DiceRollDto;
@@ -34,13 +35,16 @@ function checkpointIndomavel(base: Pick<SaveInspirationCheckpoint, 'combatId' | 
   };
 }
 
-/** Suspende saves públicos de efeito/dano; não aplica consequências antes da escolha. */
+/** A rolagem reservada só gera convite se o Mestre autorizar explicitamente. */
 export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollInput, roll: () => Promise<DiceRollDto>): Promise<{ roll: DiceRollDto; pending: boolean } | null> {
   const seed = await prisma.pendingEffectSave.findUniqueOrThrow({ where: { id: input.pendingEffectSaveId } });
   if (!['character','combatant'].includes(seed.targetEntityKind))return null;
   const npc=seed.targetEntityKind==='combatant';
   if(npc&&actor.role!=='MASTER')throw new HttpError('Somente o Mestre decide pelo NPC.',403,'FORBIDDEN');
-  if(!npc&&(seed.visibility==='private'||actor.role==='MASTER'&&input.visibility==='private'))return null;
+  const reservada = seed.visibility === 'private' || (actor.role === 'MASTER' && input.visibility === 'private');
+  if (seed.visibility === 'private' && actor.role !== 'MASTER')
+    throw new HttpError('Salvaguarda indisponível.', 404, 'NOT_FOUND');
+  if (!npc && reservada && !input.inviteReservedSaveDecision) return null;
   const fingerprint = createHash('sha256').update(JSON.stringify({ actor: actor.userId, input })).digest('hex');
   const result = await prisma.$transaction(async db => {
     const unit = await db.combatant.findFirst({ where: { ...(npc?{id:seed.targetEntityId}:{characterId:seed.targetEntityId}),combat: { status: 'ACTIVE' } }, select: { combatId: true } });
@@ -67,7 +71,13 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
     const snapshot: SaveInspirationCheckpoint = effect
       ? { ...base, version: 1, effectId: effect.id, sides: Number(effect.definitionId!.split('.d')[1]), roll: { ...provisional, inspirationPending: true } }
       : checkpointIndomavel(base, provisional);
-    await db.pendingEffectSave.update({ where: { id: row.id }, data: { resolutionSnapshot: { inspirationSave: snapshot } as unknown as Prisma.InputJsonValue } });
+    await db.pendingEffectSave.update({
+      where: { id: row.id },
+      data: {
+        ...(provisional.isPrivate && !npc ? { visibility: 'private' } : {}),
+        resolutionSnapshot: { inspirationSave: snapshot } as unknown as Prisma.InputJsonValue,
+      },
+    });
     return { roll: snapshot.roll, pending: true };
   }, { timeout: 15000 });
   if (result?.pending) {
@@ -93,7 +103,8 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
     const previous = await prisma.characterOperation.findUnique({where:{characterId_operationId:{characterId:owner.id,operationId:input.operationId}}});
     if (previous) {
       if (previous.type !== 'inspiration-effect-save' || previous.requestFingerprint !== fingerprint) throw new HttpError('Chave reutilizada.',409,'IDEMPOTENCY_KEY_REUSED');
-      return {...(previous.result as unknown as {roll:DiceRollDto}),replayed:true};
+      const { roll } = previous.result as unknown as { roll: DiceRollDto };
+      return {roll: roll.isPrivate ? hideReservedSave(roll) : roll,replayed:true};
     }
     throw new HttpError('Não há decisão de Inspiração nesta salvaguarda.',409,'CONFLICT');
   }
@@ -115,7 +126,14 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
     if (input.useInspiration && current.version === 1)
       result = await consumeInspirationForRoll(db,character.id,input.expectedVersion,current.effectId,result);
     if (input.useInspiration && current.version === 2) {
-      const novo = await rerollIndomitable(db, character, actor, { kind: 'save', pendingEffectSaveId: pendingId, dice: [{ sides: 20 }] });
+      const mestre = current.roll.isPrivate
+        ? await db.user.findFirst({ where: { id: current.roll.actorUserId, role: 'MASTER' } }) : null;
+      if (current.roll.isPrivate && !mestre) throw new HttpError('O responsável pela rolagem reservada está indisponível.',409,'CONFLICT');
+      const rolador = mestre ? { userId: mestre.id, role: mestre.role, displayName: mestre.displayName, username: mestre.username } : actor;
+      const novo = await rerollIndomitable(db, character, rolador, {
+        kind: 'save', pendingEffectSaveId: pendingId, dice: [{ sides: 20 }],
+        ...(mestre ? { visibility: 'private' as const } : {}),
+      });
       result = { ...novo, clientId: current.roll.clientId, label: 'Salvaguarda · Indomável' };
     }
     if (current.version === 1 && result.total < row.dc && indomitableResource(character)) {
@@ -142,13 +160,13 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
   if (!outcome.replayed && (outcome.resolution || outcome.damageResolution)) {
     try {
       await publishEffects([{kind:'character',id:seed.targetEntityId}]);
-      if (outcome.resolution) await publishHoldPersonResult(outcome.resolution,actor.displayName);
+      if (outcome.resolution) await publishHoldPersonResult(outcome.resolution,actor.displayName,outcome.roll.isPrivate);
       if (outcome.damageResolution) await publishSaveDamageResult(outcome.damageResolution);
       const resolved = outcome.damageResolution ?? outcome.resolution!;
       const damage = outcome.damageResolution?.snapshot;
-      await journalSpellSaveOutcome({target:{kind:'character',id:seed.targetEntityId},label:resolved.label,ability:seed.ability as AbilityKey,dc:seed.dc,total:outcome.roll.total,success:resolved.success,phase:seed.phase === 'ongoing' ? 'ongoing' : 'initial',privateRoll:false,actorName:outcome.roll.actorName,...(!seed.creatureAreaUseId && damage && damage.finalDamage>0 ? {damage:{type:damage.damageType,raw:damage.rawDamage,afterSave:damage.damageAfterSave ?? damage.rawDamage,final:damage.finalDamage,rolls:damage.rolls}} : {})});
+      await journalSpellSaveOutcome({target:{kind:'character',id:seed.targetEntityId},label:resolved.label,ability:seed.ability as AbilityKey,dc:seed.dc,total:outcome.roll.total,success:resolved.success,phase:seed.phase === 'ongoing' ? 'ongoing' : 'initial',privateRoll:outcome.roll.isPrivate,actorName:outcome.roll.actorName,...(!seed.creatureAreaUseId && damage && damage.finalDamage>0 ? {damage:{type:damage.damageType,raw:damage.rawDamage,afterSave:damage.damageAfterSave ?? damage.rawDamage,final:damage.finalDamage,rolls:damage.rolls}} : {})});
       const {publishFinalRequestedRoll}=await import('../dice/dice.service.js');publishFinalRequestedRoll(outcome.roll);
     } catch(error) {console.error('[Inspiração] decisão de salvaguarda confirmada; notificação falhou:',error);}
   }
-  return {roll:outcome.roll,replayed:outcome.replayed};
+  return {roll:outcome.roll.isPrivate ? hideReservedSave(outcome.roll) : outcome.roll,replayed:outcome.replayed};
 }

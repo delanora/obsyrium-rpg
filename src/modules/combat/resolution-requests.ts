@@ -85,7 +85,7 @@ export interface CombatResolutionCountersDto {
 export interface CombatResolutionCardDto {
   cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
   combatInspiration?:NonNullable<Awaited<ReturnType<typeof import('./valor-inspiration.js').valorCard>>>;
-  inspirationDecision?: { indomitable?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number | null };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
   id: string;
@@ -233,7 +233,10 @@ export async function resolutionRequestsForCombat(
       : await prisma.pendingEffectSave.findMany({
           where: {
             status: 'pending',
-            ...(actor.role === 'MASTER' ? {} : { visibility: 'public' }),
+            ...(actor.role === 'MASTER' ? {} : { AND: [{ OR: [
+              { visibility: 'public' },
+              { resolutionSnapshot: { path: ['inspirationSave', 'roll', 'isPrivate'], equals: true } },
+            ] }] }),
             OR: visible.map((target) => ({
               targetEntityKind: target.entity.kind,
               targetEntityId: target.entity.id,
@@ -288,10 +291,13 @@ export async function resolutionRequestsForCombat(
     }
 
     const inspiration = saveInspirationCheckpoint(row.resolutionSnapshot);
+    const conviteReservado = !!inspiration?.roll.isPrivate && actor.role !== 'MASTER';
+    if (row.visibility === 'private' && actor.role !== 'MASTER' && !conviteReservado) continue;
     const owner = inspiration && target.entity.kind === 'character' ? await prisma.character.findUnique({where:{id:target.entity.id},select:{version:true,userId:true}}) : null;
     requests.push({
       ...(inspiration ? { inspirationDecision: { npc:target.entity.kind==='combatant',combatVersion:combat.version,saveId: row.id, version: inspiration.version, combatId: inspiration.combatId,
-        indomitable: inspiration.version === 2, total: inspiration.roll.total, natural: inspiration.roll.dice.find(d=>d.sides===20&&!d.dropped)?.value ?? 0,
+        indomitable: inspiration.version === 2, reserved: conviteReservado,
+        total: conviteReservado ? 0 : inspiration.roll.total, natural: conviteReservado ? 0 : inspiration.roll.dice.find(d=>d.sides===20&&!d.dropped)?.value ?? 0,
         sides: inspiration.sides, characterVersion: owner?.version ?? (target.entity.kind==='combatant'?(await prisma.combatant.findUniqueOrThrow({where:{id:target.entity.id}})).mechanicalVersion:0),canDecide:owner?owner.userId===actor.userId:actor.role==='MASTER' } } : {}),
       id: `spell-save:${row.id}`,
       kind: row.creatureAreaUseId ? 'ability-saving-throw' : 'spell-saving-throw',
@@ -302,9 +308,9 @@ export async function resolutionRequestsForCombat(
         name: target.name,
         ownerUserId: target.ownerUserId,
       },
-      title: row.sourceLabel ?? spellDisplayName(spellId) ?? definitionLabel(row.definitionId),
+      title: conviteReservado ? 'Salvaguarda reservada' : row.sourceLabel ?? spellDisplayName(spellId) ?? definitionLabel(row.definitionId),
       shortDescription: inspiration?.version === 2 ? 'A salvaguarda falhou. Decida sobre Indomável.' : inspiration ? 'D20 rolado — decida sobre a Inspiração antes de concluir a salvaguarda.' : prompt,
-      ability: row.ability as AbilityKey,
+      ability: conviteReservado ? null : row.ability as AbilityKey,
       phase: row.phase === 'ongoing' ? 'ongoing' : 'initial',
       optional: row.optional,
       canResolve: true,
@@ -369,18 +375,20 @@ export async function resolutionRequestsForCombat(
     if (!target || !definition) continue;
     const isCharacter = target.entity.kind === 'character';
     const pending = request.result as unknown as InspirationRoll | null;
+    const conviteReservado = !!pending?.isPrivate && actor.role !== 'MASTER';
+    if (conviteReservado && !pending?.reservedSaveDecisionInvited) continue;
     if(pending?.cuttingWordsPending)continue;
     const peerless=pending?.peerlessPending;
     const indomavel = pending?.indomitablePending;
     const choice = indomavel ? { sides: 20 } : peerless?{sides:(await import('../effects/definitions/bardic-inspiration.js')).bardicInspirationDie((await import('../shared/classes.js')).bardLevel((await import('../shared/classes.js')).normalizeClassEntries((await prisma.character.findUniqueOrThrow({where:{id:target.entity.id}})).classes)))}:pending?.inspirationPending && pending.inspiration;
     const owner = isCharacter ? await prisma.character.findUnique({ where: { id: target.entity.id }, select: { version: true, userId: true } }) : null;
     const canDecide=owner?owner.userId===actor.userId:actor.role==='MASTER';
-    requests.push({ ...(choice ? { inspirationDecision: { npc:!isCharacter,combatVersion:combat.version,peerless:!!peerless,indomitable:!!indomavel,combatId, total: pending!.total,
-      natural: pending!.dice.find(d => d.sides === 20 && !d.dropped)?.value ?? 0,
+    requests.push({ ...(choice ? { inspirationDecision: { npc:!isCharacter,combatVersion:combat.version,peerless:!!peerless,indomitable:!!indomavel,reserved:conviteReservado,combatId, total: conviteReservado ? 0 : pending!.total,
+      natural: conviteReservado ? 0 : pending!.dice.find(d => d.sides === 20 && !d.dropped)?.value ?? 0,
       sides: choice.sides, characterVersion: owner?.version ?? (await prisma.combatant.findUniqueOrThrow({where:{id:request.combatantId}})).mechanicalVersion, canDecide } } : {}), id: `requested-test:${request.id}`, kind: 'requested-test', status: 'pending',
       target: { ...target.entity, name: target.name, ownerUserId: target.ownerUserId },
-      title: definition.label, shortDescription: indomavel ? 'A salvaguarda falhou. Decida sobre Indomável.' : choice ? 'D20 rolado — aguardando decisão de Inspiração antes de concluir.' : (actor.role==='MASTER'?`Solicitado pelo Mestre — CD ${request.dc}`:'Solicitado pelo Mestre'),
-      ability: definition.ability, phase: null, optional: false, canResolve: true,
+      title: conviteReservado ? 'Salvaguarda reservada' : definition.label, shortDescription: indomavel ? 'A salvaguarda falhou. Decida sobre Indomável.' : choice ? 'D20 rolado — aguardando decisão de Inspiração antes de concluir.' : (actor.role==='MASTER'?`Solicitado pelo Mestre — CD ${request.dc}`:'Solicitado pelo Mestre'),
+      ability: conviteReservado ? null : definition.ability, phase: null, optional: false, canResolve: true,
       actions: choice ? (actor.role === 'MASTER' ? [{ kind: 'decline', actor: 'master', visibility: null }] : []) : [ { kind: 'roll', actor: actor.role === 'MASTER' ? 'master' : 'owner', visibility: isCharacter ? null : 'public' },
         ...(actor.role === 'MASTER' && !isCharacter ? [{ kind: 'roll' as const, actor: 'master' as const, visibility: 'private' as const }] : []),
         ...(actor.role === 'MASTER' ? [{ kind: 'decline' as const, actor: 'master' as const, visibility: null }] : []) ],

@@ -268,7 +268,7 @@ async function finalizeStandalonePending(
       conditions: effect.conditions() as unknown as Prisma.InputJsonValue,
       targetEntityKind: target.kind,
       targetEntityId: target.id,
-      visibility: 'public',
+      visibility: row.visibility,
       status: 'active',
       createdBy: row.createdBy ?? null,
     },
@@ -280,7 +280,7 @@ async function finalizeStandalonePending(
     label: effect.label,
     sourceType: 'effect',
     sourceId: groupId,
-    visibility: 'public',
+    visibility: row.visibility === 'private' ? 'private' : 'public',
     startedAt: new Date().toISOString(),
     ...(row.createdBy ? { startedBy: row.createdBy } : {}),
   };
@@ -440,8 +440,14 @@ export async function resolvePendingEffectSave(
 export async function publishHoldPersonResult(
   resolution: HoldPersonResolution,
   actorName: string,
+  reservada = resolution.pending.visibility === 'private',
 ): Promise<void> {
   if (resolution.replayed) return;
+  const privadaNoLote = resolution.pending.spellCastId
+    ? await prisma.pendingEffectSave.findFirst({
+        where: { spellCastId: resolution.pending.spellCastId, visibility: 'private' }, select: { id: true },
+      })
+    : null;
   const targets = uniqueEntities([
     ...resolution.castTargets,
     ...resolution.affectedTargets,
@@ -451,7 +457,7 @@ export async function publishHoldPersonResult(
       failed,
       actorName,
       (name) => `${name} falhou na salvaguarda e ficou Paralisado — ${resolution.label}.`,
-      false,
+      reservada || !!privadaNoLote,
     );
   }
   if (resolution.success && resolution.target) {
@@ -459,7 +465,7 @@ export async function publishHoldPersonResult(
       resolution.target,
       actorName,
       (name) => `${name} resistiu a ${resolution.label} (salvaguarda de Sabedoria).`,
-      false,
+      reservada,
     );
   }
   // As pendências de TODOS os alvos mudaram (uma resolveu), então a lista é

@@ -93,9 +93,11 @@ export async function resolveCombatTest(
       pendingConcentrationSaveId: undefined, entity, ability: definition.ability,
       kind: request.kind === 'save' ? 'save' : 'skill', skillKey: request.kind === 'skill' ? request.key : undefined, toolKey: undefined, dice: [{ sides: 20 }], bonus,
       private: privateRoll, label: definition.label });
-    const result:DiceRollDto={...rolled,...(privateRoll&&configured&&(request.result as {privateWordsAllowed?:boolean}).privateWordsAllowed?{masterOpenedWords:true}:{})};
+    const result:DiceRollDto={...rolled,...(privateRoll&&configured&&(request.result as {privateWordsAllowed?:boolean}).privateWordsAllowed?{masterOpenedWords:true}:{}),
+      ...(privateRoll && request.kind === 'save' && unit.character && input.inviteReservedSaveDecision
+        ? { reservedSaveDecisionInvited: true } : {})};
     // A rolagem fica persistida, sem decidir sucesso nem permitir um segundo d20.
-    const inspiration = !result.autoFail && (!result.isPrivate||!unit.character&&actor.role==='MASTER') ? await db.effectInstance.findFirst({ where: {
+    const inspiration = !result.autoFail && (!result.isPrivate||result.reservedSaveDecisionInvited||!unit.character&&actor.role==='MASTER') ? await db.effectInstance.findFirst({ where: {
       targetEntityKind:entity.kind,targetEntityId:entity.id,status:'active',
       definitionId: { in: [...BARDIC_INSPIRATION_IDS] },
     }, orderBy: { createdAt: 'asc' } }) : null;
@@ -126,7 +128,7 @@ export async function finalizeRequestedTest(db:Prisma.TransactionClient,requestI
  delete(final as DiceRollDto&{inspiration?:unknown}).inspiration;
  delete final.indomitablePending;
  const ficha = request.combatant.character;
- if (!indomitableDecided && ficha && request.kind === 'save' && !final.autoFail && !final.isPrivate &&
+ if (!indomitableDecided && ficha && request.kind === 'save' && !final.autoFail && (!final.isPrivate || final.reservedSaveDecisionInvited) &&
      final.total < request.dc && final.dice.some(dado => dado.sides === 20 && !dado.dropped) &&
      (await import('../characters/indomitable.service.js')).indomitableResource(ficha)) {
    const pendente = { ...final, inspirationPending: true, indomitablePending: true };

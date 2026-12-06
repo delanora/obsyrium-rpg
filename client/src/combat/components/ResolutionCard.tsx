@@ -65,6 +65,31 @@ export function ResolutionCard({
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const decision = card.inspirationDecision;
   const idsIndomavel = useRef({ use: createOperationId(), skip: createOperationId() });
+  const chaveReservada = useRef(createOperationId());
+  async function rolarReservadaComConvite() {
+    if (decisionFlight.current || (!card.reference.pendingId && !card.requestedTest)) return;
+    decisionFlight.current = true;
+    setDecisionBusy(true);
+    setDecisionError(null);
+    try {
+      await api('/api/dice/roll', {
+        method: 'POST',
+        body: {
+          kind: 'save', dice: [{ sides: 20 }],
+          ...(card.requestedTest
+            ? { pendingCombatTestId: card.requestedTest.id, expectedTestVersion: card.requestedTest.version }
+            : { pendingEffectSaveId: card.reference.pendingId }),
+          clientId: chaveReservada.current, visibility: 'private', inviteReservedSaveDecision: true,
+        },
+      });
+      notifyResolutionRequestsChanged();
+    } catch (error) {
+      setDecisionError(error instanceof Error ? error.message : 'Não foi possível rolar a salvaguarda.');
+    } finally {
+      decisionFlight.current = false;
+      setDecisionBusy(false);
+    }
+  }
   async function decide(useInspiration: boolean) {
     if (decisionFlight.current || !decision?.canDecide || (!card.requestedTest && !decision.saveId && !decision.weaponOperationId && !decision.magicCastId)) return;
     decisionFlight.current = true; setDecisionBusy(true); setDecisionError(null);
@@ -182,7 +207,9 @@ export function ResolutionCard({
       ) : null}
 
       {decision ? <div className="resolution-card-options">
-        <p>D20: {decision.natural} · Total provisório: {decision.total}</p>
+        {decision.reserved
+          ? <p>O Mestre abriu esta decisão. A rolagem permanece reservada.</p>
+          : <p>D20: {decision.natural} · Total provisório: {decision.total}</p>}
         {decision.canCancel ? <button className="btn btn-small" title="Cancela sem devolver os custos já gastos." disabled={decisionBusy || busy} onClick={() => void cancelAttack()}>Cancelar ataque</button> : null}
         {decision.canDecide ? <>
           <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(true)}>{decision.indomitable ? 'Usar Indomável' : `${decision.peerless ? 'Usar Perícia Inigualável' : 'Usar Inspiração'} d${decision.sides}`}</button>{' '}
@@ -191,6 +218,12 @@ export function ResolutionCard({
         {decisionError ? <p role="alert">{decisionError}</p> : null}
       </div> : null}
       <div className="resolution-card-actions">
+        {(card.reference.pendingId || card.requestedTest?.kind === 'save') && entity?.kind === 'character' &&
+          rollActions.some(action => action.actor === 'master') &&
+          <button className="btn btn-small" disabled={busy || decisionBusy} onClick={() => void rolarReservadaComConvite()}>
+            Rolar em segredo e permitir decisão
+          </button>}
+        {!decision && decisionError ? <p role="alert">{decisionError}</p> : null}
         {isSpell
           ? rollActions.map((action) => (
               <button

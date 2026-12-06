@@ -80,6 +80,18 @@ try{
  const recusado=await decide(encadeado,{...await choice(false),expectedTestVersion:2});
  check('recusa conserva o total acrescido e o recurso',recusado.status===200&&recusado.data.roll.total===intermedio.data.roll.total&&!((await prisma.character.findUniqueOrThrow({where:{id:owner.c.id}})).classState as any).used?.indomitable);
  await reset();
+ const reservado=await pending(100,{visibility:'private',sourceLabel:'ORIGEM_RESERVADA_FIXTURE'});
+ check('dono não inicia salvaguarda reservada',(await roll(reservado)).status===404);
+ const autorizado=await http('/dice/roll',{...body(reservado),visibility:'private',inviteReservedSaveDecision:true},source.token);
+ check('Mestre abre decisão da salvaguarda reservada',autorizado.status===201&&autorizado.data.roll.inspirationPending);
+ const convite=(await http(`/combat/${combat.id}/resolution-requests`)).data.requests.find((c:any)=>c.reference.pendingId===reservado.id);
+ if(process.env.RESERVED_CARD_OUTPUT)writeFileSync(process.env.RESERVED_CARD_OUTPUT,JSON.stringify(convite));
+ check('convite esconde d20, total, origem e atributo',convite?.inspirationDecision?.reserved&&convite.inspirationDecision.total===0&&convite.inspirationDecision.natural===0&&convite.ability===null&&!JSON.stringify(convite).includes('ORIGEM_RESERVADA_FIXTURE'));
+ const pedidoPrivado={...await choice(),expectedTestVersion:2};
+ check('Mestre não gasta o uso do jogador',(await decide(reservado,pedidoPrivado,source.token)).status===403);
+ const fimPrivado=await decide(reservado,pedidoPrivado);
+ check('resposta e replay preservam o sigilo',fimPrivado.status===200&&fimPrivado.data.roll.isPrivate&&fimPrivado.data.roll.dice.length===0&&(await decide(reservado,pedidoPrivado)).data.roll.dice.length===0);
+ await reset();
  await inspire();const ended=await pending();await roll(ended);await prisma.combat.update({where:{id:combat.id},data:{status:'ENDED'}});check('combate encerrado impede decisão',(await decide(ended,await choice())).status===409);
  console.log(`${checks} verificações de Inspiração em salvaguardas de efeito aprovadas.`);
 }finally{

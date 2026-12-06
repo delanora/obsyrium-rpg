@@ -82,6 +82,16 @@ try {
  const desfecho=await finish(salvaguarda.id,rerrolar);
  check('rerrolagem conclusiva e replay',desfecho.status===200&&(await row(salvaguarda.id)).status==='resolved'&&(await finish(salvaguarda.id,rerrolar)).data.replayed);
  check('Indomável cobrado uma vez',((await prisma.character.findUniqueOrThrow({where:{id:owner.c.id}})).classState as any).used.indomitable===1);
+ await prisma.character.update({where:{id:owner.c.id},data:{classState:{},version:{increment:1}}});
+ const reservada=await request('save','strength',40);
+ const convite=await http('/dice/roll',{...body(reservada),visibility:'private',inviteReservedSaveDecision:true},master.token);
+ check('salvaguarda solicitada e reservada aguarda a decisão',convite.status===201&&convite.data.roll.indomitablePending);
+ const lista=(await http(`/combat/${combat.id}/resolution-requests`)).data.requests;
+ const cardPrivado=lista.find((c:any)=>c.requestedTest?.id===reservada.id);
+ check('card reservado omite CD, total e atributo',cardPrivado?.inspirationDecision?.reserved&&cardPrivado.requestedTest.dc===null&&cardPrivado.inspirationDecision.total===0&&cardPrivado.ability===null);
+ const pedidoPrivado=await decision(reservada.id);
+ const resultadoPrivado=await finish(reservada.id,pedidoPrivado);
+ check('rerrolagem reservada e replay não retornam dados ao jogador',resultadoPrivado.status===200&&resultadoPrivado.data.roll.isPrivate&&resultadoPrivado.data.roll.dice.length===0&&(await finish(reservada.id,pedidoPrivado)).data.roll.dice.length===0);
  console.log(`${checks} verificações da decisão pós-d20 aprovadas.`);
 } finally {
  await prisma.effectInstance.deleteMany({where:{targetEntityId:{in:chars}}});

@@ -124,6 +124,7 @@ export interface DiceRollDto {
   /** D20 provisório: aguarda decisão antes de concluir o teste. */
   inspirationPending?: boolean;
   indomitablePending?: boolean;
+  reservedSaveDecisionInvited?: boolean;
   bardRollPending?:boolean;
   peerlessPending?:boolean;
   peerlessQueued?:boolean;

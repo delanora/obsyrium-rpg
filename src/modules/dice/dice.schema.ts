@@ -52,6 +52,7 @@ export const tableRollSchema = z.object({
    * de rolar. Jogador é sempre público (o campo é ignorado).
    */
   visibility: z.enum(['public', 'private']).optional(),
+  inviteReservedSaveDecision: z.boolean().optional(),
   /** Identificador do pedido, gerado no cliente (ver DiceRollDto.clientId). */
   clientId: z.string().trim().max(64).optional(),
   /**

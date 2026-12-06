@@ -16,6 +16,7 @@ import { ServerEvents } from '../../realtime/events.js';
 import { rerollIndomitable } from '../characters/indomitable.service.js';
 import { savingThrowBonus } from '../shared/saving-throws.js';
 import type { AbilityKey } from '../shared/dnd5e.js';
+import { hideReservedSave } from '../dice/reserved-save.js';
 
 export const inspirationDecisionSchema = z.object({
   expectedCombatVersion:z.number().int().nonnegative().optional(),
@@ -50,15 +51,18 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     let result: DiceRollDto = { ...pending, id: randomUUID(), inspirationPending: false };
     delete (result as Partial<InspirationRoll>).inspiration;
     if (input.useInspiration && pending.indomitablePending) {
-      if (request.kind !== 'save' || pending.isPrivate || pending.total >= request.dc)
+      if (request.kind !== 'save' || pending.isPrivate && !pending.reservedSaveDecisionInvited || pending.total >= request.dc)
         throw new HttpError('Indomável indisponível neste teste.', 409, 'CONFLICT');
       const entity = { kind: 'character' as const, id: character.id };
       const ability = request.key as AbilityKey;
-      const rerrolado = await rerollIndomitable(db, character, { ...actor, displayName: actor.username }, {
+      const mestre = pending.isPrivate ? await db.user.findFirst({ where: { id: pending.actorUserId, role: 'MASTER' } }) : null;
+      if (pending.isPrivate && !mestre) throw new HttpError('Rolagem reservada indisponível.',409,'CONFLICT');
+      const rolador = mestre ? { userId: mestre.id, role: mestre.role, displayName: mestre.displayName, username: mestre.username } : { ...actor, displayName: actor.username };
+      const rerrolado = await rerollIndomitable(db, character, rolador, {
         kind: 'save', entity, ability, dice: [{ sides: 20 }],
         bonus: await savingThrowBonus(entity, ability, db),
         advantage: pending.advantage, disadvantage: pending.disadvantage,
-        label: `${pending.label} · Indomável`,
+        label: `${pending.label} · Indomável`, private: pending.isPrivate,
       });
       result = { ...rerrolado, clientId: pending.clientId };
     } else if (input.useInspiration && pending.inspiration) {
@@ -80,5 +84,5 @@ export async function decideRequestedTestInspiration(actor: CombatActor, combatI
     if(!outcome.roll.inspirationPending&&!outcome.roll.peerlessPending&&!outcome.roll.peerlessQueued&&!outcome.roll.cuttingWordsPending&&!outcome.roll.cuttingWordsQueued)publishFinalRequestedRoll(outcome.roll);
     } catch (error) { console.error('[Inspiração] decisão confirmada; falha na notificação:', error); }
   }
-  return { roll: outcome.roll, replayed: outcome.replayed };
+  return { roll: outcome.roll.isPrivate ? hideReservedSave(outcome.roll) : outcome.roll, replayed: outcome.replayed };
 }
