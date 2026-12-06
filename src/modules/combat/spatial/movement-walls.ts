@@ -62,3 +62,11 @@ export function movementBlockedByWalls(
   const sweep = sweptFootprint(from, to, size);
   return walls.some(wall => entersInterior(wall, sweep));
 }
+
+/** Teleporte ignora o percurso, mas não pode terminar com o corpo sobre uma parede. */
+export function destinationBlockedByWalls(
+  position: SpatialPosition2D, size: SpatialSize, obstacles: readonly SpatialObstacleShape[],
+): boolean {
+  const footprint = sweptFootprint(position, position, size);
+  return obstacles.some(wall => wall.blocksMovement && entersInterior(wall, footprint));
+}

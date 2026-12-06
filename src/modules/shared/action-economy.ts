@@ -31,6 +31,7 @@ export const turnEconomySchema = z.object({
   actionsGranted: z.number().int().nonnegative().default(0),
   /** PHB 2014: no máximo um Surto por turno; reinicia em onTurnStart. */
   actionSurgeUsed: z.boolean().default(false),
+  arcaneChargeUsed: z.boolean().default(false),
   actionsUsed: z.number().int().nonnegative().default(0),
   bonusActionUsed: z.boolean().default(false),
   reactionAvailable: z.boolean().default(true),

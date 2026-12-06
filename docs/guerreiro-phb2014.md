@@ -119,4 +119,10 @@ preservar a identidade do ataque e revalidar alcance, visão e Reação.
   magia de Abjuração ou Evocação. O próximo ponto é
   `applyLevelUp` em `src/modules/characters/characters.service.ts` e o
   contrato de escolhas consumido por `LevelUpDialog`.
-- Os executores de Vínculo com Arma, Golpe Místico e Carga Arcana seguem pendentes.
+- Carga Arcana aproveita o Surto no mesmo turno e permite um teleporte de
+  até 9 m, antes ou depois da Ação adicional. Está na Hotbar e no painel do
+  Mestre. O destino é informado em metros e revalidado no grid pelo
+  servidor, com confirmação do Mestre quando a visão é indeterminada.
+  O smoke verificou gastos, alcance, ocupação, permissões e replay. O
+  Chromium conferiu o formulário de destino e a confirmação.
+- Os executores de Vínculo com Arma e Golpe Místico seguem pendentes.

@@ -17,6 +17,7 @@ import {
 import type { Character, CombatStatus, CombatantKind, Creature, Role } from '@prisma/client';
 import { z } from 'zod';
 import { economyOf, type TurnEconomy } from '../shared/action-economy.js';
+import { getMulticlassFeatures, normalizeClassEntries } from '../shared/classes.js';
 import { characterArmorClass } from '../characters/armor-class.js';
 import {
   effectArmorClassBonuses,
@@ -135,6 +136,7 @@ export interface CombatantDto {
   tokenDimmed?: boolean;
   tokenNumber?: number | null;
   turnEconomy: TurnEconomy;
+  arcaneChargeAvailable?: boolean;
   legendary?: LegendaryPoolDto | null;
   abilities?: CreatureAbility[];
   abilityUses?: Record<string, number>;
@@ -419,6 +421,10 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
     tokenDimmed: deathState.dead || hpCurrent <= 0 || deriveConditionEffects(combatantMechanicalState(combatant)).active.includes('unconscious'),
     tokenNumber: combatant.kind === 'CREATURE' ? (combatant.tokenNumber ?? (Number(combatant.name.match(/ (\d+)$/)?.[1]) || null)) : null,
     turnEconomy: combatantMovementEconomy(combatant),
+    ...(combatant.character && economyOf(combatant.turnEconomy).actionSurgeUsed ? {
+      arcaneChargeAvailable: !economyOf(combatant.turnEconomy).arcaneChargeUsed &&
+        getMulticlassFeatures(normalizeClassEntries(combatant.character.classes)).some(feature => feature.id === 'arcane-charge'),
+    } : {}),
     mechanicalState: publicBarbarianState(mechanicalStateOf(combatantMechanicalState(combatant))),
     deathState,
     deathBlocksActions: deathBlocksActions(deathState),

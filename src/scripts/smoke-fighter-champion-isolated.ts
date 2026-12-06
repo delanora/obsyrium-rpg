@@ -6,7 +6,7 @@ import { createApp } from '../http/app.js';
 import { signToken } from '../lib/jwt.js';
 import { finalizeInitiative, nextTurn, rollInitiative } from '../modules/combat/combat.service.js';
 import { aplicarSobrevivente } from '../modules/combat/fighter-turn.js';
-import { deriveAttackActionLimit, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
+import { deriveAttackActionLimit, economyOf, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
 import { computeMulticlassAdjustments, getClassDefinition, normalizeClassState, pendingFeatureChoices, restoreLongRestResources, restoreShortRestResources } from '../modules/shared/classes.js';
 import { halfProficiencyForAbility } from '../modules/shared/dnd5e.js';
 import { rollDice } from '../modules/shared/dice.js';
@@ -20,6 +20,8 @@ import { thirdCasterSpellcastingLimits } from '../modules/shared/spells/class-ta
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from '../modules/characters/know-your-enemy.service.js';
 import { levelDownSchema, levelUpSchema } from '../modules/characters/characters.schema.js';
 import { levelDownCharacter, levelUpDraft } from '../modules/characters/characters.service.js';
+import { usarCargaArcana } from '../modules/combat/arcane-charge.service.js';
+import { useActionSurge } from '../modules/characters/action-surge.service.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -286,6 +288,49 @@ try {
   await assert.rejects(levelUpDraft(atorGuerreiro, levelUp, 7), /não há mais níveis/);
   await levelDownCharacter(outro.ficha.id, { ...ator, displayName: mestre.displayName }, levelDownSchema.parse({ classKey: 'fighter' }));
   assert.deepEqual(normalizeClassState((await fichaAtualizada()).classState).choices, { maneuvers: manobras });
+  await prisma.combat.update({ where: { id: novoCombate.id }, data: { status: 'ENDED' } });
+  const cavaleiro = await prisma.character.update({
+    where: { id: ficha.id },
+    data: { classes: [{ classKey: 'fighter', level: 15, subclass: 'eldritch-knight' }], classState: {}, hpCurrent: 3 },
+  });
+  const tabuleiro = await prisma.combat.create({
+    data: {
+      status: 'ACTIVE', turnSequence: 1, currentIndex: 0,
+      spatialConfig: { mode: 'grid-2d', widthFeet: 60, heightFeet: 60, cellSizeFeet: 5 },
+      combatants: { create: [
+        { kind: 'CHARACTER', name: ficha.name, characterId: ficha.id, ownerUserId: usuario.id, initiative: 20,
+          spatialPosition: { xFeet: 5, yFeet: 5 }, turnEconomy: onTurnStart(9) },
+        { kind: 'CHARACTER', name: outro.ficha.name, characterId: outro.ficha.id, ownerUserId: outro.usuario.id, initiative: 10,
+          spatialPosition: { xFeet: 10, yFeet: 5 }, turnEconomy: onTurnStart(9) },
+      ] },
+    },
+    include: { combatants: true },
+  });
+  combates.push(tabuleiro.id);
+  const corpo = tabuleiro.combatants.find(item => item.characterId === ficha.id)!;
+  const jogador = { userId: usuario.id, role: 'PLAYER' as const, username: usuario.username };
+  const pedidoCarga = async (xFeet: number, yFeet: number) => ({
+    combatId: tabuleiro.id, combatantId: corpo.id, destino: { xFeet, yFeet }, operationId: randomUUID(),
+    expectedVersion: (await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } })).version,
+  });
+  await assert.rejects(usarCargaArcana(jogador, await pedidoCarga(15, 5)), /ativou Surto de Ação/);
+  await useActionSurge(jogador, { expectedVersion: cavaleiro.version, operationId: randomUUID() });
+  await assert.rejects(usarCargaArcana(jogador, await pedidoCarga(40, 5)), /até 9 m/);
+  await assert.rejects(usarCargaArcana(jogador, await pedidoCarga(10, 5)), /destino desocupado/);
+  await assert.rejects(usarCargaArcana({ ...jogador, userId: outro.usuario.id }, await pedidoCarga(20, 5)), /indisponível/);
+  await assert.rejects(usarCargaArcana(jogador, { ...await pedidoCarga(20, 5), visibilidadeConfirmada: true }), /Somente o Mestre/);
+  const carga = await pedidoCarga(35, 35);
+  await Promise.all([usarCargaArcana(jogador, carga), usarCargaArcana(jogador, carga)]);
+  assert.equal((await usarCargaArcana(jogador, carga)).replayed, true);
+  const deslocado = await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } });
+  assert.deepEqual(deslocado.spatialPosition, carga.destino);
+  assert.equal(economyOf(deslocado.turnEconomy).movementUsed, 0);
+  assert.equal(economyOf(deslocado.turnEconomy).actionsGranted, 2);
+  assert.equal(economyOf(deslocado.turnEconomy).bonusActionUsed, false);
+  assert.equal(economyOf(deslocado.turnEconomy).reactionAvailable, true);
+  assert.equal(await prisma.reactionOpportunity.count({ where: { combatId: tabuleiro.id } }), 0);
+  await assert.rejects(usarCargaArcana(jogador, await pedidoCarga(25, 25)), /uma vez por Surto/);
+  console.log('Carga Arcana: economia, alcance, ocupação, permissões e replay aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.combat.deleteMany({ where: { id: { in: combates } } });

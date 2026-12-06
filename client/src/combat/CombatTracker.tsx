@@ -19,6 +19,7 @@ import { MasterSpellIntentsPanel } from '../components/MasterSpellIntentsPanel';
 import { MechanicalPanel } from '../components/MechanicalPanel';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api';
+import { ArcaneChargeDialog } from './components/ArcaneChargeDialog';
 import { standUp as standUpRequest } from '../mechanicalApi';
 import { Icon, type IconName } from '../components/Icon';
 import { fetchDeath, rollNpcDeathSave } from '../deathApi';
@@ -329,6 +330,8 @@ export function CombatTracker({
   const [hotbarError, setHotbarError] = useState<string | null>(null);
 
   const [bardPerformanceOpen,setBardPerformanceOpen]=useState(false);
+  const [arcaneChargeOpen, setArcaneChargeOpen] = useState(false);
+  useEffect(() => setArcaneChargeOpen(false), [combat.id, combat.currentCombatantId, combat.round]);
   const [bardicInspirationOpen, setBardicInspirationOpen] = useState(false);
   const [frenzyAttack, setFrenzyAttack] = useState(false);
   useEffect(() => setFrenzyAttack(false), [combat.id, combat.currentCombatantId, combat.round]);
@@ -348,6 +351,7 @@ export function CombatTracker({
     setResourceBusy(true);
     try {
       const result = await executeHotbarResource(sourceId, resourceCharacter.version, combat.id);
+      if (result.arcaneCharge) setArcaneChargeOpen(true);
       if(result.bardPerformance)setBardPerformanceOpen(true);
       if (result.bardicInspiration) setBardicInspirationOpen(true);
       if (result.barbarian) setBarbarianOpen(true);
@@ -1589,6 +1593,10 @@ export function CombatTracker({
   // --- Combate ativo ----------------------------------------------------------
   return (
     <section className="combat-panel">
+      {arcaneChargeOpen && current?.arcaneChargeAvailable && (isMaster || isMyTurn) && (
+        <ArcaneChargeDialog combat={combat} unidade={current} mestre={isMaster}
+          onClose={() => setArcaneChargeOpen(false)} onCombatChange={onCombatChange} />
+      )}
       {bardPerformanceOpen&&resourceCharacter?<BardPerformanceDialog character={resourceCharacter} refreshKey={combat.version} onClose={()=>setBardPerformanceOpen(false)} onCharacter={value=>onResourceCharacterUpdated?.(value)}/>:null}
       {bardicInspirationOpen ? <BardicInspirationDialog onClose={() => setBardicInspirationOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
       {barbarianOpen && resourceCharacter ? <BarbarianDialog character={resourceCharacter} refreshKey={combat.version} onFrenzyAttack={() => { setFrenzyAttack(true); setBarbarianOpen(false); }} onClose={() => setBarbarianOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
@@ -1625,6 +1633,9 @@ export function CombatTracker({
 
             {isMaster ? (
               <div className="combat-actions">
+                {current?.arcaneChargeAvailable && !combat.legendaryPause &&
+                  <button className="btn btn-small" type="button" disabled={busy}
+                    onClick={() => setArcaneChargeOpen(true)}>Carga Arcana</button>}
                 {current?.kind === 'CHARACTER' ? <button type="button" className="btn btn-small combat-assume-turn"
                   disabled={busy} aria-pressed={Boolean(assumedCharacter)}
                   onClick={() => {
