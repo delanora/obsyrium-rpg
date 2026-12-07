@@ -906,8 +906,8 @@ console.log('Check-combat-ui — refino da UI de combate');
       concentrationService.includes('const dc = concentrationDc(damage);') &&
       // O dano passado é o FINAL (total do ataque / amount do ajuste) e o id do
       // evento vem do chamador — nunca gerado dentro do hook de concentração.
-      combatService.includes('noteDamageConcentration(entity, total, db, {') &&
-      combatService.includes('eventId: input.operationId') &&
+      combatService.includes('noteDamageConcentration(entidade, dano.finalDamage, db, {') &&
+      combatService.includes('eventId: dano.eventId') &&
       combatService.includes('noteDamageConcentration(entity, input.amount, db, {') &&
       combatService.includes('eventId: damageEventId') &&
       !concentrationService.includes('eventId: randomUUID()'),
@@ -3253,7 +3253,8 @@ check(
   attackPanelSource.includes('getSpatialRangePreview') &&
     attackPanelSource.includes('rangeSummary(rangePreview)') &&
     attackPanelSource.includes('Alcance desconhecido') &&
-    !/normalRangeFeet|longRangeFeet|reachFeet/.test(attackPanelSource)
+    !/normalRangeFeet|longRangeFeet/.test(attackPanelSource) &&
+    !/reachFeet\s*[<>]=?\s*\d|[<>]=?\s*selectedAttack\?\.reachFeet/.test(attackPanelSource)
 );
 
 /* -------------------------------------------------------------------------- */
@@ -3288,7 +3289,7 @@ check(
     !/movementCost|totalCostFeet|difficultTerrain|movementRemaining/.test(
       codeOnly(combatRoutesSource)
     ) &&
-    movementServiceSource.includes('evaluateMovementForState(combat, combatant, input.path, true)')
+    movementServiceSource.includes('evaluateMovementForState(combat, combatant, input.path, true, { saldoConcedidoPes: concedido?.limitePes })')
 );
 check(
   'CB214) lado é estado do COMBATANTE (nunca ficha/template) e só o Mestre escreve',
@@ -3318,7 +3319,7 @@ check(
 );
 check(
   'CB217) commit REVALIDA o caminho (preview nunca é autoridade) e é idempotente',
-  movementServiceCode.includes('evaluateMovementForState(combat, combatant, input.path, true)') &&
+  movementServiceCode.includes('evaluateMovementForState(combat, combatant, input.path, true, { saldoConcedidoPes: concedido?.limitePes })') &&
     movementServiceCode.includes("status: 'ACTIVE', version: input.expectedVersion") &&
     movementServiceSource.includes("status: 'ACTIVE', version: input.expectedVersion") &&
     movementServiceSource.includes('db.combatOperation.create') &&
@@ -3368,8 +3369,9 @@ check(
     !combatTrackerSource.includes('reactionUsed')
 );
 check(
-  'CB222) a janela é SERVER-AUTHORITATIVE: cliente manda só attackId/versão/operationId',
-  opportunityServiceSource.includes("operationType: row.kind === 'barbarian-retaliation' ? 'barbarian-retaliation' : 'opportunity-attack'") &&
+  'CB222) a janela é autoritativa: cliente solicita ataque e alvo, sem informar bônus nem CA',
+  opportunityServiceSource.includes("reacaoForaDoMovimento(row.kind) ? row.kind : 'opportunity-attack'") &&
+    opportunityServiceSource.includes('targetCombatantId: row.kind === COMANDO ? input.targetCombatantId') &&
     opportunityServiceSource.includes('forcedReaction: true') &&
     combatRoutesSource.includes("'/:combatId/reaction-opportunities/:opportunityId/attack'") &&
     reactionApiSource.includes('attackId, expectedVersion, operationId') &&
@@ -3731,7 +3733,7 @@ check(
 );
 check(
   'CB248) preview é SERVER-AUTHORITATIVE: debounce por mudança de trajeto + sequência (stale ignorado)',
-  movementGridSource.includes('previewMovement(combat.id, { combatantId: draftCombatantId, path: draftPath })') &&
+  movementGridSource.includes('previewMovement(combat.id, { combatantId: draftCombatantId, path: draftPath, manobraMovimentoId: idDoMovimentoConcedido })') &&
     movementGridSource.includes('previewSequence.current !== sequence') &&
     movementGridSource.includes("setPreviewState('loading')") &&
     movementGridSource.includes('window.setTimeout') &&
@@ -3746,7 +3748,7 @@ check(
     movementGridSource.includes('GridMovementOverlay') &&
     !gridTokenSource.includes('ghost') &&
     // O drop SEMPRE revalida o caminho final (preview nunca é autoridade).
-    movementGridSource.includes('const fresh = await previewMovement(combat.id, { combatantId, path });')
+    movementGridSource.includes('const fresh = await previewMovement(combat.id, { combatantId, path, manobraMovimentoId: idDoMovimentoConcedido });')
 );
 check(
   'CB250) trajeto DIRETO: origem→destino, contíguo, 5 pés (2,5 Tiny), diagonal PHB e 3×2 em 3 steps',
@@ -4393,7 +4395,7 @@ check(
 );
 check(
   'CB286) mesmo pipeline: preview → commit existentes (sem fetch próprio, com versão e operação)',
-  movementGridSource.includes('previewMovement(combat.id, { combatantId: unit.id, path })') &&
+  movementGridSource.includes('previewMovement(combat.id, { combatantId: unit.id, path, manobraMovimentoId: idDoMovimentoConcedido })') &&
     movementGridSource.includes('const result = await commitMovement(combat, {') &&
     movementGridSource.includes('operationId: operationRef.current,') &&
     !/fetch\(/.test(movementGridSource) &&
@@ -4505,7 +4507,7 @@ check(
     movementGridSource.includes('if (pointer.xFeet === current.pointer.xFeet && pointer.yFeet === current.pointer.yFeet) return;') &&
     movementGridSource.includes('const next = { ...current, pointer };') &&
     // O preview continua chaveado pelo PATH (identidade preservada na mesma célula).
-    movementGridSource.includes('}, [combat.id, draftCombatantId, draftPath]);')
+    movementGridSource.includes('}, [combat.id, draftCombatantId, draftPath, idDoMovimentoConcedido]);')
 );
 check(
   'CB295) linha do gesto é RETA e fala a linguagem da régua (tracejado, label no meio, metros)',
@@ -4541,12 +4543,12 @@ check(
   })()
 );
 check(
-  'CB298) servidor segue dono do custo/validade: cliente só manda combatantId+path',
+  'CB298) servidor valida caminho e concessão; cliente envia somente as referências',
   movementApiBody.includes('combatantId: input.combatantId') &&
     movementApiBody.includes('path: input.path') &&
     !/cost|remaining|difficult|occupied|reach/i.test(movementApiBody) &&
     movementGridSource.includes('if (!fresh.movement.legal || !fresh.movement.affordable) {') &&
-    movementGridSource.includes('await previewMovement(combat.id, { combatantId, path });')
+    movementGridSource.includes('await previewMovement(combat.id, { combatantId, path, manobraMovimentoId: idDoMovimentoConcedido });')
 );
 
 /* -------------------------------------------------------------------------- */
