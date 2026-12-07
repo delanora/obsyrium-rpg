@@ -8,7 +8,7 @@ import { signToken } from '../lib/jwt.js';
 import { finalizeInitiative, loadCombatById, nextTurn, resolveAttack, rollInitiative } from '../modules/combat/combat.service.js';
 import { aplicarSobrevivente } from '../modules/combat/fighter-turn.js';
 import { deriveAttackActionLimit, economyOf, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
-import { computeMulticlassAdjustments, getClassDefinition, normalizeClassState, pendingFeatureChoices, restoreLongRestResources, restoreShortRestResources } from '../modules/shared/classes.js';
+import { asiLevelsFor, computeMulticlassAdjustments, featureChoiceInfo, findSubclass, getClassDefinition, normalizeClassState, pendingFeatureChoices, restoreLongRestResources, restoreShortRestResources } from '../modules/shared/classes.js';
 import { halfProficiencyForAbility } from '../modules/shared/dnd5e.js';
 import { rollDice } from '../modules/shared/dice.js';
 import { deriveWeaponAttacks, type WeaponInventoryItem } from '../modules/shared/weapon-attacks.js';
@@ -28,6 +28,7 @@ import { executarVinculo, opcoesVinculo } from '../modules/characters/weapon-bon
 import { rollTableDice } from '../modules/dice/dice.service.js';
 import { attackSchema } from '../modules/combat/combat.schema.js';
 import { resolvePendingEffectSave } from '../modules/effects/hold-person.service.js';
+import { endEffectsSourcedByEntity } from '../modules/effects/effect-lifecycle.js';
 import { decideEffectSaveInspiration } from '../modules/effects/save-inspiration.js';
 import { concessoesArcanas } from '../modules/shared/spells/eldritch-knight-repertoire.js';
 import { cardsProtecao, decidirProtecao } from '../modules/combat/protection.service.js';
@@ -80,6 +81,39 @@ assert.deepEqual(concessoesArcanas(20).filter(concessao => concessao.livre).map(
 
 const campeao = (level: number) => ({ classKey: 'fighter', subclass: 'champion', level });
 const mestreDaBatalha = (level: number) => ({ classKey: 'fighter', subclass: 'battle-master', level });
+const guerreiro = getClassDefinition('fighter')!;
+assert.deepEqual(asiLevelsFor('fighter'), [4, 6, 8, 12, 14, 16, 19]);
+for (const id of ['champion', 'battle-master', 'eldritch-knight'])
+  assert.equal(findSubclass(guerreiro, id)?.id, id);
+const magiasPorNivel = [0, 0, 3, 4, 4, 4, 5, 6, 6, 7, 8, 8, 9, 10, 10, 11, 11, 11, 12, 13];
+for (let nivel = 1; nivel <= 20; nivel += 1) {
+  const ataques = nivel >= 20 ? 4 : nivel >= 11 ? 3 : nivel >= 5 ? 2 : 1;
+  const indomavel = nivel >= 17 ? 3 : nivel >= 13 ? 2 : nivel >= 9 ? 1 : 0;
+  const dados = nivel >= 15 ? 6 : nivel >= 7 ? 5 : nivel >= 3 ? 4 : 0;
+  const faces = nivel >= 18 ? 12 : nivel >= 10 ? 10 : nivel >= 3 ? 8 : 0;
+  const conhecidas = nivel >= 15 ? 9 : nivel >= 10 ? 7 : nivel >= 7 ? 5 : nivel >= 3 ? 3 : 0;
+  for (const subclass of ['champion', 'battle-master', 'eldritch-knight']) {
+    const classes = [{ classKey: 'fighter', subclass, level: nivel }];
+    const { resources, critThreshold } = computeMulticlassAdjustments(classes, normalizeClassState({}));
+    const maximo = (id: string) => resources.find(recurso => recurso.id === id)?.max ?? 0;
+    assert.equal(deriveAttackActionLimit(classes), ataques);
+    assert.equal(maximo('indomitable'), indomavel);
+    assert.equal(maximo('action-surge'), nivel >= 17 ? 2 : nivel >= 2 ? 1 : 0);
+    assert.equal(maximo('second-wind'), 1);
+    assert.equal(critThreshold, subclass === 'champion' && nivel >= 3 ? (nivel >= 15 ? 18 : 19) : null);
+    assert.equal(maximo('superiority-dice'), subclass === 'battle-master' ? dados : 0);
+    assert.equal(perfilSuperioridade(classes, { strength: 16, dexterity: 14 }, nivel)?.faces ?? 0,
+      subclass === 'battle-master' ? faces : 0);
+  }
+  const escolhas = featureChoiceInfo(guerreiro, {}, 'battle-master')
+    .filter(escolha => escolha.level <= nivel &&
+      (escolha.featureId === 'maneuvers' || escolha.featureId.startsWith('maneuvers-')));
+  assert.equal(escolhas.reduce((total, escolha) => total + escolha.count, 0), conhecidas);
+  const arcano = thirdCasterSpellcastingLimits('eldritch-knight', nivel);
+  assert.equal(arcano.cantripsKnown, nivel >= 10 ? 3 : nivel >= 3 ? 2 : 0);
+  assert.equal(arcano.spellsKnown, magiasPorNivel[nivel - 1]);
+}
+console.log('Progressão do Guerreiro: 20 níveis, três arquétipos e sete incrementos de atributo aprovados.');
 for (const [nivel, faces, maximo] of [[3, 8, 4], [7, 8, 5], [10, 10, 5], [15, 10, 6], [18, 12, 6]]) {
   const classes = [mestreDaBatalha(nivel)];
   assert.equal(perfilSuperioridade(classes, { strength: 16, dexterity: 14 }, nivel)?.faces, faces);
@@ -1339,6 +1373,8 @@ try {
   const objetoComum = (await objetosDoCombate(prisma, tabuleiro.id)).find(objeto => objeto.fichaId === outro.ficha.id);
   assert.ok(objetoComum);
   outrosEfeitos.push(objetoComum.id);
+  await endEffectsSourcedByEntity({ kind: 'character', id: ficha.id });
+  assert.ok((await objetosDoCombate(prisma, tabuleiro.id)).some(objeto => objeto.id === objetoComum.id));
   const recuperar = { combatId: tabuleiro.id, itemId: objetoComum.id, expectedVersion: await versaoMagica(), operationId: randomUUID() };
   await assert.rejects(recuperarObjetoDerrubado(atorDoCavaleiro, recuperar), /Mestre confirma/);
   await recuperarObjetoDerrubado(ator, recuperar);
@@ -1348,7 +1384,9 @@ try {
   console.log('Ataque Desarmante: escolha, sigilo, proteção do Vínculo, objeto único no chão e recuperação aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
-  await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });
+  await prisma.effectInstance.deleteMany({ where: { OR: [
+    { id: { in: outrosEfeitos } }, { groupId: { in: combates.map(id => `dropped:${id}`) } },
+  ] } });
   await prisma.pendingEffectSave.deleteMany({ where: {
     groupId: { in: combates.map(id => `fighter-maneuver:${id}`) },
     operationId: { startsWith: 'maneuver:' },

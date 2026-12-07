@@ -9,6 +9,7 @@ import { removeEffectConditions, type EffectConditionTarget } from './effect-con
 import { cancelPendingEffectSavesForEntity } from './pending-effect-saves.js';
 import { parseEffectConditions } from './effect-modifiers.js';
 import type { EffectEndReason } from './effects.schema.js';
+import { EQUIPAMENTO_NO_CHAO } from './definitions/registry.js';
 
 /**
  * FASE 6.5D — LIFECYCLE CENTRAL DE ENCERRAMENTO.
@@ -170,7 +171,11 @@ export async function endEffectsSourcedByEntity(
   // criar efeito órfão depois (6.5H).
   for (const key of keys) await cancelPendingEffectSavesForEntity(key, db);
   const ended = await endEffectInstances(
-    { OR: keys.map((key) => ({ sourceEntityKind: key.kind, sourceEntityId: key.id })) },
+    {
+      OR: keys.map((key) => ({ sourceEntityKind: key.kind, sourceEntityId: key.id })),
+      // O objeto físico continua no chão depois que o atacante sai da mesa.
+      definitionId: { not: EQUIPAMENTO_NO_CHAO },
+    },
     reason,
     db,
   );

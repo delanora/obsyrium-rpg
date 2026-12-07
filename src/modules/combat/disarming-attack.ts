@@ -7,12 +7,12 @@ import { inventoryItemSchema, inventoryListSchema } from '../characters/characte
 import { getMulticlassFeatures, normalizeClassEntries, normalizeClassState } from '../shared/classes.js';
 import { deriveConditionEffects } from '../shared/conditions.js';
 import { endEffectInstances } from '../effects/effect-lifecycle.js';
+import { EQUIPAMENTO_NO_CHAO } from '../effects/definitions/registry.js';
 import { appendCombatJournal } from './combat-journal.js';
 import { toCombatDto, type CombatantSourced } from './combat.dto.js';
 import { loadCombatById } from './combat-load.js';
 import { parseStoredPosition } from './spatial/occupied-space.js';
 
-export const EQUIPAMENTO_NO_CHAO = 'feature.disarmed-equipment';
 const equipamentoNoChaoSchema = z.object({
   item: inventoryItemSchema,
   combateId: z.string(),

@@ -16,6 +16,8 @@ import {
 } from './hold-person.js';
 import type { EffectTurnTriggerDefinition } from '../effect-turn-triggers.js';
 
+export const EQUIPAMENTO_NO_CHAO = 'feature.disarmed-equipment';
+
 /**
  * FASE 6.6A — REGISTRY DE EFFECT DEFINITIONS.
  *
