@@ -144,10 +144,17 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   e dobra no crítico. A finta expira no fim do turno e ocupa a única
   manobra daquele ataque. Smoke, Chromium e 55 verificações de ataques
   mágicos do Bardo passaram.
-- Próximo ponto de continuidade: integrar Trabalho de Pés Evasivo ao
-  `commitVoluntaryMovement` e aplicar a CA somente enquanto o trajeto
-  estiver em curso, incluindo pausas por Ataque de Oportunidade.
-  Restam oito manobras, o desarme com Vínculo e a validação integral.
+- Trabalho de Pés Evasivo pode ser armado na Hotbar para um trajeto
+  voluntário. O dado só é gasto depois da validação do movimento. Durante a
+  pausa por Reação, a CA do Guerreiro inclui o dado registrado no recibo do
+  trajeto. Ataques de arma e mágicos consultam esse recibo. O bônus termina
+  quando o trajeto é concluído, interrompido ou cancelado.
+- O smoke verificou autorização, gasto único, a CA no ataque de oportunidade
+  e o encerramento da proteção. O Chromium conferiu que o próximo trajeto
+  enviado inclui a opção e que um movimento posterior não a reutiliza.
+- Próximo ponto de continuidade: integrar Aparar à janela persistida de
+  dano de ataque em `valor-inspiration.ts` e `resolveAttackDamageSpell`.
+  Restam sete manobras, o desarme com Vínculo e a validação integral.
 
 ### Cavaleiro Arcano
 

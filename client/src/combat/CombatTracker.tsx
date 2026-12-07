@@ -333,11 +333,13 @@ export function CombatTracker({
 
   const [bardPerformanceOpen,setBardPerformanceOpen]=useState(false);
   const [arcaneChargeOpen, setArcaneChargeOpen] = useState(false);
+  const [passosEvasivos, definirPassosEvasivos] = useState(false);
   const [bonusManeuver, setBonusManeuver] = useState<'rally' | 'feint' | null>(null);
   const [maneuversOpen, setManeuversOpen] = useState(false);
   const [attackManeuver, setAttackManeuver] = useState<AttackManeuver | ''>('');
   useEffect(() => { setManeuversOpen(false); setAttackManeuver(''); }, [combat.id, combat.currentCombatantId, combat.round]);
   useEffect(() => setArcaneChargeOpen(false), [combat.id, combat.currentCombatantId, combat.round]);
+  useEffect(() => definirPassosEvasivos(false), [combat.id, combat.currentCombatantId, combat.round]);
   useEffect(() => setBonusManeuver(null), [combat.id, combat.currentCombatantId, combat.round]);
   const [bardicInspirationOpen, setBardicInspirationOpen] = useState(false);
   const [frenzyAttack, setFrenzyAttack] = useState(false);
@@ -359,6 +361,7 @@ export function CombatTracker({
     try {
       const result = await executeHotbarResource(sourceId, resourceCharacter.version, combat.id);
       if (result.arcaneCharge) setArcaneChargeOpen(true);
+      if (result.evasiveFootwork) definirPassosEvasivos(armado => !armado);
       if (result.bonusManeuver) setBonusManeuver(result.bonusManeuver);
       if (result.attackManeuvers) setManeuversOpen(true);
       if(result.bardPerformance)setBardPerformanceOpen(true);
@@ -1651,6 +1654,9 @@ export function CombatTracker({
                 {current?.arcaneChargeAvailable && !combat.legendaryPause &&
                   <button className="btn btn-small" type="button" disabled={busy}
                     onClick={() => setArcaneChargeOpen(true)}>Carga Arcana</button>}
+                {current?.evasiveFootworkKnown && !combat.legendaryPause &&
+                  <button className="btn btn-small" type="button" disabled={busy} aria-pressed={passosEvasivos}
+                    onClick={() => definirPassosEvasivos(armado => !armado)}>Trabalho de Pés Evasivo</button>}
                 {current?.feintKnown && !combat.legendaryPause &&
                   <button className="btn btn-small" type="button" disabled={busy || current.turnEconomy.bonusActionUsed}
                     onClick={() => setBonusManeuver('feint')}>Ataque de Finta</button>}
@@ -1703,6 +1709,8 @@ export function CombatTracker({
             busy={busy}
             relationReferenceId={isMaster ? currentId : myCombatant?.id}
             movement={combat.legendaryPause ? undefined : movementAuthority}
+            passosEvasivos={passosEvasivos && current?.evasiveFootworkKnown && !combat.legendaryPause
+              ? { combatantId: current.id, onSent: () => definirPassosEvasivos(false) } : undefined}
             targeting={
               !combat.legendaryPause && gridTargetingActive
                 ? {

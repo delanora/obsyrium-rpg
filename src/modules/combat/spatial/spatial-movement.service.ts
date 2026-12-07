@@ -1,3 +1,5 @@
+import { gastarDadoDeSuperioridade } from '../../characters/combat-superiority.service.js';
+import { appendCombatJournal } from '../combat-journal.js';
 import { frightenedApproachStep } from '../frightened-spatial.js';
 import { assertLegendaryTurnOpen } from '../../shared/legendary-actions.js';
 import { elevationAfterMovement, elevationDecisionRequired, surfaceElevation } from './elevation.js';
@@ -10,7 +12,7 @@ import { economyOf, moveDistance } from '../../shared/action-economy.js';
 import { deriveConditionEffects } from '../../shared/conditions.js';
 import { deathBlocksActions } from '../../shared/death.js';
 import type { CombatActor } from '../combat.service.js';
-import { emitCombat, emitMovementVisual, loadCombatById } from '../combat.service.js';
+import { emitCombat, emitMovementVisual, loadCombatById, publishCharacter } from '../combat.service.js';
 import {
   combatantDeathState,
   combatantEffectiveSpeed,
@@ -77,6 +79,7 @@ import { movementReactionRiskOf, type MovementReactionRisk } from './opportunity
  */
 
 export interface MovementCommitInput {
+  passosEvasivos?: true;
   elevationApproval?: {requestId: string; additionalCostFeet: number};
   combatId: string;
   combatantId: string;
@@ -104,6 +107,7 @@ export interface MovementAudit {
   movementRemainingBeforeFeet: number;
   movementRemainingAfterFeet: number;
   movementMode: 'walking';
+  passosEvasivos?: { faces: number; dado: number };
   /** Política do Reaction Gate aplicada. */
   reactionPolicy: string;
   /** `true` = commit com a janela de Reação real (pode pausar em reach). */
@@ -632,14 +636,16 @@ export async function commitVoluntaryMovement(
         const scene = effectiveSceneConfigOf(combat);
         const level = combatant.elevationFeet ?? (origin ? surfaceElevation(scene, origin, combatant.baseSize ?? 'medium') : null);
         const needsElevation = elevationDecisionRequired(scene, origin, combatant.baseSize ?? 'medium', input.path, level);
+        let querPassosEvasivos = input.passosEvasivos === true;
         if (input.elevationApproval) {
           if (actor.role !== 'MASTER') throw new HttpError('Somente o Mestre autoriza desníveis.', 403);
           const request = await db.elevationRequest.findUnique({where: {id: input.elevationApproval.requestId}});
           if (!request || request.combatId !== combat.id || request.combatantId !== combatant.id || request.status !== 'pending' || request.turnSequence !== combat.turnSequence || JSON.stringify(request.path) !== JSON.stringify(input.path)) {
             throw new HttpError('A travessia mudou ou já foi decidida.', 409, 'CONFLICT');
           }
-          const storedOrigin = request.origin as {position: unknown; elevationFeet: number | null};
+          const storedOrigin = request.origin as {position: unknown; elevationFeet: number | null; passosEvasivos?: true};
           if (JSON.stringify(storedOrigin.position) !== JSON.stringify(origin) || storedOrigin.elevationFeet !== level) throw new HttpError('O token mudou de posição ou altura. Solicite novamente.', 409, 'CONFLICT');
+          querPassosEvasivos = storedOrigin.passosEvasivos === true;
           // Custo extra explícito consumido uma vez na autorização, inclusive se uma Reação pausar o trajeto.
           const extra = input.elevationApproval.additionalCostFeet;
           if (extra > 0) {
@@ -672,6 +678,16 @@ export async function commitVoluntaryMovement(
           );
         }
 
+        let passosEvasivos: MovementAudit['passosEvasivos'];
+        if (querPassosEvasivos) {
+          if (!combatant.character || evaluation.totalDistanceFeet <= 0)
+            throw new HttpError('Trabalho de Pés Evasivo exige um movimento efetivo do Guerreiro.', 409, 'MANEUVER_INVALID_CONTEXT');
+          const gasto = await gastarDadoDeSuperioridade(db, combatant.character, 'evasive-footwork');
+          passosEvasivos = { faces: gasto.faces, dado: gasto.dado };
+          await appendCombatJournal({ combatId: combat.id, actorName: combatant.name, action: 'evasive-footwork',
+            message: 'Trabalho de Pés Evasivo · +' + gasto.dado + ' à CA durante este trajeto.' }, db);
+        }
+
         const remainingBefore = evaluation.movementRemainingFeet;
         const position = parseStoredPosition(combatant.spatialPosition);
         const scan = scanReactionThreats(combat, combatant, movementEconomyOf(combatant));
@@ -700,7 +716,7 @@ export async function commitVoluntaryMovement(
           );
           const response: MovementCommitResult = {
             combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),
-            movement,
+            movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}) },
             pending: null,
             replayed: false,
           };
@@ -791,7 +807,7 @@ export async function commitVoluntaryMovement(
           );
           const response: MovementCommitResult = {
             combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),
-            movement,
+            movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}) },
             pending: null,
             replayed: false,
           };
@@ -815,7 +831,7 @@ export async function commitVoluntaryMovement(
         );
         const response: MovementCommitResult = {
           combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),
-          movement,
+          movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}) },
           pending: {
             combatantId: combatant.id,
             combatantName: combatant.name,
@@ -851,6 +867,10 @@ export async function commitVoluntaryMovement(
   }
   // Publicação SÓ depois do commit (posição + movimento restante + janelas).
   const committed = await loadCombatById(input.combatId);
+  if (result.movement.passosEvasivos) {
+    const id = committed.combatants.find(unit => unit.id === input.combatantId)?.characterId;
+    if (id) await publishCharacter(id);
+  }
   // Apresentação ANTES do estado: espectadores começam a animação na origem e
   // o `combat:updated` que chega em seguida não "teleporta" a peça. A UI tolera
   // as duas ordens.

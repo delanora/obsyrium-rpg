@@ -137,6 +137,7 @@ export interface CombatGridProps {
   onInspectToken?: (combatantId: string, point: { x: number; y: number }) => void;
   onEmptyContext?: (position: SpatialPosition, point: { x: number; y: number }) => void;
   busy?: boolean;
+  passosEvasivos?: { combatantId: string; onSent: () => void };
   /**
    * 6.6M.3 — quem pode mover MECANICAMENTE agora (derivação única em
    * `turnControl.movementAuthorityOf`). Sem isso o modo Mover apenas explica o
@@ -288,6 +289,7 @@ export function CombatGrid({
   onEmptyContext,
   busy = false,
   movement,
+  passosEvasivos,
   targeting = null,
   onCombatChange,
   onError,
@@ -1422,6 +1424,7 @@ export function CombatGrid({
     setMovementBusy(true);
     setSceneError(null);
     setDraftNotice(null);
+    const evasivo = passosEvasivos?.combatantId === combatantId;
     try {
       // O preview NUNCA é autoridade e o drop pode acontecer antes da resposta
       // mais recente: o caminho final é SEMPRE revalidado pelo servidor.
@@ -1435,7 +1438,9 @@ export function CombatGrid({
       }
       if (fresh.elevationDecisionRequired) {
         operationRef.current ??= createOperationId();
-        onCombatChange(await requestElevation(combat, combatantId, path, operationRef.current)); clearDraft();
+        onCombatChange(await requestElevation(combat, combatantId, path, operationRef.current, evasivo || undefined));
+        if (evasivo) passosEvasivos?.onSent();
+        clearDraft();
         setPendingNotice('Travessia de desnível enviada ao Mestre. O token aguarda a decisão.');
         return;
       }
@@ -1449,7 +1454,9 @@ export function CombatGrid({
         combatantId,
         path,
         operationId: operationRef.current,
+        ...(evasivo ? { passosEvasivos: true } : {}),
       });
+      if (evasivo) passosEvasivos?.onSent();
       onCombatChange(result.combat);
       setPendingNotice(
         result.pending
@@ -1531,11 +1538,14 @@ export function CombatGrid({
       // Mesmo contrato do gesto direto: o eco do NOSSO commit não invalida a
       // régua que acabou de ser percorrida.
       committingRef.current = intent.combatantId;
+      const evasivo = passosEvasivos?.combatantId === intent.combatantId;
       const result = await commitMovement(combat, {
         combatantId: intent.combatantId,
         path: intent.path,
         operationId: operationRef.current,
+        ...(evasivo ? { passosEvasivos: true } : {}),
       });
+      if (evasivo) passosEvasivos?.onSent();
       operationRef.current = null;
       onCombatChange(result.combat);
       setDraftNotice(
@@ -2399,9 +2409,9 @@ export function CombatGrid({
             </button>
           ) : null}
 
-          {draftNotice && !draft ? (
+          {(draftNotice || passosEvasivos) && !draft ? (
             <p className="grid-hud-notice" role="status" aria-live="polite">
-              {draftNotice}
+              {draftNotice ?? 'Trabalho de Pés Evasivo selecionado para o próximo trajeto.'}
             </p>
           ) : null}
 

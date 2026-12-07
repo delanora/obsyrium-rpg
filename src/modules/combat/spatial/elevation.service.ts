@@ -30,6 +30,7 @@ export const elevationRequestSchema = z
     ...operation,
     combatantId: z.string().min(1),
     path: movementPathSchema.min(1),
+    passosEvasivos: z.literal(true).optional(),
   })
   .strict();
 export const elevationDecisionSchema = z
@@ -158,6 +159,7 @@ export async function requestElevation(
           origin: {
             position: origin,
             elevationFeet: level,
+            ...(input.passosEvasivos ? { passosEvasivos: true } : {}),
           } as unknown as Prisma.InputJsonValue,
           path: input.path as unknown as Prisma.InputJsonValue,
         },

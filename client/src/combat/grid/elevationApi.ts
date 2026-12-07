@@ -5,12 +5,13 @@ export async function requestElevation(
   combatantId: string,
   path: SpatialPosition[],
   operationId: string,
+  passosEvasivos?: true,
 ): Promise<CombatDto> {
   const result = await api<{ combat: CombatDto }>(
     `/api/combat/${combat.id}/spatial/elevation-requests`,
     {
       method: 'POST',
-      body: { combatantId, path, expectedVersion: combat.version, operationId },
+      body: { combatantId, path, expectedVersion: combat.version, operationId, ...(passosEvasivos ? { passosEvasivos } : {}) },
     },
   );
   return result.combat;

@@ -1,3 +1,4 @@
+import { bonusCaPassosEvasivos } from './spatial/evasive-footwork.js';
 import { expirarFintas, fintaAtiva } from './feinting-attack.js';
 import { endEffectInstances } from '../effects/effect-lifecycle.js';
 import { MANOBRAS_DE_ACERTO, manobraDeAcertoSchema } from '../shared/manobras-de-acerto.js';
@@ -1950,13 +1951,15 @@ export async function resolveAttack<TReaction = never>(
     // O bônus de CA de EFEITOS entra nessa MESMA conta (nunca é gravado).
     // COBERTURA situacional (6.6J.5): entra SÓ na CA desta interação — nunca
     // no valor gravado da ficha/combatente.
+    const bonusEvasivo = !continuation && target.characterId
+      ? await bonusCaPassosEvasivos(db, combat.id, target.id) : 0;
     const targetArmorClass = continuation?.checkpoint.targetArmorClass ??
       (target.character !== null
         ? characterArmorClass(target.character, targetEffectArmor).value
         : target.creature?.kind === 'NPC'
           ? npcEffectiveArmorClass(target.creature, targetEffectArmor)
           : (target.armorClass ?? target.creature?.armorClass ?? 10) +
-            targetEffectArmor.reduce((sum, piece) => sum + piece.value, 0)) + cover.acBonus;
+            targetEffectArmor.reduce((sum, piece) => sum + piece.value, 0)) + cover.acBonus + bonusEvasivo;
 
     // Vantagem e desvantagem são mutuamente exclusivas (se vierem as duas, nenhuma
     // vale) — mesmo critério da janela de dados.

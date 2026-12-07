@@ -1,3 +1,4 @@
+import { bonusCaPassosEvasivos } from '../../combat/spatial/evasive-footwork.js';
 import { fintaAtiva } from '../../combat/feinting-attack.js';
 import { endEffectInstances } from '../../effects/effect-lifecycle.js';
 import { ataqueProvocado } from '../../combat/manobra-save.js';
@@ -382,7 +383,9 @@ export async function resolveAttackDamageSpell(
     const total = selection.naturalRoll + attackBonus + effectBonus + effectDiceTotal;
     const baseTargetAc = await targetArmorClassOf(db, currentTarget.entity, armorBonuses);
     // COBERTURA situacional: só a interação deste ataque, nunca a ficha.
-    const targetAc = frozen?.targetAc ?? baseTargetAc + cover.acBonus;
+    const bonusEvasivo = !frozen && combatContext && targetUnit?.characterId
+      ? await bonusCaPassosEvasivos(db, combatContext.id, targetUnit.id) : 0;
+    const targetAc = frozen?.targetAc ?? baseTargetAc + cover.acBonus + bonusEvasivo;
     const outcome = resolveAttackOutcome({
       naturalRoll: selection.naturalRoll,
       total,

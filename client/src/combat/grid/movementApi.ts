@@ -28,7 +28,7 @@ export function previewMovement(
 
 export function commitMovement(
   combat: Pick<CombatDto, 'id' | 'version'>,
-  input: { combatantId: string; path: readonly SpatialPosition[]; operationId: string },
+  input: { combatantId: string; path: readonly SpatialPosition[]; operationId: string; passosEvasivos?: true },
 ): Promise<MovementCommitResponse> {
   return api<MovementCommitResponse>(
     `/api/combat/${encodeURIComponent(combat.id)}/spatial/movement`,
@@ -39,6 +39,7 @@ export function commitMovement(
         path: input.path,
         expectedVersion: combat.version,
         operationId: input.operationId,
+        ...(input.passosEvasivos ? { passosEvasivos: true } : {}),
       },
     },
   );

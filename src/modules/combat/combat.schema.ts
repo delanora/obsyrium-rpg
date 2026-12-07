@@ -258,6 +258,7 @@ export const movementCommitSchema = z
   .object({
     combatantId: z.string().min(1),
     path: movementPathSchema,
+    passosEvasivos: z.literal(true).optional(),
     expectedVersion: z.number().int().nonnegative(),
     operationId: z.string().min(1).max(128),
   })

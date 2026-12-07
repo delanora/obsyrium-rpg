@@ -38,6 +38,8 @@ import { magicProtectionCheckpoint } from '../modules/spells/execution/magic-ins
 import { abrirSalvaguardaDeManobra, ataqueProvocado } from '../modules/combat/manobra-save.js';
 import { loadEntity, mutateMechanicalState } from '../modules/mechanical/mechanical.service.js';
 import { parseSpellResolutionSnapshot } from '../modules/spells/execution/spell-resolution-snapshot.js';
+import { bonusCaPassosEvasivos } from '../modules/combat/spatial/evasive-footwork.js';
+import { commitVoluntaryMovement } from '../modules/combat/spatial/spatial-movement.service.js';
 import { resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-attack.service.js';
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
 import { useLegendaryAction } from '../modules/combat/legendary.service.js';
@@ -924,6 +926,44 @@ try {
   await passarTurno();
   assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: fintaSemAtaque.id } })).endReason, 'duration-expired');
   console.log('Ataque de Finta: alcance, gasto único, crítico, ataque mágico e expiração aprovados.');
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 0, legendaryWindow: Prisma.DbNull } });
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    armorClass: 14, hpCurrent: 100, classState: { choices: { maneuvers: ['evasive-footwork'] } },
+  } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: {
+    sideKey: 'mesa', turnEconomy: onTurnStart(9), spatialPosition: { xFeet: 10, yFeet: 5 },
+  } });
+  await prisma.combatant.update({ where: { id: npcAliado.id }, data: {
+    sideKey: 'inimigos', turnEconomy: onTurnStart(9), spatialPosition: { xFeet: 15, yFeet: 5 },
+  } });
+  await prisma.combatant.updateMany({ where: { id: { in: [aliado.id, defensor.id] } }, data: {
+    spatialPosition: { xFeet: 30, yFeet: 25 },
+  } });
+  const pedidoEvasivo = {
+    combatId: tabuleiro.id, combatantId: corpo.id, expectedVersion: await versaoMagica(), operationId: randomUUID(),
+    path: [{ xFeet: 5, yFeet: 5 }, { xFeet: 0, yFeet: 5 }], passosEvasivos: true as const,
+  };
+  await assert.rejects(commitVoluntaryMovement(defensorAtor, pedidoEvasivo), /seu|dono/);
+  assert.equal(await bonusCaPassosEvasivos(prisma, tabuleiro.id, corpo.id), 0);
+  const [recebido, repetido] = await Promise.all([
+    commitVoluntaryMovement(jogador, pedidoEvasivo), commitVoluntaryMovement(jogador, pedidoEvasivo),
+  ]);
+  assert.deepEqual(recebido.movement.passosEvasivos, repetido.movement.passosEvasivos);
+  assert.ok(recebido.pending && recebido.movement.passosEvasivos);
+  const dadoEvasivo = recebido.movement.passosEvasivos.dado;
+  assert.equal(await bonusCaPassosEvasivos(prisma, tabuleiro.id, corpo.id), dadoEvasivo);
+  const oaEvasiva = await prisma.reactionOpportunity.findFirstOrThrow({ where: {
+    combatId: tabuleiro.id, moverCombatantId: corpo.id, reactorCombatantId: npcAliado.id, status: 'pending',
+  } });
+  const opcoesEvasivas = oaEvasiva.options as { attackId: string }[];
+  const respostaEvasiva = await resolveOpportunityAttack(ator, tabuleiro.id, oaEvasiva.id, {
+    expectedVersion: await versaoMagica(), operationId: randomUUID(), attackId: opcoesEvasivas[0]!.attackId,
+  });
+  assert.equal(respostaEvasiva.result?.targetArmorClass, 14 + dadoEvasivo);
+  assert.equal(await bonusCaPassosEvasivos(prisma, tabuleiro.id, corpo.id), 0);
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 1);
+  assert.equal((await prisma.character.findUniqueOrThrow({ where: { id: ficha.id } })).armorClass, 14);
+  console.log('Trabalho de Pés Evasivo: gasto único, CA durante ataque de oportunidade e encerramento aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });
