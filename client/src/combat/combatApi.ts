@@ -61,6 +61,7 @@ export function nextTurn(
 }
 
 export function resolveAttack(combat: CombatDto, input: {
+  fighterManeuver?: 'lunging-attack' | 'precision-attack';
   attackActionId?: string;
   barbarianBonusAttack?:boolean;
   bardBattleMagic?:boolean;

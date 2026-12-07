@@ -6,12 +6,15 @@ import { rollDie } from '../shared/dice.js';
 import { effectiveAbilitiesOf } from './armor-class.js';
 import { characterClassAdjustments } from './characters.dto.js';
 
+export function conheceManobra(ficha: Character, manobra: string) {
+  return manobrasConhecidas(ficha.classes, ficha.classState).includes(manobra);
+}
+
 export function dadoDeSuperioridade(ficha: Character, manobra: string, atributo?: 'strength' | 'dexterity') {
   const ajustes = characterClassAdjustments(ficha);
   const classes = normalizeClassEntries(ficha.classes);
   const perfil = perfilSuperioridade(classes, effectiveAbilitiesOf(ficha, ajustes), totalCharacterLevel(classes), atributo);
-  const conhece = manobrasConhecidas(classes, ficha.classState).includes(manobra);
-  if (!perfil || !conhece)
+  if (!perfil || !conheceManobra(ficha, manobra))
     throw new HttpError('Esta manobra não está disponível no repertório.', 403, 'MANEUVER_NOT_KNOWN');
   const recurso = ajustes.resources.find(item => item.id === 'superiority-dice');
   if (!recurso || recurso.remaining < 1)

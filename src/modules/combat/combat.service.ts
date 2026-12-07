@@ -26,6 +26,7 @@ import { validateParticipantPositions } from './participants-position.js';
 import { deriveConditionEffects, effectiveSpeed, effectiveMaxHp, conditionAttackMode, mechanicalStateOf } from '../shared/conditions.js';
 import { publishEffects } from '../effects/effects.service.js';
 import { expirarGolpesMisticos, registrarGolpeMistico } from './eldritch-strike.js';
+import { conheceManobra, dadoDeSuperioridade, gastarDadoDeSuperioridade } from '../characters/combat-superiority.service.js';
 import { abrirProtecao, aguardarProtecao, operacaoPermitidaDuranteProtecao, type AtaqueEspecialProtegido } from './protection.service.js';
 import { rollSelectedOptional } from '../dice/effect-optional.js';
 import {
@@ -1778,6 +1779,14 @@ export async function resolveAttack<TReaction = never>(
       'O alvo está em cobertura total e não pode ser atacado diretamente.',
     );
     const cover = coverSnapshotOf(coverEvaluation);
+    const manobraEscolhida = input.fighterManeuver;
+    const estendido = manobraEscolhida === 'lunging-attack';
+    if (manobraEscolhida && !continuation) {
+      if (!attacker.character) throw new HttpError('Manobra indisponível para este atacante.', 403, 'FORBIDDEN');
+      if (estendido && (attack.ranged || attack.reachFeet == null || orderCombatants(combat.combatants)[combat.currentIndex]?.id !== attacker.id))
+        throw new HttpError('Ataque Estendido exige alcance corpo a corpo no próprio turno.', 409, 'MANEUVER_INVALID_CONTEXT');
+      dadoDeSuperioridade(attacker.character, manobraEscolhida);
+    }
     // 6.6L.2 — ALCANCE: com a cena em grid-2d e ambos os corpos colocados, um
     // alvo fora do reach/alcance longo é recusado ANTES de Ação, munição e d20.
     // Corpo a corpo usa `reach`; à distância usa normal/longo, e long range vira
@@ -1788,7 +1797,7 @@ export async function resolveAttack<TReaction = never>(
         { kind: 'combatant', id: attacker.id },
         { kind: 'combatant', id: target.id },
       ),
-      reachFeet: attack.reachFeet ?? null,
+      reachFeet: estendido ? (attack.reachFeet ?? 0) + 5 : attack.reachFeet ?? null,
       normalRangeFeet: attack.normalRangeFeet ?? null,
       longRangeFeet: attack.longRangeFeet ?? null,
     });
@@ -1854,6 +1863,15 @@ export async function resolveAttack<TReaction = never>(
     }
     const protegida = options.protectionChoice ? await options.protectionChoice({ db, combat }) : false;
     if (options.commitBeforeD20) await options.commitBeforeD20({ db, combat });
+    const manobra = continuation ? continuation.checkpoint.manobra
+      : manobraEscolhida && attacker.character ? {
+        id: manobraEscolhida, ...(await gastarDadoDeSuperioridade(db, attacker.character, manobraEscolhida)),
+      } : undefined;
+    if (manobra && !continuation && attacker.characterId) {
+      publications.add(attacker.characterId);
+      const nome = manobra.id === 'lunging-attack' ? 'Ataque Estendido' : 'Ataque Preciso';
+      await appendEconomyLog(db, combat, attacker, `${nome} · um dado de superioridade gasto.`, manobra.id);
+    }
     if (!continuation && input.prepared)
       await appendEconomyLog(db, combat, attacker, 'Executou ataque preparado usando Reação; gatilho confirmado manualmente.', 'prepared-attack');
     if (!continuation) economy.attacksAttempted++;
@@ -1960,6 +1978,7 @@ export async function resolveAttack<TReaction = never>(
         })),
       ),
       ...optionalEffectRoll.dice.map(({ sides, value, sign }) => ({ sides, value, sign })),
+      ...(manobra?.id === 'precision-attack' ? [{ sides: manobra.faces, value: manobra.dado, sign: 1 as const }] : []),
     ];
     const effectDiceTotal = effectDice.reduce((sum, die) => sum + die.value * die.sign, 0);
     const effectBonusTotal = continuation?.checkpoint.effectBonusTotal ?? (attackerEffectMods.bonus + optionalEffectRoll.bonus);
@@ -1982,17 +2001,49 @@ export async function resolveAttack<TReaction = never>(
       const inspirationEntity:MechanicalEntity=attacker.character?{kind:'character',id:attacker.character.id}:{kind:'combatant',id:attacker.id};
       const inspiration=await activeWeaponInspiration(db,inspirationEntity.id,inspirationEntity);
       if (inspiration) {
-        const pendingWeapon: WeaponInspirationCheckpoint = {...(attacker.character?{}:{entity:inspirationEntity,sourceRecordHash:weaponTargetHash((await loadCombatById(combat.id,db)).combatants.find(u=>u.id===attacker.id)!)}),...(options.inspirationOpportunityId ? {opportunityId:options.inspirationOpportunityId} : {}),pauseCombatVersion:combat.version,sourceVersion:attacker.character?(await db.character.findUniqueOrThrow({where:{id:attacker.character.id},select:{version:true}})).version:(await db.combatant.findUniqueOrThrow({where:{id:attacker.id},select:{mechanicalVersion:true}})).mechanicalVersion,targetRecordHash:weaponTargetHash(target),status:'pending',version:1,ownerUserId:attacker.character?.userId??actor.userId,characterId:attacker.character?.id??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,input,turnSequence:combat.turnSequence ?? 0,effectId:inspiration.effectId,sides:inspiration.sides,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+        const pendingWeapon: WeaponInspirationCheckpoint = {recibos:options.cuttingWordsReceipts,...(attacker.character?{}:{entity:inspirationEntity,sourceRecordHash:weaponTargetHash((await loadCombatById(combat.id,db)).combatants.find(u=>u.id===attacker.id)!)}),...(options.inspirationOpportunityId ? {opportunityId:options.inspirationOpportunityId} : {}),pauseCombatVersion:combat.version,sourceVersion:attacker.character?(await db.character.findUniqueOrThrow({where:{id:attacker.character.id},select:{version:true}})).version:(await db.combatant.findUniqueOrThrow({where:{id:attacker.id},select:{mechanicalVersion:true}})).mechanicalVersion,targetRecordHash:weaponTargetHash(target),status:'pending',version:1,ownerUserId:attacker.character?.userId??actor.userId,characterId:attacker.character?.id??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,input,turnSequence:combat.turnSequence ?? 0,effectId:inspiration.effectId,sides:inspiration.sides,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal,...(manobra?{manobra}:{})};
         if(options.onInspirationPending)await options.onInspirationPending(db);
         const dto=toCombatDto(await loadCombatById(combat.id,db),'MASTER');
         return {combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWeapon};
       }
     }
+    const semResultadoNatural = !automaticOutcome.autoMiss && !automaticOutcome.autoHit && !automaticOutcome.critical;
+    const precisaoEncerrada = continuation?.checkpoint.decisao === 'precision' || continuation?.checkpoint.precisaoEncerrada;
+    const recursoPreciso = attacker.character && !manobra && !precisaoEncerrada &&
+      target.spatialVisibility !== 'master-only' && bardWindowSupported && semResultadoNatural &&
+      conheceManobra(attacker.character, 'precision-attack') &&
+      characterAdjustments(attacker.character).resources.some(item => item.id === 'superiority-dice' && item.remaining > 0)
+      ? dadoDeSuperioridade(attacker.character, 'precision-attack') : null;
+    if (recursoPreciso) {
+      const live = await loadCombatById(combat.id, db);
+      const fonte = live.combatants.find(item => item.id === attacker.id)!;
+      const destino = live.combatants.find(item => item.id === target.id)!;
+      const pai = (options.operationInput ?? input).operationId;
+      const recibos = [...new Set([...(options.cuttingWordsReceipts ?? []), ...(continuation ? [continuation.operationId] : [])])];
+      const pendingWeapon: WeaponInspirationCheckpoint = {
+        ...(bardOpportunity ? { opportunityId: bardOpportunity } : {}),
+        decisao: 'precision', recibos, effectId: 'precision-attack', status: 'pending', version: 1,
+        ownerUserId: attacker.character!.userId, characterId: attacker.character!.id, attackerId: attacker.id,
+        targetId: target.id, attackerName: attacker.name, attackName: attack.name, pauseCombatVersion: combat.version,
+        sourceVersion: fonte.character!.version, targetRecordHash: weaponTargetHash(destino), input,
+        turnSequence: combat.turnSequence ?? 0, sides: recursoPreciso.perfil.faces, attack, selection: attackSelection,
+        effectDice, effectBonusTotal, ammoBonus, targetArmorClass, critThreshold, attackTotal,
+      };
+      if (bardOpportunity) await db.reactionOpportunity.update({
+        where: { id: bardOpportunity }, data: { resolution: { kind: 'attack-inspiration', operationId: pai, attackId: input.attackId } },
+      });
+      const dto = toCombatDto(live, 'MASTER');
+      for (const id of recibos) await db.combatOperation.updateMany({
+        where: { combatId: combat.id, operationId: id },
+        data: { snapshot: { combat: hideMasterPrivateState(dto), result: null } as unknown as Prisma.InputJsonValue },
+      });
+      return { combat: actor.role === 'MASTER' ? dto : hideMasterPrivateState(dto), result: null, pendingWeapon };
+    }
     // A decisão de Inspiração precede esta janela. Nenhum veredito ou dano saiu ainda.
     if(target.spatialVisibility!=='master-only'&&!options.cuttingWordsResolved&&bardWindowSupported&&!automaticOutcome.autoMiss&&!automaticOutcome.autoHit&&!automaticOutcome.critical){
       const liveCombat=await loadCombatById(combat.id,db),liveSource=liveCombat.combatants.find(u=>u.id===attacker.id)!,liveTarget=liveCombat.combatants.find(u=>u.id===target.id)!;
       const parentId=(options.operationInput??input).operationId;
-      const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+      const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),precisaoEncerrada,valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal,...(manobra?{manobra}:{})};
       const pendingWords:CuttingWordsCheckpoint={status:'pending',base,actor,sourceHash:weaponTargetHash(liveSource),receipts:[...new Set([...(continuation?[continuation.operationId]:[]),parentId])]};
       if(await openCuttingWords(db,liveCombat,attacker.id,parentId,pendingWords)){
         if(options.onInspirationPending)await options.onInspirationPending(db);
@@ -2003,7 +2054,7 @@ export async function resolveAttack<TReaction = never>(
     }
     const valorBase=async()=>{
       const live=await loadCombatById(combat.id,db),source=live.combatants.find(u=>u.id===attacker.id)!,dest=live.combatants.find(u=>u.id===target.id)!;
-      const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:source.character?.version??source.creature?.version??0,targetRecordHash:weaponTargetHash(dest),input,turnSequence:combat.turnSequence??0,effectId:'valor',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};return{live,base};
+      const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),precisaoEncerrada,valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:source.character?.version??source.creature?.version??0,targetRecordHash:weaponTargetHash(dest),input,turnSequence:combat.turnSequence??0,effectId:'valor',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal,...(manobra?{manobra}:{})};return{live,base};
     };
     if(!options.valorResolved&&!continuation?.checkpoint.valorArmorHandled&&bardWindowSupported&&!automaticOutcome.autoMiss&&!automaticOutcome.autoHit&&!automaticOutcome.critical){
       const{live,base}=await valorBase(),parentId=(options.operationInput??input).operationId;
@@ -2085,7 +2136,7 @@ export async function resolveAttack<TReaction = never>(
       for (let index = 0; index < specs.length; index += 1) {
         const spec = specs[index];
         // Parcela vazia (sem dados e sem bônus) não entra no log nem no dano.
-        if (damageIsEmpty(spec)) continue;
+        if (damageIsEmpty(spec) && !(index === 0 && manobra?.id === 'lunging-attack')) continue;
 
         // A expressão textual é derivada só para a rolagem (o crítico dobra os
         // DADOS da parcela e o modificador entra uma vez).
@@ -2103,6 +2154,12 @@ export async function resolveAttack<TReaction = never>(
         // outro tipo (ex.: fogo). O rótulo é montado aqui, não no frontend.
         const isPrimary = index === 0;
         const breakdownParts: DamagePartPayload[] = [];
+        if (isPrimary && manobra?.id === 'lunging-attack') {
+          const dados = critical ? [manobra.dado, rollDie(manobra.faces)] : [manobra.dado];
+          const total = dados.reduce((soma, dado) => soma + dado, 0);
+          componentTotal += total;
+          breakdownParts.push({ source: 'extra', label: 'Ataque Estendido', dice: `${dados.length}d${manobra.faces}`, rolls: dados, value: total });
+        }
         if (spec.count > 0 && spec.sides > 0) {
           breakdownParts.push({
             source: isPrimary ? 'weapon' : 'extra',
@@ -2246,7 +2303,7 @@ export async function resolveAttack<TReaction = never>(
       if((!options.cuttingWordsDamage||options.offerCuttingWordsDamage) && target.spatialVisibility!=='master-only'&&bardWindowSupported && pendingComponents.some(c=>c.rawAmount>0)&&rolls.some(r=>r.kind==='damage'&&r.rolls.length>0)){
         const liveCombat=await loadCombatById(combat.id,db),liveSource=liveCombat.combatants.find(u=>u.id===attacker.id)!,liveTarget=liveCombat.combatants.find(u=>u.id===target.id)!;
         const parentId=(options.operationInput??input).operationId;
-        const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal};
+        const base:WeaponInspirationCheckpoint={...(bardOpportunity?{opportunityId:bardOpportunity}:{}),precisaoEncerrada,valorArmorHandled:continuation?.checkpoint.valorArmorHandled,status:'pending',version:1,ownerUserId:attacker.ownerUserId??actor.userId,characterId:attacker.characterId??attacker.id,attackerId:attacker.id,targetId:target.id,attackerName:attacker.name,attackName:attack.name,pauseCombatVersion:combat.version,sourceVersion:liveSource.character?.version??liveSource.creature?.version??0,targetRecordHash:weaponTargetHash(liveTarget),input,turnSequence:combat.turnSequence??0,effectId:'cutting-words',sides:6,attack,selection:attackSelection,effectDice,effectBonusTotal,ammoBonus,targetArmorClass,critThreshold,attackTotal,...(manobra?{manobra}:{})};
         const pendingWords:CuttingWordsCheckpoint={status:'pending',base,actor,sourceHash:weaponTargetHash(liveSource),receipts:[...new Set([...(options.cuttingWordsReceipts??[]),...(continuation?[continuation.operationId]:[]),parentId])],damage:{components:pendingComponents,breakdowns:pendingBreakdowns,rolls:rolls.filter(r=>r.kind==='damage'),sneak:sneakAttackResult}};
         if(await openCuttingWords(db,liveCombat,attacker.id,parentId,pendingWords)){
           if(options.onInspirationPending)await options.onInspirationPending(db);

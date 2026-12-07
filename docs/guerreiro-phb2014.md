@@ -111,7 +111,18 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   novo valor for maior. Para NPCs, o Mestre confirma os sentidos e aplica
   os pontos informados pelo servidor. A suíte isolada verificou gasto único,
   replay, privacidade e a reserva, e o Chromium conferiu os dois controles.
-- As outras 15 manobras e os cards de decisão contextuais seguem pendentes.
+- Ataque Estendido amplia em 5 pés o alcance de um único ataque de arma
+  corpo a corpo e acrescenta o dado ao dano no acerto, inclusive no crítico.
+- Ataque Preciso pode ser escolhido antes do d20 ou na janela posterior de
+  decisão, depois da Inspiração de Bardo e antes de Palavras de Interrupção.
+  O dado soma ao ataque sem mudar o resultado natural nem o dano. A decisão
+  é persistida e respeita o limite de uma manobra por ataque. A suíte isolada
+  verificou alcance, crítico, falha natural, ordem das decisões e replay.
+  O Chromium conferiu o seletor contextual e o card de resolução.
+- A continuidade do Mestre da Batalha começa no checkpoint de ataque de
+  arma em `weapon-inspiration.service.ts`: oferecer as manobras de acerto
+  depois de confirmar o acerto e antes do dano, reutilizando o consumo de
+  Superioridade. Restam 13 manobras e a validação integral da classe.
 
 ### Cavaleiro Arcano
 

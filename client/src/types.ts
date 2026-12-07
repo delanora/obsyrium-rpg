@@ -2467,6 +2467,7 @@ export interface CombatantDto {
   turnEconomy: TurnEconomy;
   arcaneChargeAvailable?: boolean;
   rallyKnown?: boolean;
+  attackManeuvers?: ('lunging-attack' | 'precision-attack')[];
   abilities?: CreatureAbility[];
   abilityUses?: Record<string, number>;
   id: string;
@@ -3448,7 +3449,7 @@ export interface CombatResolutionCardDto {
   protection?: { id: string; combatId: string; version: number; canUse: boolean; canDecline: boolean; canConfirm: boolean; canCancel: boolean };
   cuttingWords?: {id:string;operationId:string;combatId:string;combatVersion:number;characterId:string;characterVersion:number;name:string;ownerUserId:string|null;rollerName:string;attackName:string;privateRoll?:boolean;total:number|null;natural:number|null;sides:number;canUse:boolean;canDecline:boolean;canConfirm:boolean;canCancel:boolean;needsConfirmation:boolean;context?:'attack'|'check'|'damage';damageComponents?:{index:number;type:string|null;total:number}[]};
   combatInspiration?:{combatId:string;combatVersion:number;operationId:string;characterVersion:number;beneficiaryId:string;ownerUserId:string|null;critical:boolean;canDecide:boolean;canCancel:boolean;kind:'armor'|'damage';sides:number;total:number;natural:number;label:string;components:{index:number;type:string|null;total:number}[]};
-  inspirationDecision?: { indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { precision?: boolean; indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: 'skill' | 'ability' | 'save'; key: string; dc: number | null };
   id: string;
   kind: CombatResolutionKind;

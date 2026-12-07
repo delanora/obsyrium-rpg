@@ -1,7 +1,7 @@
 import type { Character, CombatantDto } from '../types';
 import type { CombatHotbarEntry } from './hotbar';
 
-export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm' | 'battle-magic' | 'arcane-charge' | 'rally';
+export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm' | 'battle-magic' | 'arcane-charge' | 'rally' | 'attack-maneuvers';
 /** Apresentação apenas: posse, saldo e efeitos são revalidados pelo executor. */
 export function resourceHotbarEntries(character: Character | null | undefined, own: CombatantDto | null, ownTurn: boolean): CombatHotbarEntry[] {
   if (!character) return [];
@@ -31,6 +31,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
   const extra:[ExecutableResourceId,string,CombatHotbarEntry['cost'],CombatHotbarEntry['icon'],boolean][]=[
     ['arcane-charge','Carga Arcana','other','sparkle',!!has('arcane-charge')],
     ['rally','Reunir','bonus-action','heart',own?.rallyKnown === true],
+    ['attack-maneuvers','Manobras de Ataque','other','sword',Boolean(own?.attackManeuvers?.length)],
     ['battle-magic',ataqueConjuracao,'bonus-action','sword',!!ataqueConjuracao],
     ['countercharm','Contra-encanto','action','music',!!has('countercharm')],
     ['reckless-attack','Ataque Descuidado','other','sword',!!has('reckless-attack')],
@@ -45,11 +46,12 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
     detail: id === 'battle-magic' ? 'Ataque após conjuração, conforme o histórico do turno.'
       : id === 'arcane-charge' ? 'Teleporte de até 9 m após Surto de Ação.'
       : id === 'rally' ? `${dados?.remaining ?? 0} dado(s) de superioridade. Concede PV temporários a um aliado.`
+      : id === 'attack-maneuvers' ? `${dados?.remaining ?? 0} dado(s) de superioridade. Escolha a manobra para o ataque.`
       : id === 'countercharm' ? 'Arte do Bardo.' : 'Recurso do Bárbaro.',
     disabledReason: !ownTurn ? 'Aguarde seu turno.'
       : character.hpCurrent <= 0 || character.conditionEffects.incapacitated ? 'O personagem não pode agir.'
       : id === 'arcane-charge' && !own?.arcaneChargeAvailable ? 'Aguardando uma oportunidade de Surto de Ação.'
-      : id === 'rally' && !dados?.remaining ? 'Sem dados de superioridade.'
+      : (id === 'rally' || id === 'attack-maneuvers') && !dados?.remaining ? 'Sem dados de superioridade.'
       : (id === 'battle-magic' || id === 'rally') && own?.turnEconomy?.bonusActionUsed ? 'Ação Bônus já utilizada.' : undefined,
   }));
   return [...base,...caracteristicas];
@@ -59,6 +61,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
 export async function executeHotbarResource(id: string, version: number, combatId: string) {
   if (id === 'arcane-charge') return { arcaneCharge: true };
   if (id === 'rally') return { rally: true };
+  if (id === 'attack-maneuvers') return { attackManeuvers: true };
   if (['rage','reckless-attack','frenzy','intimidating-presence','eagle-dash','wolf-knockdown','eagle-flight-start'].includes(id)) return { barbarian: true };
   if (id === 'countercharm'||id==='battle-magic') return {bardPerformance:true};
   if (id === 'bardic-inspiration') return { bardicInspiration: true };

@@ -139,6 +139,7 @@ export interface CombatantDto {
   turnEconomy: TurnEconomy;
   arcaneChargeAvailable?: boolean;
   rallyKnown?: boolean;
+  attackManeuvers?: ('lunging-attack' | 'precision-attack')[];
   legendary?: LegendaryPoolDto | null;
   abilities?: CreatureAbility[];
   abilityUses?: Record<string, number>;
@@ -425,6 +426,10 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
     turnEconomy: combatantMovementEconomy(combatant),
     ...(combatant.character && manobrasConhecidas(combatant.character.classes, combatant.character.classState).includes('rally')
       ? { rallyKnown: true } : {}),
+    ...(combatant.character ? {
+      attackManeuvers: manobrasConhecidas(combatant.character.classes, combatant.character.classState)
+        .filter((id): id is 'lunging-attack' | 'precision-attack' => id === 'lunging-attack' || id === 'precision-attack'),
+    } : {}),
     ...(combatant.character && economyOf(combatant.turnEconomy).actionSurgeUsed ? {
       arcaneChargeAvailable: !economyOf(combatant.turnEconomy).arcaneChargeUsed &&
         getMulticlassFeatures(normalizeClassEntries(combatant.character.classes)).some(feature => feature.id === 'arcane-charge'),

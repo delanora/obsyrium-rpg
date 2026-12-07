@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { createApp } from '../http/app.js';
 import { signToken } from '../lib/jwt.js';
@@ -38,6 +39,8 @@ import { parseSpellResolutionSnapshot } from '../modules/spells/execution/spell-
 import { resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-attack.service.js';
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
 import { useLegendaryAction } from '../modules/combat/legendary.service.js';
+import { decideWeaponInspiration } from '../modules/combat/weapon-inspiration.service.js';
+import { pendingWeaponOperation, weaponCheckpoint } from '../modules/combat/weapon-inspiration.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -176,6 +179,7 @@ const usuarios: string[] = [];
 const combates: string[] = [];
 const conjuracoes: string[] = [];
 const fontesDeGolpe: string[] = [];
+const outrosEfeitos: string[] = [];
 const fixture = randomUUID();
 const magiaDeFixture = 'fixture.warrior.protection';
 const regiao = await prisma.region.create({ data: { name: fixture } });
@@ -688,8 +692,52 @@ try {
   assert.equal(await gastoLendario(), 1);
   assert.ok('result' in (await useLegendaryAction(ator, ataqueLendario)));
   console.log('Proteção especial: retomada de movimento e custo de ataque lendário aprovados.');
+  await prisma.combatant.update({ where: { id: npcAliado.id }, data: { initiative: null } });
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 0, legendaryWindow: Prisma.DbNull } });
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classes: [mestreDaBatalha(3)], classState: { choices: { maneuvers: ['lunging-attack', 'precision-attack'] } },
+  } });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { spatialPosition: { xFeet: 15, yFeet: 5 } } });
+  const rearmarAtaque = () => prisma.combatant.update({ where: { id: corpo.id }, data: { turnEconomy: onTurnStart(9) } });
+  await rearmarAtaque();
+  await assert.rejects(resolveAttack(jogador, await atacando(), { roll: () => 20 }), /fora do alcance/);
+  const estender = { ...await atacando(), fighterManeuver: 'lunging-attack' as const };
+  const estendido = await resolveAttack(jogador, estender, { roll: () => 20 });
+  assert.ok(estendido.result?.critical && estendido.result.range?.reachFeet === 10);
+  assert.equal(estendido.result.components[0]?.breakdown.parts.find(parte => parte.label === 'Ataque Estendido')?.rolls.length, 2);
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { spatialPosition: { xFeet: 10, yFeet: 5 } } });
+  await rearmarAtaque();
+  const precisoAntes = await resolveAttack(jogador, { ...await atacando(), fighterManeuver: 'precision-attack' }, { roll: () => 1 });
+  assert.equal(precisoAntes.result?.hit, false);
+  assert.ok(precisoAntes.result!.attackTotal > 1 + precisoAntes.result!.attackBonus);
+  await rearmarAtaque();
+  const inspiracao = await prisma.effectInstance.create({ data: {
+    definitionId: 'feature.bardic-inspiration.d6', sourceType: 'feature', label: 'Inspiração fixture',
+    sourceEntityKind: 'character', sourceEntityId: fichaMestre.id, targetEntityKind: 'character', targetEntityId: ficha.id,
+    modifiers: [], conditions: [],
+  } });
+  outrosEfeitos.push(inspiracao.id);
+  const testeManobra = await atacando();
+  assert.equal((await resolveAttack(jogador, testeManobra, { roll: () => 12 })).inspirationPending, true);
+  const usarDepois = async (id: string) => decideWeaponInspiration(jogador, tabuleiro.id, id, {
+    expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
+    expectedTestVersion: 1, operationId: randomUUID(), useInspiration: true,
+  });
+  const preBardo = await pendingWeaponOperation(prisma, tabuleiro.id);
+  assert.equal(weaponCheckpoint(preBardo?.snapshot)?.effectId, inspiracao.id);
+  await usarDepois(preBardo!.operationId);
+  const prePreciso = await pendingWeaponOperation(prisma, tabuleiro.id);
+  assert.equal(weaponCheckpoint(prePreciso?.snapshot)?.decisao, 'precision');
+  const astuto = await usarDepois(prePreciso!.operationId);
+  assert.equal(astuto.result?.attackRoll, 12);
+  const totalComDoisDados = astuto.result!.attackTotal - astuto.result!.attackBonus - 12;
+  assert.ok(totalComDoisDados >= 2 && totalComDoisDados <= 14);
+  assert.equal((await resolveAttack(jogador, testeManobra)).result?.attackTotal, astuto.result!.attackTotal);
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 3);
+  console.log('Ataque Estendido e Preciso: alcance, crítico, natural, Inspiração e recibo aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
+  await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });
   delete SPELL_EXECUTION_DEFINITIONS[magiaDeFixture];
   const gruposDeMagia = await prisma.spellCast.findMany({
     where: { id: { in: conjuracoes }, effectGroupId: { not: null } },

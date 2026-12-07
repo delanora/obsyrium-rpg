@@ -10,6 +10,7 @@ import { consumeEntityInspirationForRoll } from '../effects/inspiration-consumpt
 import type { DiceRollDto } from '../dice/dice.dto.js';
 import { appendCombatJournal } from './combat-journal.js';
 import { publishEffects } from '../effects/effects.service.js';
+import { gastarDadoDeSuperioridade } from '../characters/combat-superiority.service.js';
 
 export const weaponInspirationDecisionSchema=z.object({useInspiration:z.boolean(),expectedVersion:z.number().int().nonnegative(),expectedTestVersion:z.literal(1),expectedCombatVersion:z.number().int().nonnegative(),operationId:z.string().uuid()}).strict();
 export const weaponInspirationCancelSchema=weaponInspirationDecisionSchema.pick({expectedCombatVersion:true,operationId:true});
@@ -39,6 +40,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
     : undefined;
   const response=await resolveAttack<OpportunitySettlement>(actor,checkpoint.input,{
     operationType:'weapon-inspiration-decision',operationInput,inspirationContinuation:continuation,
+    cuttingWordsReceipts: checkpoint.recibos,
     forcedReaction:!!checkpoint.opportunityId,
     onResolved,
     beforeAttack:async({db,combat})=>{
@@ -52,6 +54,15 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
       if (sourceVersion!==input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.',409,'CONFLICT');
       if(live.opportunityId)await assertInspiredOpportunity(db,combat,live.opportunityId,attackOperationId,live.attackerId,live.targetId);
       if (input.useInspiration) {
+        if (live.decisao === 'precision') {
+          const ficha = await db.character.findUniqueOrThrow({ where: { id: live.characterId } });
+          const gasto = await gastarDadoDeSuperioridade(db, ficha, 'precision-attack');
+          continuation.inspirationDie = { sides: gasto.faces, value: gasto.dado, sign: 1 };
+          continuation.checkpoint.manobra = { id: 'precision-attack', faces: gasto.faces, dado: gasto.dado };
+          await appendCombatJournal({ combatId, actorName: ficha.name, action: 'precision-attack',
+            message: `Ataque Preciso · +${gasto.dado} (d${gasto.faces}) à jogada de ataque.` }, db);
+          return;
+        }
         const originalRoll: DiceRollDto={id:attackOperationId,actorUserId:actor.userId,clientId:null,actorName:live.attackerName,kind:'free',label:live.attackName,dice:[],bonus:0,total:live.attackTotal,advantage:false,disadvantage:false,isPrivate:false,crit:false,lucky:false,at:new Date().toISOString()};
         const inspired=await consumeEntityInspirationForRoll(db,live.entity??{kind:'character',id:live.characterId},input.expectedVersion,live.effectId,originalRoll);
         const die=inspired.effectModifiers!.dice.at(-1)!;continuation.inspirationDie={sides:die.sides,value:die.value,sign:die.sign};
@@ -75,7 +86,8 @@ export async function cancelWeaponInspiration(actor: CombatActor, combatId:strin
     await appendCombatJournal({combatId,actorName:actor.username,action:'weapon-inspiration-cancel',message:'Ataque cancelado pelo Mestre após o d20; Ação, Reação e munição já gastas permanecem consumidas.'},db);
     if(checkpoint.opportunityId)await cancelInspiredOpportunity(db,combat,checkpoint.opportunityId,attackOperationId,segment=>{movementVisual=segment;});
     const dto=toCombatDto(await loadCombatById(combatId,db),'MASTER');
-    await db.combatOperation.update({where:key,data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});
+    await db.combatOperation.updateMany({where:{combatId,operationId:{in:[attackOperationId,...(checkpoint.recibos??[])]}},
+      data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});
     return{combat:dto};
   });
   if(movementVisual)await publishContinuationVisual(combatId,movementVisual,input.operationId);

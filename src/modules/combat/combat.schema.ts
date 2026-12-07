@@ -46,6 +46,7 @@ export const combatOperationSchema = z.object({
 });
 
 export const attackSchema = combatOperationSchema.extend({
+  fighterManeuver: z.enum(['lunging-attack', 'precision-attack']).optional(),
   barbarianBonusAttack:z.boolean().optional(),
   bardBattleMagic:z.boolean().optional(),
   attackActionId: z.string().min(1).optional(),

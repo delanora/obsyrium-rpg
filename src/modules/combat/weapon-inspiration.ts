@@ -30,8 +30,16 @@ export interface WeaponInspirationCheckpoint {
   effectDice: { sides: number; value: number; sign: 1 | -1 }[]; effectBonusTotal: number;
   ammoBonus: { attackBonus: number; damageBonus: number }; targetArmorClass: number; critThreshold: number;
   attackTotal: number;
+  manobra?: { id: 'lunging-attack' | 'precision-attack'; faces: number; dado: number };
+  decisao?: 'precision';
+  precisaoEncerrada?: boolean;
+  recibos?: string[];
 }
 const checkpointSchema=z.object({
+  manobra:z.object({id:z.enum(['lunging-attack','precision-attack']),faces:z.number().int(),dado:z.number().int()}).optional(),
+  decisao:z.literal('precision').optional(),
+  precisaoEncerrada:z.boolean().optional(),
+  recibos:z.array(z.string()).optional(),
   entity:entitySchema.optional(),
   sourceRecordHash:z.string().optional(),
   valorArmorHandled:z.boolean().optional(),

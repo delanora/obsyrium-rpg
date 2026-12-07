@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AttackManeuverPicker, type AttackManeuver } from './AttackManeuverPicker';
 import { Icon } from '../../components/Icon';
 import { Portrait } from '../../components/Portrait';
 import {
@@ -163,8 +164,10 @@ interface CombatActionPanelProps {
   /** Prontidão de execução sobe para o grid habilitar/desabilitar o menu. */
   onReadyChange?: (ready: boolean) => void;
   barbarianBonusAttack?: boolean;
+  fighterManeuver?: AttackManeuver | '';
   busy: boolean;
   onAttack: (input: {
+    fighterManeuver?: AttackManeuver;
     barbarianBonusAttack?: boolean;
     prepared?: boolean;
     attackActionId?: string;
@@ -197,6 +200,7 @@ export function CombatActionPanel({
   sneakAttackFor,
   inventory,
   barbarianBonusAttack = false,
+  fighterManeuver,
   variant = 'default',
   preset = null,
   targetCombatantId,
@@ -224,6 +228,8 @@ export function CombatActionPanel({
   const [rollMode, setRollMode] = useState<RollMode>('normal');
   const [adjacentAlly, setAdjacentAlly] = useState(false);
   const [prepared, setPrepared] = useState(false);
+  const [manobraLocal, setManobraLocal] = useState<AttackManeuver | ''>('');
+  useEffect(() => setManobraLocal(''), [combat.id, combat.currentCombatantId, combat.round, attacker?.id]);
   // Efeitos OPCIONAIS de ataque (6.5G): o servidor deriva quais existem para
   // este atacante; a UI só oferece a escolha (desmarcada por padrão).
   const [effectOptions, setEffectOptions] = useState<EffectOptionalModifierDto[]>([]);
@@ -335,10 +341,13 @@ export function CombatActionPanel({
   const continuation = economy?.attackAction && economy.attackAction.attacksMade < economy.attackAction.attacksAllowed ? economy.attackAction.attackActionId : undefined;
   const offhand = attackId.startsWith('offhand:');
   const executingPrepared = prepared && hasReady;
+  const manobra = fighterManeuver ?? manobraLocal;
+  const manobraValida = !manobra || (!!attacker?.attackManeuvers?.includes(manobra) &&
+    (manobra !== 'lunging-attack' || (!selectedAttack?.ranged && selectedAttack?.reachFeet != null)));
   const available = executingPrepared
     ? Boolean(economy?.ready && economy.reactionAvailable && !offhand)
     : combat.currentCombatantId === attacker?.id && Boolean(economy && (barbarianBonusAttack ? !economy.bonusActionUsed && !selectedAttack?.ranged && attackId !== 'unarmed' && !offhand : offhand ? !economy.bonusActionUsed : multiattack || continuation || economy.actionsUsed < economy.actionsGranted));
-  const ready = Boolean(attacker && selectedAttack && targetId) && !ammoMissing && available && Boolean(attacker?.conditionEffects.canAct);
+  const ready = Boolean(attacker && selectedAttack && targetId) && !ammoMissing && available && manobraValida && Boolean(attacker?.conditionEffects.canAct);
 
   /**
    * ENVIO ÚNICO do ataque. O botão "Rolar ataque" e o CONFIRMAR do grid (duplo
@@ -350,6 +359,7 @@ export function CombatActionPanel({
     if (!ready || busy) return;
     onAttack({
       attackId,
+      ...(manobra ? { fighterManeuver: manobra } : {}),
       ...(barbarianBonusAttack ? { barbarianBonusAttack: true } : executingPrepared ? { prepared: true } : multiattack ? {multiattackId:multiattack.id} : !offhand && continuation ? { attackActionId: continuation } : {}),
       targetCombatantId: targetId,
       advantage: mode === 'advantage',
@@ -361,6 +371,7 @@ export function CombatActionPanel({
         ? { selectedEffectModifiers: selectedEffects }
         : {}),
     });
+    if (fighterManeuver === undefined) setManobraLocal('');
   }
 
   /**
@@ -440,6 +451,8 @@ export function CombatActionPanel({
           Executar ataque preparado (Reação; confirme o gatilho com o Mestre)
         </label>
       ) : null}
+      {attacker?.attackManeuvers?.length ? <AttackManeuverPicker opcoes={attacker.attackManeuvers}
+        value={manobraLocal} disabled={busy} onChange={setManobraLocal}/> : null}
       {!attacker ? (
         <p className="empty-hint">Escolha o atacante para ver os ataques.</p>
       ) : availableAttacks.length === 0 ? (

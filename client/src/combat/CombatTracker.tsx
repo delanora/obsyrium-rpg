@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api';
 import { ArcaneChargeDialog } from './components/ArcaneChargeDialog';
 import { RallyDialog } from './components/RallyDialog';
+import { AttackManeuverPicker, type AttackManeuver } from './components/AttackManeuverPicker';
 import { standUp as standUpRequest } from '../mechanicalApi';
 import { Icon, type IconName } from '../components/Icon';
 import { fetchDeath, rollNpcDeathSave } from '../deathApi';
@@ -333,6 +334,9 @@ export function CombatTracker({
   const [bardPerformanceOpen,setBardPerformanceOpen]=useState(false);
   const [arcaneChargeOpen, setArcaneChargeOpen] = useState(false);
   const [rallyOpen, setRallyOpen] = useState(false);
+  const [maneuversOpen, setManeuversOpen] = useState(false);
+  const [attackManeuver, setAttackManeuver] = useState<AttackManeuver | ''>('');
+  useEffect(() => { setManeuversOpen(false); setAttackManeuver(''); }, [combat.id, combat.currentCombatantId, combat.round]);
   useEffect(() => setArcaneChargeOpen(false), [combat.id, combat.currentCombatantId, combat.round]);
   useEffect(() => setRallyOpen(false), [combat.id, combat.currentCombatantId, combat.round]);
   const [bardicInspirationOpen, setBardicInspirationOpen] = useState(false);
@@ -356,6 +360,7 @@ export function CombatTracker({
       const result = await executeHotbarResource(sourceId, resourceCharacter.version, combat.id);
       if (result.arcaneCharge) setArcaneChargeOpen(true);
       if (result.rally) setRallyOpen(true);
+      if (result.attackManeuvers) setManeuversOpen(true);
       if(result.bardPerformance)setBardPerformanceOpen(true);
       if (result.bardicInspiration) setBardicInspirationOpen(true);
       if (result.barbarian) setBarbarianOpen(true);
@@ -1032,6 +1037,8 @@ export function CombatTracker({
         // do servidor NÃO encerram nada (o `catch` abaixo), então alvo, modo e
         // painel continuam montados para o jogador tentar de novo.
         setFrenzyAttack(false);
+        setAttackManeuver('');
+        setManeuversOpen(false);
         if (hotbarPick) endAttackFlow();
       } catch (error) {
         onError(error instanceof Error ? error.message : 'Falha na rolagem.');
@@ -1971,9 +1978,18 @@ export function CombatTracker({
         `null` o grid não teria o que executar.
       */}
       {frenzyAttack ? <div className="combat-frenzy-hint" role="status">Frenesi: escolha uma arma corpo a corpo e o alvo na Hotbar. <button className="btn btn-small" onClick={() => setFrenzyAttack(false)}>Cancelar</button></div> : null}
+      {maneuversOpen && isMyTurn && myCombatant?.attackManeuvers?.length ? (
+        <div className="combat-frenzy-hint">
+          <AttackManeuverPicker opcoes={myCombatant.attackManeuvers} value={attackManeuver}
+            onChange={setAttackManeuver} disabled={busy} />
+          <p>Escolha a arma na Hotbar e então o alvo.</p>
+          <button className="btn btn-small" onClick={() => { setAttackManeuver(''); setManeuversOpen(false); }}>Fechar</button>
+        </div>
+      ) : null}
       {!isMaster && myCombatant && hotbarPick ? (
         <CombatActionPanel
           barbarianBonusAttack={frenzyAttack}
+          fighterManeuver={attackManeuver}
           variant="headless"
           combat={combat}
           attacker={myCombatant}

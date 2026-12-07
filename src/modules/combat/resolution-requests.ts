@@ -87,7 +87,7 @@ export interface CombatResolutionCardDto {
   protection?: Awaited<ReturnType<typeof cardsProtecao>>[number];
   cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
   combatInspiration?:NonNullable<Awaited<ReturnType<typeof import('./valor-inspiration.js').valorCard>>>;
-  inspirationDecision?: { indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { precision?: boolean; indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number | null };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
   id: string;
@@ -404,9 +404,9 @@ export async function resolutionRequestsForCombat(
     const sourceVersion=weapon.entity?(await prisma.combatant.findUniqueOrThrow({where:{id:weapon.entity.id}})).mechanicalVersion:(await prisma.character.findUnique({where:{id:weapon.characterId},select:{version:true}}))?.version??0;
     requests.push({id:`weapon-inspiration:${pendingAttack.operationId}`,kind:'attack-inspiration',status:'pending',
       target:{...(weapon.entity??{kind:'character' as const,id:weapon.characterId}),name:weapon.attackerName,ownerUserId:weapon.entity?null:weapon.ownerUserId},title:weapon.attackName,
-      shortDescription:'Combate pausado — decida sobre a Inspiração antes de concluir o ataque.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
+      shortDescription:weapon.decisao === 'precision' ? 'O d20 já foi rolado. Decida sobre Ataque Preciso antes do resultado.' : 'Combate pausado — decida sobre a Inspiração antes de concluir o ataque.',ability:null,phase:null,optional:false,canResolve:true,actions:[],presentation:{tone:'arcane',icon:'sparkle'},counters:null,
       reference:{pendingId:null,entity:weapon.entity??{kind:'character',id:weapon.characterId}},createdAt:at,
-      inspirationDecision:{weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:sourceVersion,canDecide:weapon.entity?actor.role==='MASTER':weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
+      inspirationDecision:{precision:weapon.decisao === 'precision',weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:sourceVersion,canDecide:weapon.entity?actor.role==='MASTER':weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
   const magicCast=await pendingMagicAttack(prisma,combatId);
   const magic=magicCheckpoint(magicCast?.resolutionSnapshot);
