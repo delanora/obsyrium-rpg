@@ -126,10 +126,21 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   A suíte verificou privacidade da decisão, dano suspenso, duplo envio,
   composição com desvantagem, consumo em uma única ocorrência e expiração.
   O Chromium conferiu a ação do card.
-- A continuidade parte da janela de Ataque Distrativo em
-  `resolveAttack` e `decideWeaponInspiration`. Generalizar a escolha para
-  Ameaçador e Derrubar e enfileirar as salvaguardas canônicas depois do
-  dano. Restam 12 manobras e a validação integral da classe.
+- Ameaçador, Provocador e Derrubar reutilizam a janela de acerto. O
+  Guerreiro escolhe uma manobra e pode definir Força ou Destreza para a CD.
+  Depois do dano, o servidor abre a salvaguarda canônica. Ameaçador aplica
+  medo respeitando imunidades. Provocador impõe desvantagem a ataques contra
+  outras criaturas, inclusive mágicos. Derrubar só pede salvaguarda para
+  tamanho Grande ou menor e integra o comando de se levantar.
+- O smoke verificou gasto único, recusa de manobra indisponível, a CD
+  escolhida, resultado da salvaguarda, imunidade, tamanho, alvos do
+  Provocador, expiração e a remoção da condição ao se levantar. Typechecks
+  e builds isolados passaram. O Chromium conferiu a escolha e a CD. A
+  regressão de apresentações do Bardo aprovou 58 verificações.
+- Próximo ponto de continuidade: executar Ataque de Finta no serviço
+  `battle-master-maneuvers.service.ts`, consumindo a marca no primeiro
+  ataque elegível em `resolveAttack` e `resolveAttackDamageSpell`.
+  Restam nove manobras, o desarme com Vínculo e a validação integral.
 
 ### Cavaleiro Arcano
 

@@ -5,7 +5,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { createApp } from '../http/app.js';
 import { signToken } from '../lib/jwt.js';
-import { finalizeInitiative, nextTurn, resolveAttack, rollInitiative } from '../modules/combat/combat.service.js';
+import { finalizeInitiative, loadCombatById, nextTurn, resolveAttack, rollInitiative } from '../modules/combat/combat.service.js';
 import { aplicarSobrevivente } from '../modules/combat/fighter-turn.js';
 import { deriveAttackActionLimit, economyOf, grantActionSurge, onTurnStart, recordAttack } from '../modules/shared/action-economy.js';
 import { computeMulticlassAdjustments, getClassDefinition, normalizeClassState, pendingFeatureChoices, restoreLongRestResources, restoreShortRestResources } from '../modules/shared/classes.js';
@@ -27,6 +27,7 @@ import { useActionSurge } from '../modules/characters/action-surge.service.js';
 import { executarVinculo, opcoesVinculo } from '../modules/characters/weapon-bond.service.js';
 import { rollTableDice } from '../modules/dice/dice.service.js';
 import { attackSchema } from '../modules/combat/combat.schema.js';
+import { resolvePendingEffectSave } from '../modules/effects/hold-person.service.js';
 import { decideEffectSaveInspiration } from '../modules/effects/save-inspiration.js';
 import { concessoesArcanas } from '../modules/shared/spells/eldritch-knight-repertoire.js';
 import { cardsProtecao, decidirProtecao } from '../modules/combat/protection.service.js';
@@ -34,7 +35,8 @@ import { resolveAttackDamageSpell } from '../modules/spells/execution/attack-dam
 import { SPELL_EXECUTION_DEFINITIONS } from '../modules/spells/execution/spell-execution-registry.js';
 import { FIRE_BOLT_DEFINITION } from '../modules/spells/execution/damage-cantrips.js';
 import { magicProtectionCheckpoint } from '../modules/spells/execution/magic-inspiration-checkpoint.js';
-import { loadEntity } from '../modules/mechanical/mechanical.service.js';
+import { abrirSalvaguardaDeManobra, ataqueProvocado } from '../modules/combat/manobra-save.js';
+import { loadEntity, mutateMechanicalState } from '../modules/mechanical/mechanical.service.js';
 import { parseSpellResolutionSnapshot } from '../modules/spells/execution/spell-resolution-snapshot.js';
 import { resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-attack.service.js';
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
@@ -741,7 +743,7 @@ try {
   } });
   await prisma.character.update({ where: { id: protetor.ficha.id }, data: { classState: {} } });
   await prisma.character.update({ where: { id: outro.ficha.id }, data: { hpCurrent: 100, hpMax: 100 } });
-  const distrair = async () => {
+  const manobrar = async (manobra: 'distracting-strike' | 'goading-attack' | 'menacing-attack' | 'trip-attack') => {
     await rearmarAtaque();
     const pedido = { ...await atacando(), attackId: 'weapon:lanca' };
     const hpAntes = (await prisma.character.findUniqueOrThrow({ where: { id: outro.ficha.id } })).hpCurrent;
@@ -749,21 +751,29 @@ try {
     assert.equal(preparo.inspirationPending, true);
     assert.equal((await prisma.character.findUniqueOrThrow({ where: { id: outro.ficha.id } })).hpCurrent, hpAntes);
     const privada = await resolutionRequestsForCombat(defensorAtor, tabuleiro.id);
-    assert.ok(!privada.requests.some(card => card.inspirationDecision?.distractingStrike));
+    assert.ok(!privada.requests.some(card => card.inspirationDecision?.manobras?.some(item => item.id === manobra)));
     const dono = await resolutionRequestsForCombat(jogador, tabuleiro.id);
-    assert.ok(dono.requests.some(card => card.inspirationDecision?.distractingStrike && card.inspirationDecision.canDecide));
+    assert.ok(dono.requests.some(card => card.inspirationDecision?.manobras?.some(item => item.id === manobra) && card.inspirationDecision.canDecide));
     const resposta = {
       expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
       expectedTestVersion: 1 as const, operationId: randomUUID(), useInspiration: true,
+      manobra, atributoDaCd: 'dexterity' as const,
     };
     await assert.rejects(decideWeaponInspiration(defensorAtor, tabuleiro.id, pedido.operationId, resposta), /Somente o dono/);
+    await assert.rejects(decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, {
+      ...resposta, manobra: manobra === 'distracting-strike' ? 'trip-attack' : 'distracting-strike',
+    }), /uma das manobras/);
     const [resolvido, repetido] = await Promise.all([
       decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, resposta),
       decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, resposta),
     ]);
     assert.equal(resolvido.result?.damageRolled, repetido.result?.damageRolled);
-    assert.equal(resolvido.result?.components[0]?.breakdown.parts.find(parte => parte.label === 'Ataque Distrativo')?.rolls.length, 2);
-    const marca = await prisma.effectInstance.findFirstOrThrow({ where: { sourceId: pedido.operationId, definitionId: 'feature.distracting-strike' } });
+    assert.equal(resolvido.result?.components[0]?.breakdown.parts.find(parte => parte.dice === '2d8' && parte.source === 'extra')?.rolls.length, 2);
+    return pedido.operationId;
+  };
+  const distrair = async () => {
+    const operacao = await manobrar('distracting-strike');
+    const marca = await prisma.effectInstance.findFirstOrThrow({ where: { sourceId: operacao, definitionId: 'feature.distracting-strike' } });
     outrosEfeitos.push(marca.id);
     return marca;
   };
@@ -806,9 +816,64 @@ try {
   await passarTurno();
   assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: terceiraDistracao.id } })).endReason, 'duration-expired');
   console.log('Ataque Distrativo: decisão privada, gasto único, crítico, próximo raio e expiração aprovados.');
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classes: [mestreDaBatalha(7)], strength: 18, dexterity: 10,
+    classState: { choices: { maneuvers: ['goading-attack', 'menacing-attack', 'trip-attack'] } },
+  } });
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { hpCurrent: 350, hpMax: 350 } });
+  const resolverManobra = async (manobra: 'goading-attack' | 'menacing-attack' | 'trip-attack', total: number) => {
+    const operacao = await manobrar(manobra);
+    const pendencia = await prisma.pendingEffectSave.findUniqueOrThrow({ where: { operationId: `maneuver:${operacao}` } });
+    assert.equal(pendencia.dc, 11);
+    assert.equal(pendencia.ability, manobra === 'trip-attack' ? 'strength' : 'wisdom');
+    const resolucao = await resolvePendingEffectSave(pendencia.id, total);
+    if (resolucao.effect) outrosEfeitos.push(resolucao.effect.id);
+    assert.ok((await resolvePendingEffectSave(pendencia.id, total)).replayed);
+    return resolucao;
+  };
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { mechanicalState: { fearImmunity: 'immune' } } });
+  assert.equal((await resolverManobra('menacing-attack', 1)).effect, null);
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { mechanicalState: {} } });
+  const combateDoTamanho = await loadCombatById(tabuleiro.id);
+  const atacanteDoTamanho = combateDoTamanho.combatants.find(unit => unit.id === corpo.id)!;
+  const alvoEnorme = { ...combateDoTamanho.combatants.find(unit => unit.id === aliado.id)!, baseSize: 'huge' as const };
+  const testeTamanho = await prisma.$transaction(db =>
+    abrirSalvaguardaDeManobra(db, combateDoTamanho, atacanteDoTamanho, alvoEnorme, 'trip-attack', 10, randomUUID(), jogador.userId),
+  );
+  assert.equal(testeTamanho, null);
+  assert.equal((await resolverManobra('trip-attack', 30)).effect, null);
+  const derrubado = await resolverManobra('trip-attack', 1);
+  assert.ok(derrubado.effect?.conditions.includes('prone'));
+  const ameacado = await resolverManobra('menacing-attack', 1);
+  assert.ok(ameacado.effect?.conditions.includes('frightened'));
+  const provocado = await resolverManobra('goading-attack', 1);
+  assert.deepEqual(provocado.effect?.conditions, []);
+  const combateProvocado = await loadCombatById(tabuleiro.id);
+  const unidadesProvocadas = [aliado.id, corpo.id, defensor.id].map(id => combateProvocado.combatants.find(item => item.id === id)!);
+  assert.equal(await ataqueProvocado(prisma, tabuleiro.id, unidadesProvocadas[0]!, unidadesProvocadas[1]!), false);
+  assert.equal(await ataqueProvocado(prisma, tabuleiro.id, unidadesProvocadas[0]!, unidadesProvocadas[2]!), true);
+  await passarTurno();
+  await passarTurno();
+  await passarTurno();
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: ameacado.effect!.id } })).status, 'active');
+  await passarTurno();
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: ameacado.effect!.id } })).endReason, 'duration-expired');
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: provocado.effect!.id } })).endReason, 'duration-expired');
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: derrubado.effect!.id } })).status, 'active');
+  const emPe = await loadEntity(alvoMagico);
+  await mutateMechanicalState(ator, {
+    entity: alvoMagico, action: 'stand', expectedVersion: emPe.version,
+    expectedCombatVersion: await versaoMagica(), operationId: randomUUID(),
+  });
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: derrubado.effect!.id } })).endReason, 'manual');
+  console.log('Manobras com salvaguarda: escolha da CD, sucesso, condições e expiração aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });
+  await prisma.pendingEffectSave.deleteMany({ where: {
+    groupId: { in: combates.map(id => `fighter-maneuver:${id}`) },
+    operationId: { startsWith: 'maneuver:' },
+  } });
   delete SPELL_EXECUTION_DEFINITIONS[magiaDeFixture];
   const gruposDeMagia = await prisma.spellCast.findMany({
     where: { id: { in: conjuracoes }, effectGroupId: { not: null } },

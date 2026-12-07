@@ -1,3 +1,4 @@
+import { ataqueProvocado } from '../../combat/manobra-save.js';
 import { consumirAtaqueDistrativo } from '../../combat/distracting-strike.js';
 import { frightenedVisibleSource } from '../../combat/frightened-spatial.js';
 import { economyOf } from '../../shared/action-economy.js';
@@ -325,11 +326,13 @@ export async function resolveAttackDamageSpell(
     const distracoes = !frozen && combatContext && casterUnit && targetUnit
       ? await consumirAtaqueDistrativo(db, combatContext.id, casterUnit, targetUnit) : [];
     affectedEffects.push(...distracoes.map(efeito => efeito.target));
+    const provocado = !frozen && combatContext && casterUnit && targetUnit &&
+      await ataqueProvocado(db, combatContext.id, casterUnit, targetUnit);
     const { advantage, disadvantage } = conditionAttackMode(
       currentCaster.state,
       currentTarget.state,
       distracoes.length > 0,
-      !!(decidiuProtecao && protecao.usou) || closeQuarters || !!combatContext&&!!casterUnit&&frightenedVisibleSource(combatContext,casterUnit),
+      !!provocado || !!(decidiuProtecao && protecao.usou) || closeQuarters || !!combatContext&&!!casterUnit&&frightenedVisibleSource(combatContext,casterUnit),
       {
         targetDodging: defense.targetDodging,
         targetSpeed: defense.targetSpeed,

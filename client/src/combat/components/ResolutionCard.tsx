@@ -64,6 +64,7 @@ export function ResolutionCard({
   const decisionIds = useRef({ use: createOperationId(), skip: createOperationId() });
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [atributoDaCd, definirAtributoDaCd] = useState<'' | 'strength' | 'dexterity'>('');
   const decision = card.inspirationDecision;
   const idsIndomavel = useRef({ use: createOperationId(), skip: createOperationId() });
   const chaveReservada = useRef(createOperationId());
@@ -91,13 +92,13 @@ export function ResolutionCard({
       setDecisionBusy(false);
     }
   }
-  async function decide(useInspiration: boolean) {
+  async function decide(useInspiration: boolean, manobra?: string) {
     if (decisionFlight.current || !decision?.canDecide || (!card.requestedTest && !decision.saveId && !decision.weaponOperationId && !decision.magicCastId)) return;
     decisionFlight.current = true; setDecisionBusy(true); setDecisionError(null);
     try {
       const path = decision.magicCastId ? `/api/combat/magic-inspiration/${decision.combatId}/${decision.magicCastId}/decide` : decision.weaponOperationId ? `/api/combat/weapon-inspiration/${decision.combatId}/${decision.weaponOperationId}/decide` : decision.saveId ? `/api/combat/effect-saves/${decision.saveId}/inspiration` : `/api/combat/${decision.combatId}/tests/${card.requestedTest!.id}/${decision.peerless?'peerless':'inspiration'}`;
       const ids = decision.indomitable ? idsIndomavel.current : decisionIds.current;
-      await api(path, { method: 'POST', body: { useInspiration, expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId||decision.npc) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? ids.use : ids.skip } });
+      await api(path, { method: 'POST', body: { useInspiration, ...(manobra ? { manobra, ...(atributoDaCd ? { atributoDaCd } : {}) } : {}), expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId||decision.npc) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? ids.use : ids.skip } });
       notifyResolutionRequestsChanged();
     } catch (error) { setDecisionError(error instanceof Error ? error.message : 'Não foi possível concluir.'); notifyResolutionRequestsChanged(); }
     finally { decisionFlight.current = false; setDecisionBusy(false); }
@@ -214,7 +215,21 @@ export function ResolutionCard({
           : <p>D20: {decision.natural} · Total provisório: {decision.total}</p>}
         {decision.canCancel ? <button className="btn btn-small" title="Cancela sem devolver os custos já gastos." disabled={decisionBusy || busy} onClick={() => void cancelAttack()}>Cancelar ataque</button> : null}
         {decision.canDecide ? <>
-          <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(true)}>{decision.indomitable ? 'Usar Indomável' : `${decision.distractingStrike ? 'Usar Ataque Distrativo' : decision.precision ? 'Usar Ataque Preciso' : decision.peerless ? 'Usar Perícia Inigualável' : 'Usar Inspiração'} d${decision.sides}`}</button>{' '}
+          {decision.manobras ? <>
+            {decision.manobras.some(opcao => opcao.salvaguarda) ? <label>
+              Atributo da CD{' '}
+              <select value={atributoDaCd} disabled={decisionBusy || busy}
+                onChange={evento => definirAtributoDaCd(evento.target.value as typeof atributoDaCd)}>
+                <option value="">Maior modificador</option>
+                <option value="strength">Força</option>
+                <option value="dexterity">Destreza</option>
+              </select>
+            </label> : null}
+            {decision.manobras.map(opcao => <button key={opcao.id} className="btn btn-small"
+              disabled={decisionBusy || busy} onClick={() => void decide(true, opcao.id)}>
+              {opcao.nome} · d{decision.sides}
+            </button>)}
+          </> : <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(true)}>{decision.indomitable ? 'Usar Indomável' : `${decision.distractingStrike ? 'Usar Ataque Distrativo' : decision.precision ? 'Usar Ataque Preciso' : decision.peerless ? 'Usar Perícia Inigualável' : 'Usar Inspiração'} d${decision.sides}`}</button>}{' '}
           <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(false)}>Continuar sem usar</button>
         </> : <p>Aguardando o jogador decidir.</p>}
         {decisionError ? <p role="alert">{decisionError}</p> : null}

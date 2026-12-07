@@ -1,3 +1,4 @@
+import { MANOBRAS_DE_ACERTO, manobraDeAcertoSchema } from '../shared/manobras-de-acerto.js';
 import { assertInspiredOpportunity, settleOpportunityAttack, cancelInspiredOpportunity, publishContinuationVisual, type ContinuationSegment, type OpportunitySettlement } from './spatial/opportunity-attack.service.js';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
@@ -12,7 +13,7 @@ import { appendCombatJournal } from './combat-journal.js';
 import { publishEffects } from '../effects/effects.service.js';
 import { gastarDadoDeSuperioridade } from '../characters/combat-superiority.service.js';
 
-export const weaponInspirationDecisionSchema=z.object({useInspiration:z.boolean(),expectedVersion:z.number().int().nonnegative(),expectedTestVersion:z.literal(1),expectedCombatVersion:z.number().int().nonnegative(),operationId:z.string().uuid()}).strict();
+export const weaponInspirationDecisionSchema=z.object({useInspiration:z.boolean(),manobra:manobraDeAcertoSchema.optional(),atributoDaCd:z.enum(['strength','dexterity']).optional(),expectedVersion:z.number().int().nonnegative(),expectedTestVersion:z.literal(1),expectedCombatVersion:z.number().int().nonnegative(),operationId:z.string().uuid()}).strict();
 export const weaponInspirationCancelSchema=weaponInspirationDecisionSchema.pick({expectedCombatVersion:true,operationId:true});
 
 export async function decideWeaponInspiration(actor: CombatActor, combatId: string, attackOperationId: string, input: z.infer<typeof weaponInspirationDecisionSchema>) {
@@ -21,7 +22,10 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
   // Retry concluído não precisa de um checkpoint ainda aberto.
   const prior=await prisma.combatOperation.findUnique({where:{combatId_operationId:{combatId,operationId:input.operationId}}});
   if (!checkpoint && !prior) throw new HttpError('Ataque não aguarda Inspiração.',409,'CONFLICT');
-  const operationInput={combatId,expectedVersion:input.expectedCombatVersion,operationId:input.operationId,attackOperationId,useInspiration:input.useInspiration,expectedCharacterVersion:input.expectedVersion};
+  const operationInput={combatId,expectedVersion:input.expectedCombatVersion,operationId:input.operationId,attackOperationId,useInspiration:input.useInspiration,expectedCharacterVersion:input.expectedVersion,
+    ...(input.manobra ? { manobra: input.manobra } : {}),
+    ...(input.atributoDaCd ? { atributoDaCd: input.atributoDaCd } : {}),
+  };
   if (!checkpoint) {
     // runCombatOperation confere o fingerprint e o autor antes de devolver o recibo.
     const replay = await runCombatOperation<{combat:import('./combat.dto.js').CombatDto;result?:import('../../realtime/events.js').AttackResolvedPayload|null;weaponTargetId?:string}>(actor,operationInput,'weapon-inspiration-decision',async()=>{throw new HttpError('Decisão encerrada.',409,'CONFLICT');});
@@ -41,7 +45,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
   const response=await resolveAttack<OpportunitySettlement>(actor,checkpoint.input,{
     operationType:'weapon-inspiration-decision',operationInput,inspirationContinuation:continuation,
     cuttingWordsReceipts: checkpoint.recibos,
-    cuttingWordsResolved: checkpoint.decisao === 'distracting-strike',
+    cuttingWordsResolved: checkpoint.decisao === 'distracting-strike' || checkpoint.decisao === 'on-hit',
     forcedReaction:!!checkpoint.opportunityId,
     onResolved,
     beforeAttack:async({db,combat})=>{
@@ -54,17 +58,23 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
       if(sourceVersion!==live.sourceVersion)throw new HttpError('A ficha mudou após a rolagem; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
       if (sourceVersion!==input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.',409,'CONFLICT');
       if(live.opportunityId)await assertInspiredOpportunity(db,combat,live.opportunityId,attackOperationId,live.attackerId,live.targetId);
+      if ((input.manobra || input.atributoDaCd) && (live.decisao !== 'on-hit' || !input.useInspiration))
+        throw new HttpError('Escolha de manobra incompatível com esta decisão.', 400, 'MANEUVER_INVALID_CONTEXT');
       if (input.useInspiration) {
         if (live.decisao) {
           const ficha = await db.character.findUniqueOrThrow({ where: { id: live.characterId } });
-          const id = live.decisao === 'precision' ? 'precision-attack' : live.decisao;
-          const gasto = await gastarDadoDeSuperioridade(db, ficha, id);
-          continuation.checkpoint.manobra = { id, faces: gasto.faces, dado: gasto.dado };
+          const id = live.decisao === 'on-hit' ? input.manobra
+            : live.decisao === 'precision' ? 'precision-attack' : live.decisao;
+          if (!id || (live.decisao === 'on-hit' && (!input.manobra || !live.manobrasDeAcerto?.includes(input.manobra)))) {
+            throw new HttpError('Escolha uma das manobras desta decisão.', 400, 'MANEUVER_INVALID_CONTEXT');
+          }
+          const gasto = await gastarDadoDeSuperioridade(db, ficha, id, input.atributoDaCd);
+          continuation.checkpoint.manobra = { id, faces: gasto.faces, dado: gasto.dado, cd: gasto.cd };
           if (live.decisao === 'precision') {
             continuation.inspirationDie = { sides: gasto.faces, value: gasto.dado, sign: 1 };
           }
           const efeito = live.decisao === 'precision' ? 'à jogada de ataque' : 'ao dano da arma';
-          const nome = live.decisao === 'precision' ? 'Ataque Preciso' : 'Ataque Distrativo';
+          const nome = id === 'precision-attack' ? 'Ataque Preciso' : MANOBRAS_DE_ACERTO[id].nome;
           await appendCombatJournal({ combatId, actorName: ficha.name, action: id,
             message: `${nome} · +${gasto.dado} (d${gasto.faces}) ${efeito}.` }, db);
           return;

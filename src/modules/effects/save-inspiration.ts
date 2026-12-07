@@ -77,7 +77,7 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
     if (provisional.autoFail || (!effect && (!indomavel || provisional.total >= row.dc))) {
       if (marca) await db.pendingEffectSave.update({
         where: { id: row.id },
-        data: { resolutionSnapshot: { golpeMisticoRoll: { fingerprint, roll: provisional } } as unknown as Prisma.InputJsonValue },
+        data: { resolutionSnapshot: { ...(row.resolutionSnapshot as object | null), golpeMisticoRoll: { fingerprint, roll: provisional } } as unknown as Prisma.InputJsonValue },
       });
       return { roll: provisional, pending: false, marcasGastas };
     }
@@ -89,7 +89,7 @@ export async function rollInspiredEffectSave(actor: DiceActor, input: TableRollI
       where: { id: row.id },
       data: {
         ...(provisional.isPrivate && !npc ? { visibility: 'private' } : {}),
-        resolutionSnapshot: { inspirationSave: snapshot } as unknown as Prisma.InputJsonValue,
+        resolutionSnapshot: { ...(row.resolutionSnapshot as object | null), inspirationSave: snapshot } as unknown as Prisma.InputJsonValue,
       },
     });
     return { roll: snapshot.roll, pending: true, marcasGastas };
@@ -154,7 +154,7 @@ export async function decideEffectSaveInspiration(actor: DiceActor, pendingId: s
     }
     if (current.version === 1 && result.total < row.dc && indomitableResource(character)) {
       const pendencia = checkpointIndomavel(current, result);
-      await db.pendingEffectSave.update({ where: { id: row.id }, data: { resolutionSnapshot: { inspirationSave: pendencia } as unknown as Prisma.InputJsonValue } });
+      await db.pendingEffectSave.update({ where: { id: row.id }, data: { resolutionSnapshot: { ...(row.resolutionSnapshot as object | null), inspirationSave: pendencia } as unknown as Prisma.InputJsonValue } });
       await db.characterOperation.create({data:{characterId:character.id,operationId:input.operationId,type:'inspiration-effect-save',requestFingerprint:fingerprint,result:{roll:pendencia.roll} as unknown as Prisma.InputJsonValue}});
       return { roll: pendencia.roll, replayed: false, resolution: null, damageResolution: null };
     }

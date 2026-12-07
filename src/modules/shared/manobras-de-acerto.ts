@@ -1,0 +1,14 @@
+import { z } from 'zod';
+
+export const manobraDeAcertoSchema = z.enum([
+  'distracting-strike', 'goading-attack', 'menacing-attack', 'trip-attack',
+]);
+
+export type ManobraDeAcerto = z.infer<typeof manobraDeAcertoSchema>;
+
+export const MANOBRAS_DE_ACERTO = {
+  'distracting-strike': { nome: 'Ataque Distrativo', salvaguarda: null },
+  'goading-attack': { nome: 'Ataque Provocador', salvaguarda: 'wisdom' },
+  'menacing-attack': { nome: 'Ataque Ameaçador', salvaguarda: 'wisdom' },
+  'trip-attack': { nome: 'Ataque de Derrubar', salvaguarda: 'strength' },
+} as const satisfies Record<ManobraDeAcerto, { nome: string; salvaguarda: string | null }>;

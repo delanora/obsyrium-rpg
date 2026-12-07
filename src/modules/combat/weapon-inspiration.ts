@@ -1,3 +1,4 @@
+import { manobraDeAcertoSchema, type ManobraDeAcerto } from '../shared/manobras-de-acerto.js';
 import {entitySchema,type MechanicalEntity} from '../shared/conditions.js';
 import {pendingSharedWords} from '../spells/execution/shared-damage-words.js';
 import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
@@ -30,14 +31,16 @@ export interface WeaponInspirationCheckpoint {
   effectDice: { sides: number; value: number; sign: 1 | -1 }[]; effectBonusTotal: number;
   ammoBonus: { attackBonus: number; damageBonus: number }; targetArmorClass: number; critThreshold: number;
   attackTotal: number;
-  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'distracting-strike'; faces: number; dado: number };
-  decisao?: 'precision' | 'distracting-strike';
+  manobra?: { id: 'lunging-attack' | 'precision-attack' | ManobraDeAcerto; faces: number; dado: number; cd?: number };
+  decisao?: 'precision' | 'distracting-strike' | 'on-hit';
+  manobrasDeAcerto?: ManobraDeAcerto[];
   precisaoEncerrada?: boolean;
   recibos?: string[];
 }
 const checkpointSchema=z.object({
-  manobra:z.object({id:z.enum(['lunging-attack','precision-attack','distracting-strike']),faces:z.number().int(),dado:z.number().int()}).optional(),
-  decisao:z.enum(['precision','distracting-strike']).optional(),
+  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional()}).optional(),
+  decisao:z.enum(['precision','distracting-strike','on-hit']).optional(),
+  manobrasDeAcerto: z.array(manobraDeAcertoSchema).optional(),
   precisaoEncerrada:z.boolean().optional(),
   recibos:z.array(z.string()).optional(),
   entity:entitySchema.optional(),

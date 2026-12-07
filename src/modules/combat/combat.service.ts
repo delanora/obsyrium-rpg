@@ -1,3 +1,6 @@
+import { MANOBRAS_DE_ACERTO, manobraDeAcertoSchema } from '../shared/manobras-de-acerto.js';
+import { abrirSalvaguardaDeManobra, ataqueProvocado, expirarManobrasComSalvaguarda } from './manobra-save.js';
+import { publishPendingEffectSaves } from '../effects/pending-effect-saves.js';
 import { consumirAtaqueDistrativo, expirarAtaquesDistrativos, registrarAtaqueDistrativo } from './distracting-strike.js';
 import {openCuttingWords} from './cutting-words.service.js';
 import {wordsCheckpoint,type CuttingWordsCheckpoint} from './cutting-words-checkpoint.js';
@@ -1243,6 +1246,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
   }
   // Alvos cujas visões derivadas mudaram por expiração de duração (6.6H).
   const expiredTargets: Parameters<typeof publishEffects>[0][number][] = [];
+  const expiraramSalvaguardasDeManobras: MechanicalEntity[] = [];
   const response = await runCombatOperation(actor, input, 'next-turn', async (db, combat) => {
     if (await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}})) throw new HttpError('Resolva ou recuse a Retaliação antes de avançar o turno.',409,'BARBARIAN_REACTION_PENDING');
     const ordered = orderCombatants(combat.combatants);
@@ -1318,6 +1322,11 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     if(await endSurpriseTurn(db,outgoing,combat.id)&&outgoing.characterId)fichasNaTransicaoDeTurno.add(outgoing.characterId);
     await presenceTurnEnd(db,combat,outgoing);
     if (outgoing.characterId) expiredTargets.push(...(await expirarGolpesMisticos(db, combat, outgoing.characterId)).map(item => item.target));
+    if (outgoing.characterId) {
+      const expiradas = await expirarManobrasComSalvaguarda(db, combat, outgoing.characterId);
+      expiredTargets.push(...expiradas.efeitos);
+      expiraramSalvaguardasDeManobras.push(...expiradas.pendentes);
+    }
     if(outgoing.characterId&&await bardTurnEnd(db,outgoing.characterId,combat.id))fichasNaTransicaoDeTurno.add(outgoing.characterId);
     if(outgoing.characterId&&await barbarianTurnBoundary(db,outgoing.characterId,'end',combat.id))fichasNaTransicaoDeTurno.add(outgoing.characterId);
     const pendingLegendary=window ? legendaryCandidates(combat,window.outgoingId).filter(unit=>window.candidateIds.includes(unit.id)&&!window.decidedIds.includes(unit.id)) : legendaryCandidates(combat,outgoing.id);
@@ -1338,6 +1347,11 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
         if(candidate.characterId&&await bardTurnEnd(db,candidate.characterId,combat.id))fichasNaTransicaoDeTurno.add(candidate.characterId);
         if (candidate.characterId) expiredTargets.push(...(await expirarGolpesMisticos(db, combat, candidate.characterId, true)).map(item => item.target));
         if(candidate.characterId&&await barbarianTurnBoundary(db,candidate.characterId,'end',combat.id))fichasNaTransicaoDeTurno.add(candidate.characterId);
+      }
+      if (candidate.characterId) {
+        const expiradas = await expirarManobrasComSalvaguarda(db, combat, candidate.characterId, true);
+        expiredTargets.push(...expiradas.efeitos);
+        expiraramSalvaguardasDeManobras.push(...expiradas.pendentes);
       }
     }
     await db.combatant.update({ where: { id: outgoing.id }, data: { turnEconomy: onTurnEnd(economyOf(outgoing.turnEconomy)),...(outgoing.creature?{legendaryState:{...legendaryStateOf(outgoing.legendaryState),firstTurnEnded:true}}:{}) } });
@@ -1393,6 +1407,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     return { combat: toCombatDto(await loadCombatById(combat.id, db), actor.role), advanced:true };
   });
   if (expiredTargets.length > 0) await publishEffects(expiredTargets);
+  if (expiraramSalvaguardasDeManobras.length) await publishPendingEffectSaves(expiraramSalvaguardasDeManobras);
   if (!response.replayed && response.advanced!==false) emitTurn(response.combat);
   for(const characterId of fichasNaTransicaoDeTurno)await publishCharacter(characterId);
   return response.combat;
@@ -1684,6 +1699,7 @@ export async function resolveAttack<TReaction = never>(
   // Alvos cujo GRUPO de efeitos foi encerrado porque a concentração acabou no
   // dano (0 PV/Incapacitado). Publicado depois do commit.
   const effectTargets: MechanicalEntity[] = [];
+  const salvaguardasDeManobras: MechanicalEntity[] = [];
   const response = await runCombatOperation<{
     combat: CombatDto;
     result: AttackResolvedPayload | null;
@@ -1940,13 +1956,14 @@ export async function resolveAttack<TReaction = never>(
     if(barbarianAuras.unknown.length)throw new HttpError('O Mestre precisa adjudicar as condições da aura totêmica nos recursos do Bárbaro: '+barbarianAuras.unknown.join('; '),409,'BARBARIAN_AURA_UNKNOWN');
     const distracoes = continuation ? [] : await consumirAtaqueDistrativo(db, combat.id, attacker, target);
     effectTargets.push(...distracoes.map(efeito => efeito.target));
+    const provocado = !continuation && await ataqueProvocado(db, combat.id, attacker, target);
     const { advantage, disadvantage } = continuation?.checkpoint.selection ?? conditionAttackMode(
       combatantMechanicalState(attacker),
       combatantMechanicalState(target),
       distracoes.length > 0 || Boolean(input.advantage) || !!attacker.character && !attack.ranged && attack.ability==='strength' && !!barbarianProfile(attacker.character).execution.reckless,
       // Long range (6.6L.2) é desvantagem e compõe com a engine central: se o
       // atacante também tiver vantagem, os dois lados se CANCELAM.
-      protegida || Boolean(input.disadvantage) || frightenedVisibleSource(combat,attacker) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
+      provocado || protegida || Boolean(input.disadvantage) || frightenedVisibleSource(combat,attacker) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
       // A Esquiva do alvo só vale se ele CONSEGUIR ver o atacante (ver `canSeeAttacker`)
       // E se o benefício estiver ativo: Incapacitado ou deslocamento efetivo 0
       // suspendem a Esquiva sem apagar o estado (PHB 2014).
@@ -2073,17 +2090,19 @@ export async function resolveAttack<TReaction = never>(
       critThreshold,
     });
 
-    if (hit && !manobra && continuation?.checkpoint.decisao !== 'distracting-strike' &&
-        !options.cuttingWordsDamage && bardWindowSupported && attack.id !== 'unarmed' && attacker.character &&
-        target.spatialVisibility !== 'master-only' && conheceManobra(attacker.character, 'distracting-strike') &&
-        characterAdjustments(attacker.character).resources.some(recurso => recurso.id === 'superiority-dice' && recurso.remaining > 0)) {
+    const manobrasDeAcerto = hit && !manobra && !['distracting-strike', 'on-hit'].includes(continuation?.checkpoint.decisao ?? '') &&
+      !options.cuttingWordsDamage && bardWindowSupported && attack.id !== 'unarmed' && attacker.character &&
+      target.spatialVisibility !== 'master-only' &&
+      characterAdjustments(attacker.character).resources.some(recurso => recurso.id === 'superiority-dice' && recurso.remaining > 0)
+      ? manobraDeAcertoSchema.options.filter(id => conheceManobra(attacker.character!, id)) : [];
+    if (manobrasDeAcerto.length) {
       const { live, base } = await checkpointDoAtaque();
       const pai = (options.operationInput ?? input).operationId;
       const recibos = [...new Set([...(options.cuttingWordsReceipts ?? []), ...(continuation ? [continuation.operationId] : [])])];
       const pendingWeapon: WeaponInspirationCheckpoint = {
-        ...base, decisao: 'distracting-strike',
-        effectId: 'distracting-strike', recibos, precisaoEncerrada: true, valorArmorHandled: true,
-        sides: dadoDeSuperioridade(attacker.character, 'distracting-strike').perfil.faces,
+        ...base, decisao: 'on-hit', manobrasDeAcerto,
+        effectId: 'on-hit-maneuver', recibos, precisaoEncerrada: true, valorArmorHandled: true,
+        sides: dadoDeSuperioridade(attacker.character!, manobrasDeAcerto[0]!).perfil.faces,
       };
       if (bardOpportunity) await db.reactionOpportunity.update({
         where: { id: bardOpportunity }, data: { resolution: { kind: 'attack-inspiration', operationId: pai, attackId: input.attackId } },
@@ -2149,7 +2168,8 @@ export async function resolveAttack<TReaction = never>(
       });
       const sneakRoll = sneak && sneak.total > 0 ? sneak : null;
 
-      const manobraDeDano = manobra?.id === 'lunging-attack' || manobra?.id === 'distracting-strike' ? manobra : undefined;
+      const idDaManobra = manobra?.id;
+      const manobraDeDano = manobra && idDaManobra !== 'precision-attack' ? manobra : undefined;
       const specs = attackDamages(attack);
       // A Fúria entra UMA vez, na primeira parcela FÍSICA. O Ataque Furtivo
       // acompanha o dano da ARMA, então entra UMA vez na primeira parcela — sem
@@ -2183,11 +2203,11 @@ export async function resolveAttack<TReaction = never>(
         // outro tipo (ex.: fogo). O rótulo é montado aqui, não no frontend.
         const isPrimary = index === 0;
         const breakdownParts: DamagePartPayload[] = [];
-        if (isPrimary && manobraDeDano) {
+        if (isPrimary && manobraDeDano && idDaManobra && idDaManobra !== 'precision-attack') {
           const dados = critical ? [manobraDeDano.dado, rollDie(manobraDeDano.faces)] : [manobraDeDano.dado];
           const total = dados.reduce((soma, dado) => soma + dado, 0);
           componentTotal += total;
-          breakdownParts.push({ source: 'extra', label: manobraDeDano.id === 'lunging-attack' ? 'Ataque Estendido' : 'Ataque Distrativo',
+          breakdownParts.push({ source: 'extra', label: idDaManobra === 'lunging-attack' ? 'Ataque Estendido' : MANOBRAS_DE_ACERTO[idDaManobra].nome,
             dice: `${dados.length}d${manobraDeDano.faces}`, rolls: dados, value: total });
         }
         if (spec.count > 0 && spec.sides > 0) {
@@ -2457,6 +2477,13 @@ export async function resolveAttack<TReaction = never>(
     // 6.6L.3.1 — consequência da janela de Reação na MESMA transação do ataque:
     // a Reação é registrada e o movimento pausado continua (ou termina). A
     // posição consolidada já entra no DTO abaixo.
+    const manobraResolvida = manobraDeAcertoSchema.safeParse(manobra?.id);
+    if (hit && manobraResolvida.success && manobra?.cd !== undefined) {
+      const alvoDaManobra = await abrirSalvaguardaDeManobra(
+        db, combat, attacker, target, manobraResolvida.data, manobra.cd, input.operationId, actor.userId,
+      );
+      if (alvoDaManobra) salvaguardasDeManobras.push(alvoDaManobra);
+    }
     const reaction = options.onResolved
       ? await options.onResolved({ db, combat, attacker, target, hit, critical, damageRolled })
       : undefined;
@@ -2526,6 +2553,7 @@ export async function resolveAttack<TReaction = never>(
       if (entity.kind === 'character') await publishCharacter(entity.id);
     }
     if (effectTargets.length > 0) await publishEffects(effectTargets);
+    if (salvaguardasDeManobras.length) await publishPendingEffectSaves(salvaguardasDeManobras);
     const resolvedAttack = response.result;
     const concealed = response.combat.combatants.some(unit=>unit.kind !== 'CHARACTER' && unit.spatialVisibility === 'master-only' && (unit.name===resolvedAttack.attackerName || unit.name===resolvedAttack.targetName));
     for (const roll of rolls) {
@@ -2947,10 +2975,14 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     for(const row of words){const cp=wordsCheckpoint(row.snapshot);for(const id of cp?.receipts??[])await db.combatOperation.updateMany({where:{combatId:combat.id,operationId:id},data:{snapshot:{combat:hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER')),result:null,cuttingWordsCancelled:true} as unknown as Prisma.InputJsonValue}});}
     const awaiting=await db.combatOperation.findMany({where:{combatId:combat.id,snapshot:{path:['pendingWeapon','status'],equals:'pending'}}});
     if(awaiting.length){const ended=hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER'));for(const pending of awaiting)await db.combatOperation.update({where:{id:pending.id},data:{snapshot:{combat:ended,result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});}
-    return [...await expirarGolpesMisticos(db, combat), ...await expirarAtaquesDistrativos(db, combat.id)];
+    return {
+      marcas: [...await expirarGolpesMisticos(db, combat), ...await expirarAtaquesDistrativos(db, combat.id)],
+      manobras: await expirarManobrasComSalvaguarda(db, combat),
+    };
   });
 
-  if (marcasExpiradas.length) await publishEffects(marcasExpiradas.map(item => item.target));
+  await publishEffects([...marcasExpiradas.marcas.map(item => item.target), ...marcasExpiradas.manobras.efeitos]);
+  await publishPendingEffectSaves(marcasExpiradas.manobras.pendentes);
   for (const unit of combat.combatants) if (unit.characterId) await publishCharacter(unit.characterId);
   emit(ServerEvents.COMBAT_ENDED, { combatId: combat.id });
 

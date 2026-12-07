@@ -1,3 +1,4 @@
+import { conditionBlockedReason } from '../mechanical/condition-instances.js';
 import { deriveConditionEffects } from '../shared/conditions.js';
 import { barbarianProfile } from '../shared/barbarian.js';
 import { PRESENCE_ID,presenceSaveSucceeded } from '../characters/barbarian-presence.js';
@@ -253,10 +254,17 @@ async function finalizeStandalonePending(
 ): Promise<void> {
   const effect = findEffectDefinition(row.definitionId);
   if (!effect) return;
-  const groupId = randomUUID();
+  const turnoDaManobra = (row.resolutionSnapshot as { turnoDaManobra?: number } | null)?.turnoDaManobra;
+  const manobra = row.groupId?.startsWith('fighter-maneuver:') && turnoDaManobra !== undefined;
+  if (manobra) {
+    const { state } = await loadEntity(target, db);
+    if (effect.conditions().some(condition => conditionBlockedReason(state, condition))) return;
+  }
+  const groupId = manobra ? row.groupId! : randomUUID();
   const effectRow = await db.effectInstance.create({
     data: {
       groupId,
+      ...(manobra ? { durationSnapshot: { turnoDaManobra } } : {}),
       definitionId: effect.definitionId,
       label: effect.label,
       sourceType: row.definitionId.startsWith('feature.')?'feature':'spell',

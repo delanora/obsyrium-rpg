@@ -1,3 +1,4 @@
+import { endEffectInstances } from '../effects/effect-lifecycle.js';
 import { barbarianUnconsciousPatch } from '../characters/barbarian.service.js';
 import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
 import { registerAffliction, removeAffliction } from './afflictions.js';
@@ -285,6 +286,14 @@ export async function mutateMechanicalState(actor: CombatActor, input: Mechanica
           moveDistance(available, cost);
           budget.movementUsed = available.movementUsed;
           await db.combatant.update({ where: { id: participant.id }, data: { turnEconomy: budget } });
+        }
+        const manobrasDeDerrubar = state.conditions.flatMap(item =>
+          item.condition === 'prone' && item.sourceType === 'effect' && item.sourceId ? [item.sourceId] : []);
+        if (manobrasDeDerrubar.length) {
+          const encerradas = await endEffectInstances({
+            id: { in: manobrasDeDerrubar }, definitionId: 'feature.trip-attack',
+          }, 'manual', db, { entity: loaded.entity, state });
+          endedEffectTargets.push(...encerradas.map(efeito => efeito.target));
         }
         state.conditions = state.conditions.filter(item => item.condition !== 'prone');
         log(state, actor, `${loaded.name} levantou${loaded.combat ? `, gastando ${speed / 2} m de Movimento` : ''}.`);
