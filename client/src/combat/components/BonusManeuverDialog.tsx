@@ -8,12 +8,13 @@ export function BonusManeuverDialog({ combat, unidade, mestre, manobra, onClose,
   combat: CombatDto;
   unidade: CombatantDto;
   mestre: boolean;
-  manobra: 'rally' | 'feint';
+  manobra: 'rally' | 'feint' | 'command';
   onClose: () => void;
   onCombatChange: (combat: CombatDto) => void;
 }) {
   const finta = manobra === 'feint';
-  const titulo = finta ? 'Ataque de Finta' : 'Reunir';
+  const comando = manobra === 'command';
+  const titulo = finta ? 'Ataque de Finta' : comando ? 'Ataque de Comando' : 'Reunir';
   const rotuloDoAlvo = finta ? 'Alvo' : 'Aliado';
   const [alvo, setAlvo] = useState('');
   const [confirmado, setConfirmado] = useState(false);
@@ -55,6 +56,7 @@ export function BonusManeuverDialog({ combat, unidade, mestre, manobra, onClose,
       <h3>{titulo}</h3>
       {pontosAssistidos !== null ? <p role="status">O aliado recebe {pontosAssistidos} PV temporários. O Mestre aplica o resultado.</p> : <>
         <p>{finta ? 'Use sua Ação Bônus e um dado de superioridade para fintar um alvo a até 1,5 m. O próximo ataque contra ele neste turno recebe vantagem, e o dado soma ao dano no acerto.'
+          : comando ? 'Abra mão de um ataque e gaste sua Ação Bônus e um dado de superioridade. Um aliado que veja ou ouça você poderá usar a Reação para atacar.'
           : 'Use sua Ação Bônus e um dado de superioridade para conceder PV temporários a um aliado que veja ou ouça você.'}</p>
         <label className="field">{rotuloDoAlvo}
           <select autoFocus aria-label={rotuloDoAlvo} value={alvo} onChange={event => { setAlvo(event.target.value); setConfirmado(false); }} disabled={ocupado}>

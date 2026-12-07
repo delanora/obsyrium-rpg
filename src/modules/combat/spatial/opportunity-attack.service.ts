@@ -1,5 +1,6 @@
+import { opcoesDoAtaqueConcedido } from '../commanders-strike.js';
 import { contraAtaqueDisponivel } from '../fighter-riposte.js';
-import { CONTRA_ATAQUE, REACOES_DE_RESPOSTA } from '../reaction-kinds.js';
+import { COMANDO, CONTRA_ATAQUE, REACOES_DE_RESPOSTA } from '../reaction-kinds.js';
 import { gastarDadoDeSuperioridade } from '../../characters/combat-superiority.service.js';
 import { barbarianProfile } from '../../shared/barbarian.js';
 import { combatSpatialIndex, evaluateEntityDistance } from './spatial-distance.service.js';
@@ -89,6 +90,8 @@ const opportunityOptionsSchema = z.array(
   z.object({
     id: z.string(),
     attackId: z.string(),
+    targetCombatantId: z.string().optional(),
+    targetName: z.string().optional(),
     label: z.string(),
     description: z.string(),
     reachFeet: z.number(),
@@ -96,11 +99,11 @@ const opportunityOptionsSchema = z.array(
 );
 
 const TIPOS_DE_ATAQUE_REATIVO = ['opportunity-attack', ...REACOES_DE_RESPOSTA];
-const reacaoForaDoMovimento = (kind?: string) => kind === 'barbarian-retaliation' || kind === CONTRA_ATAQUE;
+const reacaoForaDoMovimento = (kind?: string) => kind === 'barbarian-retaliation' || kind === CONTRA_ATAQUE || kind === COMANDO;
 
 export interface ReactionOpportunityDto {
   id: string;
-  kind: 'opportunity-attack' | 'barbarian-retaliation' | typeof CONTRA_ATAQUE;
+  kind: 'opportunity-attack' | 'barbarian-retaliation' | typeof CONTRA_ATAQUE | typeof COMANDO;
   combatId: string;
   movementIntentId: string | null;
   moverCombatantId: string;
@@ -174,14 +177,14 @@ function dtoOf(
 ): ReactionOpportunityDto {
   return {
     id: row.id,
-    kind: row.kind === CONTRA_ATAQUE || row.kind === 'barbarian-retaliation' ? row.kind : 'opportunity-attack',
+    kind: row.kind === COMANDO || row.kind === CONTRA_ATAQUE || row.kind === 'barbarian-retaliation' ? row.kind : 'opportunity-attack',
     combatId: row.combatId,
     movementIntentId: row.movementIntentId,
     moverCombatantId: row.moverCombatantId,
     moverName: names.moverName,
     reactorCombatantId: row.reactorCombatantId,
     reactorName: names.reactorName,
-    trigger: row.kind === CONTRA_ATAQUE ? names.moverName + ' errou um ataque corpo a corpo contra você. Usar Contra-ataque?' : row.kind === 'barbarian-retaliation' ? `${names.moverName} causou dano a você. Usar Retaliação?` : triggerOf(names.moverName, names.reactorName),
+    trigger: row.kind === COMANDO ? names.moverName + ' concedeu um ataque de arma usando sua Reação.' : row.kind === CONTRA_ATAQUE ? names.moverName + ' errou um ataque corpo a corpo contra você. Usar Contra-ataque?' : row.kind === 'barbarian-retaliation' ? `${names.moverName} causou dano a você. Usar Retaliação?` : triggerOf(names.moverName, names.reactorName),
     boundaryIndex: row.boundaryIndex,
     reachFeet: row.reachFeet,
     status: statusOf(row.status),
@@ -352,6 +355,8 @@ export async function reactionOpportunitiesForCombat(
         row.id === actionable && !inspiredOpportunityOperation(row.resolution),
         responseFor(row),
       );
+      if (row.kind === COMANDO) dto.options = dto.options.filter(opcao =>
+        combat.combatants.some(alvo => alvo.id === opcao.targetCombatantId && alvo.spatialVisibility !== 'master-only'));
       if (responseFor(row) === 'reaction') {
         const { warCasterOptions } = await import('./war-caster.service.js');
         const spells = reacaoForaDoMovimento(row.kind) ? [] : await warCasterOptions(actor, combat, row.reactorCombatantId, row.moverCombatantId);
@@ -636,6 +641,7 @@ async function continueOrPause(
 /* -------------------------------------------------------------------------- */
 
 export interface OpportunityResolutionInput {
+  targetCombatantId?: string;
   expectedVersion: number;
   operationId: string;
   attackId: string;
@@ -670,6 +676,7 @@ export async function assertOpportunityActionable(
   actor: CombatActor,
   opportunityId: string,
   attackId?: string,
+  alvoConcedidoId?: string,
 ): Promise<{ mover: CombatantSourced; reactor: CombatantSourced }> {
   const row = await db.reactionOpportunity.findUnique({ where: { id: opportunityId } });
   if (!row || row.combatId !== combat.id || !TIPOS_DE_ATAQUE_REATIVO.includes(row.kind)) {
@@ -685,7 +692,7 @@ export async function assertOpportunityActionable(
     );
   }
   const reactor = combat.combatants.find((item) => item.id === row.reactorCombatantId);
-  const mover = combat.combatants.find((item) => item.id === row.moverCombatantId);
+  const mover = combat.combatants.find((item) => item.id === (row.kind === COMANDO ? alvoConcedidoId : row.moverCombatantId));
   if (!reactor || !mover) {
     throw new HttpError(
       'A criatura da Reação não está mais no combate.',
@@ -738,25 +745,18 @@ export async function assertOpportunityActionable(
   if (attackId === undefined && !optionsOf(row.options).some(option => opportunityAttackProfilesOf(reactor).some(profile => profile.attackId === option.attackId && profile.reachFeet === row.reachFeet)))
     throw new HttpError('Nenhum ataque corpo a corpo mantém esta oportunidade.', 409, 'OPPORTUNITY_OPTION_INVALID');
   if (attackId !== undefined) {
-  const options = optionsOf(row.options);
-  if (!options.some((option) => option.attackId === attackId)) {
-    throw new HttpError(
-      'Este ataque não é uma opção válida nesta janela.',
-      400,
-      'OPPORTUNITY_OPTION_INVALID',
-    );
-  }
-  // Revalida o perfil do ataque AGORA: alcance continua sendo por ataque.
-  const profile = opportunityAttackProfilesOf(reactor).find(
-    (item) => item.attackId === attackId,
-  );
-  if (!profile) {
-    throw new HttpError(
-      'O ataque escolhido não pode mais ser usado nesta Reação.',
-      409,
-      'OPPORTUNITY_OPTION_INVALID',
-    );
-  }
+    const options = optionsOf(row.options);
+    if (!options.some(opcao => opcao.attackId === attackId))
+      throw new HttpError('Este ataque não é uma opção válida nesta janela.', 400, 'OPPORTUNITY_OPTION_INVALID');
+    if (row.kind === COMANDO) {
+      if (reactor.character && reactor.character.userId !== actor.userId)
+        throw new HttpError('Somente o proprietário decide sobre a reação do aliado.', 403, 'FORBIDDEN');
+      if (!alvoConcedidoId || !options.some(opcao => opcao.attackId === attackId && opcao.targetCombatantId === alvoConcedidoId) ||
+          !opcoesDoAtaqueConcedido(combat, reactor).some(opcao => opcao.attackId === attackId && opcao.targetCombatantId === alvoConcedidoId))
+        throw new HttpError('Escolha um alvo e uma arma que ainda possam ser usados no Ataque de Comando.', 409, 'OPPORTUNITY_OPTION_INVALID');
+    } else if (!opportunityAttackProfilesOf(reactor).some(perfil => perfil.attackId === attackId)) {
+      throw new HttpError('O ataque escolhido não pode mais ser usado nesta Reação.', 409, 'OPPORTUNITY_OPTION_INVALID');
+    }
   }
   if (!economyOf(reactor.turnEconomy).reactionAvailable) {
     throw new HttpError('Reação já utilizada.', 409, 'REACTION_UNAVAILABLE');
@@ -807,7 +807,7 @@ export async function settleOpportunityAttack(
       db,
       latest,
       reactor,
-      `${row.kind === CONTRA_ATAQUE ? 'Contra-ataque' : row.kind === 'barbarian-retaliation' ? 'Retaliação' : 'Ataque de Oportunidade'} contra ${mover?.name ?? 'o alvo'} — ${hit ? (critical ? 'ACERTO CRÍTICO' : 'acerto') : 'erro'} (${damageRolled} de dano).`,
+      `${row.kind === COMANDO ? 'Ataque de Comando' : row.kind === CONTRA_ATAQUE ? 'Contra-ataque' : row.kind === 'barbarian-retaliation' ? 'Retaliação' : 'Ataque de Oportunidade'} contra ${mover?.name ?? 'o alvo'} — ${hit ? (critical ? 'ACERTO CRÍTICO' : 'acerto') : 'erro'} (${damageRolled} de dano).`,
       'opportunity-attack',
     );
   }
@@ -844,7 +844,7 @@ export async function resolveOpportunityAttack(
 
   /** Trecho aplicado pela retomada — publicado só DEPOIS do commit. */
   let continuation: ContinuationSegment | null = null;
-  let dadoDaReacao: { id: 'riposte'; faces: number; dado: number } | undefined;
+  let dadoDaReacao: { id: 'riposte' | 'commanders-strike'; faces: number; dado: number } | undefined;
   const response = await resolveAttack<OpportunitySettlement>(
     actor,
     {
@@ -852,7 +852,7 @@ export async function resolveOpportunityAttack(
       expectedVersion: input.expectedVersion,
       operationId: input.operationId,
       attackerCombatantId: row.reactorCombatantId,
-      targetCombatantId: row.moverCombatantId,
+      targetCombatantId: row.kind === COMANDO ? input.targetCombatantId ?? row.moverCombatantId : row.moverCombatantId,
       attackId: input.attackId,
     },
     {
@@ -866,8 +866,19 @@ export async function resolveOpportunityAttack(
       inspirationOpportunityId:opportunityId,
       onInspirationPending:async db=>{await db.reactionOpportunity.update({where:{id:opportunityId},data:{resolution:{kind:'attack-inspiration',operationId:options.protection?.operationInput.operationId??input.operationId,attackId:input.attackId}}});},
       beforeAttack: async ({ db, combat }) => {
-        await assertOpportunityActionable(db, combat, actor, opportunityId, input.attackId);
+        await assertOpportunityActionable(db, combat, actor, opportunityId, input.attackId, input.targetCombatantId);
       },
+      ...(row.kind === COMANDO ? {
+        manobraDaReacao: () => dadoDaReacao,
+        commitBeforeD20: async ({ db }) => {
+          const janela = await db.reactionOpportunity.findUniqueOrThrow({ where: { id: opportunityId } });
+          const dados = janela.resolution as { faces?: number; dado?: number } | null;
+          if (!dados?.faces || !dados.dado || !input.targetCombatantId)
+            throw new HttpError('O Ataque de Comando não possui alvo ou dado confirmado.', 409, 'OPPORTUNITY_OPTION_INVALID');
+          dadoDaReacao = { id: 'commanders-strike', faces: dados.faces, dado: dados.dado };
+          await db.reactionOpportunity.update({ where: { id: opportunityId }, data: { moverCombatantId: input.targetCombatantId } });
+        },
+      } : {}),
       ...(row.kind === CONTRA_ATAQUE ? {
         manobraDaReacao: () => dadoDaReacao,
         commitBeforeD20: async ({ db, combat }) => {
@@ -1093,7 +1104,7 @@ export async function declineOpportunity(
         },
       });
       if (reactor) {
-        const nome = row.kind === CONTRA_ATAQUE ? 'Contra-ataque' : 'Ataque de Oportunidade';
+        const nome = row.kind === COMANDO ? 'Ataque de Comando' : row.kind === CONTRA_ATAQUE ? 'Contra-ataque' : 'Ataque de Oportunidade';
         await appendEconomyLog(
           db,
           combat,

@@ -17,6 +17,8 @@ export interface ReactionOpportunityOption {
   spell?: import('../../src/modules/combat/spatial/opportunity-attack').OpportunityOption['spell'];
   id: string;
   attackId: string;
+  targetCombatantId?: string;
+  targetName?: string;
   label: string;
   description: string;
   reachFeet: number;
@@ -24,7 +26,7 @@ export interface ReactionOpportunityOption {
 
 export interface ServerReactionOpportunity {
   id: string;
-  kind: 'opportunity-attack' | 'barbarian-retaliation' | 'fighter-riposte';
+  kind: 'opportunity-attack' | 'barbarian-retaliation' | 'fighter-riposte' | 'fighter-commanders-strike';
   moverCombatantId: string;
   moverName: string;
   reactorCombatantId: string;
@@ -79,12 +81,13 @@ export function resolveOpportunityAttack(
   opportunityId: string,
   attackId: string,
   expectedVersion: number,
+  targetCombatantId?: string,
 ): Promise<ReactionResolutionResponse> {
   return api<ReactionResolutionResponse>(
     `/api/combat/${combatId}/reaction-opportunities/${opportunityId}/attack`,
     {
       method: 'POST',
-      body: { combatId, attackId, expectedVersion, operationId: newOperationId() },
+      body: { combatId, attackId, expectedVersion, operationId: newOperationId(), ...(targetCombatantId ? { targetCombatantId } : {}) },
     },
   );
 }

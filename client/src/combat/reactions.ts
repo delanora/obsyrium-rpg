@@ -25,6 +25,8 @@
 
 /** Uma opção que o reactor pode escolher (só o que a regra concreta concede). */
 export interface ReactionOption {
+  targetCombatantId?: string;
+  targetName?: string;
   id: string;
   /** Nome curto da reação/feature (ex.: "Escudo"). */
   label: string;

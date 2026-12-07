@@ -1,5 +1,5 @@
 import { alvosDeAtaqueAmplo } from './sweeping-attack.js';
-import { REACOES_DE_RESPOSTA } from './reaction-kinds.js';
+import { COMANDO, REACOES_DE_RESPOSTA } from './reaction-kinds.js';
 import { abrirContraAtaque, contraAtaqueDisponivel } from './fighter-riposte.js';
 import { bonusCaPassosEvasivos } from './spatial/evasive-footwork.js';
 import { expirarFintas, fintaAtiva } from './feinting-attack.js';
@@ -576,7 +576,7 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       const combat = await loadCombatById(input.combatId, db);
       if (!operacaoPermitidaDuranteProtecao(type)) await aguardarProtecao(db, combat.id);
       if (!['weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
-      if(!operacaoPermitidaDuranteProtecao(type)&&!['opportunity-attack','barbarian-retaliation','fighter-riposte','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:{in:REACOES_DE_RESPOSTA},status:'pending'}}))throw new HttpError('Aguarde a decisão da Reação.',409,'BARBARIAN_REACTION_PENDING');
+      if(!operacaoPermitidaDuranteProtecao(type)&&!['opportunity-attack','barbarian-retaliation','fighter-riposte',COMANDO,'weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:{in:REACOES_DE_RESPOSTA},status:'pending'}}))throw new HttpError('Aguarde a decisão da Reação.',409,'BARBARIAN_REACTION_PENDING');
       if (!operacaoPermitidaDuranteProtecao(type)&&!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
@@ -1676,7 +1676,7 @@ export interface AttackResolutionOptions<TReaction>
   cuttingWordsResolved?: boolean;
   valorResolved?:boolean;
   parryResolved?: boolean;
-  manobraDaReacao?: () => { id: 'riposte'; faces: number; dado: number } | undefined;
+  manobraDaReacao?: () => { id: 'riposte' | 'commanders-strike'; faces: number; dado: number } | undefined;
   offerCuttingWordsDamage?:boolean;
   cuttingWordsDamage?: import('./cutting-words-checkpoint.js').WeaponDamageCheckpoint;
   cuttingWordsReceipts?: string[];
@@ -2249,7 +2249,7 @@ export async function resolveAttack<TReaction = never>(
           const dados = critical ? [manobraDeDano.dado, rollDie(manobraDeDano.faces)] : [manobraDeDano.dado];
           const total = dados.reduce((soma, dado) => soma + dado, 0);
           componentTotal += total;
-          breakdownParts.push({ source: 'extra', label: idDaManobra === 'lunging-attack' ? 'Ataque Estendido' : idDaManobra === 'feinting-attack' ? 'Ataque de Finta' : idDaManobra === 'riposte' ? 'Contra-ataque' : MANOBRAS_DE_ACERTO[idDaManobra].nome,
+          breakdownParts.push({ source: 'extra', label: idDaManobra === 'lunging-attack' ? 'Ataque Estendido' : idDaManobra === 'feinting-attack' ? 'Ataque de Finta' : idDaManobra === 'riposte' ? 'Contra-ataque' : idDaManobra === 'commanders-strike' ? 'Ataque de Comando' : MANOBRAS_DE_ACERTO[idDaManobra].nome,
             dice: `${dados.length}d${manobraDeDano.faces}`, rolls: dados, value: total });
         }
         if (spec.count > 0 && spec.sides > 0) {

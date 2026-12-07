@@ -140,6 +140,7 @@ export interface CombatantDto {
   arcaneChargeAvailable?: boolean;
   rallyKnown?: boolean;
   feintKnown?: boolean;
+  commandKnown?: boolean;
   evasiveFootworkKnown?: boolean;
   attackManeuvers?: ('lunging-attack' | 'precision-attack')[];
   legendary?: LegendaryPoolDto | null;
@@ -430,6 +431,8 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
       ? { rallyKnown: true } : {}),
     ...(combatant.character && manobrasConhecidas(combatant.character.classes, combatant.character.classState).includes('feinting-attack')
       ? { feintKnown: true } : {}),
+    ...(combatant.character && manobrasConhecidas(combatant.character.classes, combatant.character.classState).includes('commanders-strike')
+      ? { commandKnown: true } : {}),
     ...(combatant.character && manobrasConhecidas(combatant.character.classes, combatant.character.classState).includes('evasive-footwork')
       ? { evasiveFootworkKnown: true } : {}),
     ...(combatant.character ? {

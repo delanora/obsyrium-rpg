@@ -334,7 +334,7 @@ export function CombatTracker({
   const [bardPerformanceOpen,setBardPerformanceOpen]=useState(false);
   const [arcaneChargeOpen, setArcaneChargeOpen] = useState(false);
   const [passosEvasivos, definirPassosEvasivos] = useState(false);
-  const [bonusManeuver, setBonusManeuver] = useState<'rally' | 'feint' | null>(null);
+  const [bonusManeuver, setBonusManeuver] = useState<'rally' | 'feint' | 'command' | null>(null);
   const [maneuversOpen, setManeuversOpen] = useState(false);
   const [attackManeuver, setAttackManeuver] = useState<AttackManeuver | ''>('');
   useEffect(() => { setManeuversOpen(false); setAttackManeuver(''); }, [combat.id, combat.currentCombatantId, combat.round]);
@@ -558,6 +558,7 @@ export function CombatTracker({
       sourceCombatantId: entry.moverCombatantId,
       targetCombatantId: entry.reactorCombatantId,
       availableReactions: entry.options.map((option) => ({
+        ...(option.targetCombatantId ? { targetCombatantId: option.targetCombatantId, targetName: option.targetName } : {}),
         id: option.id,
         label: option.label,
         description: option.description,
@@ -586,9 +587,9 @@ export function CombatTracker({
     remoteReactions?.opportunities.find((entry) => entry.id === opportunityId);
 
   /** Atacar: o SERVIDOR gasta a Reação e rola o ataque na mesma transação. */
-  const resolveServerReaction = (opportunityId: string, attackId: string, spell?: import('../reactionOpportunitiesApi').ReactionOpportunityOption['spell']): void => {
+  const resolveServerReaction = (opportunityId: string, attackId: string, spell?: import('../reactionOpportunitiesApi').ReactionOpportunityOption['spell'], targetCombatantId?: string): void => {
     setReactionBusy(true);
-    (spell ? resolveOpportunitySpell(combat.id, opportunityId, spell, combat.version) : resolveOpportunityAttack(combat.id, opportunityId, attackId, combat.version))
+    (spell ? resolveOpportunitySpell(combat.id, opportunityId, spell, combat.version) : resolveOpportunityAttack(combat.id, opportunityId, attackId, combat.version, targetCombatantId))
       .then((response) => {
         closeReaction(opportunityId);
         onCombatChange(response.combat);
@@ -1657,6 +1658,9 @@ export function CombatTracker({
                 {current?.evasiveFootworkKnown && !combat.legendaryPause &&
                   <button className="btn btn-small" type="button" disabled={busy} aria-pressed={passosEvasivos}
                     onClick={() => definirPassosEvasivos(armado => !armado)}>Trabalho de Pés Evasivo</button>}
+                {current?.commandKnown && !combat.legendaryPause &&
+                  <button className="btn btn-small" type="button" disabled={busy || current.turnEconomy.bonusActionUsed}
+                    onClick={() => setBonusManeuver('command')}>Ataque de Comando</button>}
                 {current?.feintKnown && !combat.legendaryPause &&
                   <button className="btn btn-small" type="button" disabled={busy || current.turnEconomy.bonusActionUsed}
                     onClick={() => setBonusManeuver('feint')}>Ataque de Finta</button>}
@@ -1801,7 +1805,7 @@ export function CombatTracker({
                     onError('Esta janela de Reação não está mais disponível.');
                     return;
                   }
-                  resolveServerReaction(entry.id, option.attackId, option.spell);
+                  resolveServerReaction(entry.id, option.attackId, option.spell, option.targetCombatantId);
                 }}
                 onDecline={() => {
                   const entry = serverOpportunityOf(reactionOpportunity.id);

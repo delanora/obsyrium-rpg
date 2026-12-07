@@ -1,3 +1,4 @@
+import { comandar } from './commanders-strike.js';
 import {decideCuttingWords,wordsDecisionSchema} from './cutting-words.service.js';
 import { arcaneChargeSchema, usarCargaArcana } from './arcane-charge.service.js';
 import { fintar, reunir, reunirSchema } from './battle-master-maneuvers.service.js';
@@ -470,6 +471,7 @@ combatRouter.post(
           expectedVersion: parsed.data.expectedVersion,
           operationId: parsed.data.operationId,
           attackId: parsed.data.attackId,
+          targetCombatantId: parsed.data.targetCombatantId,
         },
       ),
     );
@@ -603,6 +605,15 @@ combatRouter.post('/maneuvers/rally', authenticate, async (req, res) => {
     return;
   }
   res.json(await reunir(actorFrom(req), parsed.data));
+});
+
+combatRouter.post('/maneuvers/command', authenticate, async (req, res) => {
+  const parsed = reunirSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten().fieldErrors });
+    return;
+  }
+  res.json(await comandar(actorFrom(req), parsed.data));
 });
 
 combatRouter.post('/protection/decision', authenticate, async (req, res) => {

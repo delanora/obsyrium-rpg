@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../components/Icon';
 import type { ReactionOpportunity } from '../reactions';
@@ -27,6 +27,10 @@ interface ReactionPanelProps {
  */
 export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, reactorName, needsVisibility = false, onVisibility, retaliation = false, contraAtaque = false }: ReactionPanelProps) {
   const root = useRef<HTMLElement>(null);
+  const [escolha, definirEscolha] = useState<{ janela: string; alvo: string }>();
+  const alvos = new Map(opportunity.availableReactions.flatMap(opcao =>
+    opcao.targetCombatantId && opcao.targetName ? [[opcao.targetCombatantId, opcao.targetName] as const] : []));
+  const alvoSelecionado = escolha?.janela === opportunity.id ? escolha.alvo : alvos.size === 1 ? alvos.keys().next().value : undefined;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     root.current?.focus();
@@ -56,8 +60,15 @@ export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, 
           <button className="btn btn-small" disabled={busy} onClick={() => onVisibility?.(true)}>{contraAtaque ? 'Confirmar alcance' : retaliation ? 'Confirmar origem e alcance' : 'Consegue ver'}</button>
         </div>
       </div> : null}
+      {alvos.size > 0 && <label>Alvo do ataque concedido{' '}
+        <select aria-label="Alvo do ataque concedido" disabled={busy || needsVisibility} value={alvoSelecionado ?? ''}
+          onChange={evento => definirEscolha({ janela: opportunity.id, alvo: evento.target.value })}>
+          <option value="">Escolha uma criatura</option>
+          {[...alvos].map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+        </select>
+      </label>}
       <div className="reaction-panel-options">
-        {opportunity.availableReactions.map((option) => (
+        {opportunity.availableReactions.filter(opcao => !opcao.targetCombatantId || opcao.targetCombatantId === alvoSelecionado).map((option) => (
           <button
             key={option.id}
             type="button"

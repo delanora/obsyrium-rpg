@@ -2468,6 +2468,7 @@ export interface CombatantDto {
   arcaneChargeAvailable?: boolean;
   rallyKnown?: boolean;
   feintKnown?: boolean;
+  commandKnown?: boolean;
   evasiveFootworkKnown?: boolean;
   attackManeuvers?: ('lunging-attack' | 'precision-attack')[];
   abilities?: CreatureAbility[];

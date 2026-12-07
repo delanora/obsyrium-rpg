@@ -304,7 +304,7 @@ export type CombatantSpatialVisibilityPatch = z.infer<typeof combatantSpatialVis
  * pelo servidor. Bônus, alcance, dano e CA NUNCA vêm do cliente.
  */
 export const opportunityAttackPayloadSchema = combatOperationSchema
-  .extend({ attackId: z.string().min(1).max(160) })
+  .extend({ targetCombatantId: z.string().min(1).optional(), attackId: z.string().min(1).max(160) })
   .strict();
 
 /** Recusar ("não reagir"): não gasta a Reação. */

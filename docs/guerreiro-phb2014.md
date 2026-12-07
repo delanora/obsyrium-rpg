@@ -182,9 +182,16 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   ataques de oportunidade. O Mestre adjudica cena sem grid ou quando a
   posição mudou durante a salvaguarda. Desníveis interrompem o trajeto
   automático no último ponto seguro. Smoke e Chromium passaram.
-- Próximo ponto de continuidade: ligar `comandar` à abertura e resolução
-  de ataque na fila de Reações. Restam Ataque de Comando, Ataque Manobrado
-  e Ataque Desarmante, incluindo Vínculo com Arma, além da validação integral.
+- Ataque de Comando renuncia a um ataque da Ação de Ataque em curso
+  ou abre essa Ação se houver saldo. Consome Ação Bônus e superioridade.
+  O aliado apto escolhe alvo e arma no card de Reação e executa um só ataque
+  com o dado no dano do acerto. Visão e audição incertas ficam sob
+  confirmação do Mestre. O smoke e o Chromium conferiram a seleção,
+  o ataque à distância, a economia dos dois combatentes e o replay.
+- Próximo ponto de continuidade: integrar `oferecerMovimentoManobrado`
+  e `movimentoManobradoDisponivel` ao checkpoint de acerto e aos
+  commits e retomadas de movimento. Restam Manobrado, Desarmante,
+  recuperação de arma vinculada fora do inventário e a validação integral.
 
 ### Cavaleiro Arcano
 

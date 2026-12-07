@@ -44,6 +44,7 @@ import { declineOpportunity, reactionOpportunitiesForCombat, resolveOpportunityA
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
 import { useLegendaryAction } from '../modules/combat/legendary.service.js';
 import { decideWeaponInspiration } from '../modules/combat/weapon-inspiration.service.js';
+import { comandar } from '../modules/combat/commanders-strike.js';
 import { distribuirAparar } from '../modules/combat/parry.js';
 import { decideValor } from '../modules/combat/valor-inspiration.js';
 import { resolutionRequestsForCombat } from '../modules/combat/resolution-requests.js';
@@ -1171,6 +1172,53 @@ try {
   assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: aliado.id } })).turnEconomy).movementUsed, 3);
   assert.equal(await prisma.reactionOpportunity.count({ where: { combatId: tabuleiro.id } }), antesEmpurrao);
   console.log('Ataque de Empurrão: distância escolhida, salvaguarda, obstrução, zero gasto e ausência de reação aprovados.');
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classes: [mestreDaBatalha(11)], classState: { choices: { maneuvers: ['commanders-strike'] } },
+  } });
+  await prisma.character.update({ where: { id: protetor.ficha.id }, data: {
+    inventory: [{
+      id: 'arco-comando', name: 'Arco fixture', slot: 'hand1', category: 'Arma', quantity: 1,
+      details: { weaponType: 'ranged', damageDie: 6, rangeNormal: 24, rangeLong: 96 },
+    }],
+  } });
+  await prisma.combatant.update({ where: { id: defensor.id }, data: {
+    spatialPosition: { xFeet: 10, yFeet: 10 }, turnEconomy: onTurnStart(9), sideKey: 'mesa',
+  } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { sideKey: 'mesa' } });
+  await rearmarAtaque();
+  const abertura = { ...await atacando(), attackId: 'weapon:lanca' };
+  const inicioDaAcao = await resolveAttack(jogador, abertura, { roll: () => 1 });
+  assert.ok(inicioDaAcao.result);
+  const acaoEscolhida = economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } })).turnEconomy).attackAction;
+  assert.ok(acaoEscolhida);
+  const ordem = {
+    combatId: tabuleiro.id, combatantId: corpo.id, targetCombatantId: defensor.id,
+    operationId: randomUUID(), expectedVersion: await versaoMagica(),
+  };
+  const ordens = await Promise.all([comandar(jogador, ordem), comandar(jogador, ordem)]);
+  assert.equal(ordens.filter(item => item.replayed).length, 1);
+  const economiaComando = economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } })).turnEconomy);
+  assert.equal(economiaComando.actionsUsed, 1);
+  assert.equal(economiaComando.bonusActionUsed, true);
+  assert.deepEqual(economiaComando.attackAction, { attackActionId: acaoEscolhida.attackActionId, attacksMade: 2, attacksAllowed: 3 });
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 1);
+  const cartaComando = (await reactionOpportunitiesForCombat(defensorAtor, tabuleiro.id)).opportunities.find(card => card.kind === 'fighter-commanders-strike');
+  assert.ok(cartaComando?.actionable && cartaComando.options.some(item => item.attackId === 'weapon:arco-comando' && item.targetCombatantId === aliado.id));
+  assert.ok(!cartaComando.options.some(item => item.targetCombatantId === npcAliado.id));
+  const disparo = {
+    expectedVersion: await versaoMagica(), attackId: 'weapon:arco-comando',
+    targetCombatantId: aliado.id, operationId: randomUUID(),
+  };
+  await assert.rejects(resolveOpportunityAttack(jogador, tabuleiro.id, cartaComando.id, disparo), /seu personagem/);
+  const tiro = await resolveOpportunityAttack(defensorAtor, tabuleiro.id, cartaComando.id, disparo, { roll: () => 20 });
+  assert.ok(tiro.result);
+  assert.ok(tiro.result.components[0]?.breakdown.parts.some(parte => parte.label === 'Ataque de Comando'));
+  assert.equal((await resolveOpportunityAttack(defensorAtor, tabuleiro.id, cartaComando.id, disparo)).result?.damageRolled, tiro.result.damageRolled);
+  const economiaDoAliado = economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: defensor.id } })).turnEconomy);
+  assert.equal(economiaDoAliado.reactionAvailable, false);
+  assert.equal(economiaDoAliado.actionsUsed, 0);
+  assert.equal(economiaDoAliado.attackAction, null);
+  console.log('Ataque de Comando: renúncia ao ataque, gasto único, arma à distância, escolha e economia do aliado aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

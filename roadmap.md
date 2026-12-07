@@ -215,7 +215,7 @@
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |
-| Guerreiro | 🟡 Retomar o Fôlego e Surto de Ação publicados. Campeão, Armas Grandes, Indomável, Proteção, Magia de Guerra, Carga Arcana, repertório do Cavaleiro Arcano, Golpe Místico, ritual de Vínculo com Arma, Conheça seu Inimigo, troca de manobras, Reunir, Ataque Estendido, Ataque Preciso, Distrativo, Ameaçador, Provocador, Derrubar, Finta, Trabalho de Pés Evasivo, Aparar, Contra-ataque, Ataque Amplo e Empurrão nos fontes | Demais manobras, desarme e invocação remota de armas vinculadas, validação integrada e candidato |
+| Guerreiro | 🟡 Retomar o Fôlego e Surto de Ação publicados. Campeão, Armas Grandes, Indomável, Proteção, Magia de Guerra, Carga Arcana, repertório do Cavaleiro Arcano, Golpe Místico, ritual de Vínculo com Arma, Conheça seu Inimigo, troca de manobras, Reunir, Ataque Estendido, Ataque Preciso, Distrativo, Ameaçador, Provocador, Derrubar, Finta, Trabalho de Pés Evasivo, Aparar, Contra-ataque, Ataque Amplo, Empurrão e Comando nos fontes | Demais manobras, desarme e invocação remota de armas vinculadas, validação integrada e candidato |
 | Ladino | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Mago | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Monge | 🟡 Cobertura a auditar | Fechamento mecânico |

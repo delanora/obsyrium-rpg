@@ -1,7 +1,7 @@
 import type { Character, CombatantDto } from '../types';
 import type { CombatHotbarEntry } from './hotbar';
 
-export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm' | 'battle-magic' | 'arcane-charge' | 'rally' | 'feinting-attack' | 'evasive-footwork' | 'attack-maneuvers';
+export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm' | 'battle-magic' | 'arcane-charge' | 'rally' | 'feinting-attack' | 'commanders-strike' | 'evasive-footwork' | 'attack-maneuvers';
 /** Apresentação apenas: posse, saldo e efeitos são revalidados pelo executor. */
 export function resourceHotbarEntries(character: Character | null | undefined, own: CombatantDto | null, ownTurn: boolean): CombatHotbarEntry[] {
   if (!character) return [];
@@ -31,6 +31,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
   const extra:[ExecutableResourceId,string,CombatHotbarEntry['cost'],CombatHotbarEntry['icon'],boolean][]=[
     ['arcane-charge','Carga Arcana','other','sparkle',!!has('arcane-charge')],
     ['evasive-footwork','Trabalho de Pés Evasivo','other','shield',own?.evasiveFootworkKnown === true],
+    ['commanders-strike','Ataque de Comando','bonus-action','sword',own?.commandKnown === true],
     ['feinting-attack','Ataque de Finta','bonus-action','sword',own?.feintKnown === true],
     ['rally','Reunir','bonus-action','heart',own?.rallyKnown === true],
     ['attack-maneuvers','Manobras de Ataque','other','sword',Boolean(own?.attackManeuvers?.length)],
@@ -47,6 +48,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
     id: `feature:${id}`, kind: 'feature' as const, sourceId: id, label, cost, icon,
     detail: id === 'battle-magic' ? 'Ataque após conjuração, conforme o histórico do turno.'
       : id === 'arcane-charge' ? 'Teleporte de até 9 m após Surto de Ação.'
+      : id === 'commanders-strike' ? 'Renuncia a um ataque para conceder um ataque de arma a um aliado.'
       : id === 'evasive-footwork' ? 'Gasta um dado de superioridade no próximo trajeto confirmado.'
       : id === 'feinting-attack' ? (dados?.remaining ?? 0) + ' dado(s) de superioridade. Finta um alvo próximo.'
       : id === 'rally' ? `${dados?.remaining ?? 0} dado(s) de superioridade. Concede PV temporários a um aliado.`
@@ -55,8 +57,8 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
     disabledReason: !ownTurn ? 'Aguarde seu turno.'
       : character.hpCurrent <= 0 || character.conditionEffects.incapacitated ? 'O personagem não pode agir.'
       : id === 'arcane-charge' && !own?.arcaneChargeAvailable ? 'Aguardando uma oportunidade de Surto de Ação.'
-      : (id === 'rally' || id === 'feinting-attack' || id === 'evasive-footwork' || id === 'attack-maneuvers') && !dados?.remaining ? 'Sem dados de superioridade.'
-      : (id === 'battle-magic' || id === 'rally' || id === 'feinting-attack') && own?.turnEconomy?.bonusActionUsed ? 'Ação Bônus já utilizada.' : undefined,
+      : (id === 'rally' || id === 'feinting-attack' || id === 'commanders-strike' || id === 'evasive-footwork' || id === 'attack-maneuvers') && !dados?.remaining ? 'Sem dados de superioridade.'
+      : (id === 'battle-magic' || id === 'rally' || id === 'feinting-attack' || id === 'commanders-strike') && own?.turnEconomy?.bonusActionUsed ? 'Ação Bônus já utilizada.' : undefined,
   }));
   return [...base,...caracteristicas];
 }
@@ -64,6 +66,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
 /** Despacha somente para os executores existentes; não calcula efeito ou custo. */
 export async function executeHotbarResource(id: string, version: number, combatId: string) {
   if (id === 'arcane-charge') return { arcaneCharge: true };
+  if (id === 'commanders-strike') return { bonusManeuver: 'command' as const };
   if (id === 'rally' || id === 'feinting-attack') return { bonusManeuver: id === 'rally' ? 'rally' as const : 'feint' as const };
   if (id === 'evasive-footwork') return { evasiveFootwork: true };
   if (id === 'attack-maneuvers') return { attackManeuvers: true };

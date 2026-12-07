@@ -11,7 +11,7 @@ import { deriveConditionEffects, mechanicalStateOf } from '../shared/conditions.
 import { deathBlocksActions } from '../shared/death.js';
 import { abilityModifier } from '../shared/dnd5e.js';
 import { canSee } from '../shared/vision.js';
-import { combatantDeathState, combatantMechanicalState, orderCombatants, toCombatDto } from './combat.dto.js';
+import { combatantDeathState, combatantMechanicalState, orderCombatants, toCombatDto, type CombatSourced, type CombatantSourced } from './combat.dto.js';
 import { appendCombatJournal } from './combat-journal.js';
 import { loadCombatById } from './combat-load.js';
 import { publishCharacter, runCombatOperation, type CombatActor } from './combat.service.js';
@@ -28,6 +28,25 @@ export const reunirSchema = z.object({
   operationId: z.string().uuid(),
   confirmar: z.literal(true).optional(),
 }).strict();
+
+export function validarAliadoDaManobra(
+  combat: CombatSourced, guerreiro: CombatantSourced, alvo: CombatantSourced, confirmar: true | undefined, nome: string,
+) {
+  const relacao = combatantRelationOf(guerreiro, alvo);
+  if (relacao === 'hostile') throw new HttpError(nome + ' exige um aliado.', 409, 'CONFLICT');
+  const estadoAlvo = combatantMechanicalState(alvo);
+  const estadoGuerreiro = combatantMechanicalState(guerreiro);
+  const sentidos = deriveConditionEffects(estadoAlvo);
+  const posicao = parseStoredPosition(guerreiro.spatialPosition);
+  const visao = !canSee(estadoAlvo, estadoGuerreiro) ? 'known-not-visible'
+    : posicao ? reactionVisibilityAt(combat, alvo, guerreiro, posicao, guerreiro.baseSize ?? 'medium') : 'unknown';
+  const podeOuvir = !sentidos.hearingChecksAutoFail && !sentidos.unawareSurroundings &&
+    !bardStateOf(mechanicalStateOf(estadoGuerreiro).bard).soundBlocked;
+  if (sentidos.unawareSurroundings || (visao === 'known-not-visible' && !podeOuvir))
+    throw new HttpError('O aliado precisa ver ou ouvir o Guerreiro.', 409, 'CONFLICT');
+  if ((relacao === 'unknown' || visao !== 'known-visible' || !alvo.character) && !confirmar)
+    throw new HttpError('O Mestre precisa confirmar aliança e que o alvo vê ou ouve o Guerreiro.', 409, nome === 'Reunir' ? 'RALLY_ADJUDICATION_REQUIRED' : 'COMMAND_ADJUDICATION_REQUIRED');
+}
 
 /** Reunir usa o mesmo saldo das manobras e uma única reserva de PV temporários. */
 export async function reunir(actor: CombatActor, input: z.infer<typeof reunirSchema>) {
@@ -47,20 +66,7 @@ export async function reunir(actor: CombatActor, input: z.infer<typeof reunirSch
     if (!alvo || alvo.id === guerreiro.id || combatantDeathState(alvo).dead ||
         (alvo.spatialVisibility === 'master-only' && actor.role !== 'MASTER'))
       throw new HttpError('Alvo indisponível para Reunir.', 404, 'NOT_FOUND');
-    const relacao = combatantRelationOf(guerreiro, alvo);
-    if (relacao === 'hostile') throw new HttpError('Reunir exige um aliado.', 409, 'CONFLICT');
-    const estadoAlvo = combatantMechanicalState(alvo);
-    const estadoGuerreiro = combatantMechanicalState(guerreiro);
-    const sentidos = deriveConditionEffects(estadoAlvo);
-    const posicao = parseStoredPosition(guerreiro.spatialPosition);
-    const visao = !canSee(estadoAlvo, estadoGuerreiro) ? 'known-not-visible'
-      : posicao ? reactionVisibilityAt(combat, alvo, guerreiro, posicao, guerreiro.baseSize ?? 'medium') : 'unknown';
-    const podeOuvir = !sentidos.hearingChecksAutoFail && !sentidos.unawareSurroundings &&
-      !bardStateOf(mechanicalStateOf(estadoGuerreiro).bard).soundBlocked;
-    if (sentidos.unawareSurroundings || (visao === 'known-not-visible' && !podeOuvir))
-      throw new HttpError('O aliado precisa ver ou ouvir o Guerreiro.', 409, 'CONFLICT');
-    if ((relacao === 'unknown' || visao !== 'known-visible' || !alvo.character) && !input.confirmar)
-      throw new HttpError('O Mestre precisa confirmar aliança e que o alvo vê ou ouve o Guerreiro.', 409, 'RALLY_ADJUDICATION_REQUIRED');
+    validarAliadoDaManobra(combat, guerreiro, alvo, input.confirmar, 'Reunir');
 
     const economia = economyOf(guerreiro.turnEconomy);
     spendEconomy(economia, 'bonus-action');
