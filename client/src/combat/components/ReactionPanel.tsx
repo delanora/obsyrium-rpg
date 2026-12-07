@@ -9,6 +9,7 @@ interface ReactionPanelProps {
   reactorName?: string;
   needsVisibility?: boolean;
   retaliation?: boolean;
+  contraAtaque?: boolean;
   onVisibility?: (visible: boolean) => void;
   /** Escolher uma opção válida resolve a janela (execução futura). */
   onChoose: (optionId: string) => void;
@@ -24,7 +25,7 @@ interface ReactionPanelProps {
  * para ESTE usuário e some ao recusar/resolver. Fora do próprio turno, sem
  * oportunidade, nada é renderizado (nada de \"REAÇÃO DISPONÍVEL\" fixo).
  */
-export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, reactorName, needsVisibility = false, onVisibility, retaliation = false }: ReactionPanelProps) {
+export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, reactorName, needsVisibility = false, onVisibility, retaliation = false, contraAtaque = false }: ReactionPanelProps) {
   const root = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -49,10 +50,10 @@ export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, 
       <p className="reaction-panel-trigger">{opportunity.trigger}</p>
 
       {needsVisibility ? <div className="reaction-visibility">
-        <p>{retaliation ? 'O Mestre confirma a origem do dano e que ela está a até 1,5 m. Confirmar também permite identificar o alvo para o jogador; Retaliação não exige visão.' : 'A linha de visão ficou indeterminada. O Mestre confirma se a criatura consegue ver o alvo.'}</p>
+        <p>{contraAtaque ? 'O Mestre confirma que o atacante está ao alcance de uma arma corpo a corpo.' : retaliation ? 'O Mestre confirma a origem do dano e que ela está a até 1,5 m. Confirmar também permite identificar o alvo para o jogador; Retaliação não exige visão.' : 'A linha de visão ficou indeterminada. O Mestre confirma se a criatura consegue ver o alvo.'}</p>
         <div className="combat-risk-actions">
-          <button className="btn btn-small" disabled={busy} onClick={() => onVisibility?.(false)}>{retaliation ? 'Gatilho não se aplica' : 'Não consegue ver'}</button>
-          <button className="btn btn-small" disabled={busy} onClick={() => onVisibility?.(true)}>{retaliation ? 'Confirmar origem e alcance' : 'Consegue ver'}</button>
+          <button className="btn btn-small" disabled={busy} onClick={() => onVisibility?.(false)}>{retaliation || contraAtaque ? 'Gatilho não se aplica' : 'Não consegue ver'}</button>
+          <button className="btn btn-small" disabled={busy} onClick={() => onVisibility?.(true)}>{contraAtaque ? 'Confirmar alcance' : retaliation ? 'Confirmar origem e alcance' : 'Consegue ver'}</button>
         </div>
       </div> : null}
       <div className="reaction-panel-options">

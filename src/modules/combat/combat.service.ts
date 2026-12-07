@@ -1,3 +1,5 @@
+import { REACOES_DE_RESPOSTA } from './reaction-kinds.js';
+import { abrirContraAtaque, contraAtaqueDisponivel } from './fighter-riposte.js';
 import { bonusCaPassosEvasivos } from './spatial/evasive-footwork.js';
 import { expirarFintas, fintaAtiva } from './feinting-attack.js';
 import { endEffectInstances } from '../effects/effect-lifecycle.js';
@@ -573,7 +575,7 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       const combat = await loadCombatById(input.combatId, db);
       if (!operacaoPermitidaDuranteProtecao(type)) await aguardarProtecao(db, combat.id);
       if (!['weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
-      if(!operacaoPermitidaDuranteProtecao(type)&&!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
+      if(!operacaoPermitidaDuranteProtecao(type)&&!['opportunity-attack','barbarian-retaliation','fighter-riposte','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:{in:REACOES_DE_RESPOSTA},status:'pending'}}))throw new HttpError('Aguarde a decisão da Reação.',409,'BARBARIAN_REACTION_PENDING');
       if (!operacaoPermitidaDuranteProtecao(type)&&!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
@@ -1251,7 +1253,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
   const expiredTargets: Parameters<typeof publishEffects>[0][number][] = [];
   const expiraramSalvaguardasDeManobras: MechanicalEntity[] = [];
   const response = await runCombatOperation(actor, input, 'next-turn', async (db, combat) => {
-    if (await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}})) throw new HttpError('Resolva ou recuse a Retaliação antes de avançar o turno.',409,'BARBARIAN_REACTION_PENDING');
+    if (await db.reactionOpportunity.count({where:{combatId:combat.id,kind:{in:REACOES_DE_RESPOSTA},status:'pending'}})) throw new HttpError('Resolva ou recuse a Reação antes de avançar o turno.',409,'BARBARIAN_REACTION_PENDING');
     const ordered = orderCombatants(combat.combatants);
     const window=legendaryWindowOf(combat.legendaryWindow);
     if(window && actor.role!=='MASTER')throw new HttpError('Aguarde o Mestre concluir o fim do turno.',409,'LEGENDARY_WINDOW_PENDING');
@@ -1673,6 +1675,7 @@ export interface AttackResolutionOptions<TReaction>
   cuttingWordsResolved?: boolean;
   valorResolved?:boolean;
   parryResolved?: boolean;
+  manobraDaReacao?: () => { id: 'riposte'; faces: number; dado: number } | undefined;
   offerCuttingWordsDamage?:boolean;
   cuttingWordsDamage?: import('./cutting-words-checkpoint.js').WeaponDamageCheckpoint;
   cuttingWordsReceipts?: string[];
@@ -1891,11 +1894,12 @@ export async function resolveAttack<TReaction = never>(
     const protegida = options.protectionChoice ? await options.protectionChoice({ db, combat }) : false;
     if (options.commitBeforeD20) await options.commitBeforeD20({ db, combat });
     if (finta) effectTargets.push(...(await endEffectInstances({ id: finta.id }, 'consumed', db)).map(item => item.target));
-    const manobra = finta ? { id: 'feinting-attack' as const, ...finta.dados }
-      : continuation ? continuation.checkpoint.manobra
+    const manobra = continuation ? continuation.checkpoint.manobra
+      : options.manobraDaReacao?.() ?? (finta ? { id: 'feinting-attack' as const, ...finta.dados }
       : manobraEscolhida && attacker.character ? {
         id: manobraEscolhida, ...(await gastarDadoDeSuperioridade(db, attacker.character, manobraEscolhida)),
-      } : undefined;
+      } : undefined);
+    if (manobra?.id === 'riposte' && !continuation && attacker.characterId) publications.add(attacker.characterId);
     if (manobraEscolhida && manobra && !continuation && attacker.characterId) {
       publications.add(attacker.characterId);
       const nome = manobra.id === 'lunging-attack' ? 'Ataque Estendido' : 'Ataque Preciso';
@@ -2219,7 +2223,7 @@ export async function resolveAttack<TReaction = never>(
           const dados = critical ? [manobraDeDano.dado, rollDie(manobraDeDano.faces)] : [manobraDeDano.dado];
           const total = dados.reduce((soma, dado) => soma + dado, 0);
           componentTotal += total;
-          breakdownParts.push({ source: 'extra', label: idDaManobra === 'lunging-attack' ? 'Ataque Estendido' : idDaManobra === 'feinting-attack' ? 'Ataque de Finta' : MANOBRAS_DE_ACERTO[idDaManobra].nome,
+          breakdownParts.push({ source: 'extra', label: idDaManobra === 'lunging-attack' ? 'Ataque Estendido' : idDaManobra === 'feinting-attack' ? 'Ataque de Finta' : idDaManobra === 'riposte' ? 'Contra-ataque' : MANOBRAS_DE_ACERTO[idDaManobra].nome,
             dice: `${dados.length}d${manobraDeDano.faces}`, rolls: dados, value: total });
         }
         if (spec.count > 0 && spec.sides > 0) {
@@ -2515,6 +2519,12 @@ export async function resolveAttack<TReaction = never>(
         db, combat, attacker, target, manobraResolvida.data, manobra.cd, input.operationId, actor.userId,
       );
       if (alvoDaManobra) salvaguardasDeManobras.push(alvoDaManobra);
+    }
+    if (!hit && !attack.ranged && manobra?.id !== 'riposte' && contraAtaqueDisponivel(target)) {
+      const atual = await loadCombatById(combat.id, db);
+      const defensor = atual.combatants.find(unidade => unidade.id === target.id);
+      const fonte = atual.combatants.find(unidade => unidade.id === attacker.id);
+      if (defensor && fonte) await abrirContraAtaque(db, atual, fonte, defensor, input.operationId);
     }
     const reaction = options.onResolved
       ? await options.onResolved({ db, combat, attacker, target, hit, critical, damageRolled })

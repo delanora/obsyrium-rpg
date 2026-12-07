@@ -24,7 +24,7 @@ export interface ReactionOpportunityOption {
 
 export interface ServerReactionOpportunity {
   id: string;
-  kind: 'opportunity-attack' | 'barbarian-retaliation';
+  kind: 'opportunity-attack' | 'barbarian-retaliation' | 'fighter-riposte';
   moverCombatantId: string;
   moverName: string;
   reactorCombatantId: string;

@@ -1,3 +1,4 @@
+import { abrirContraAtaque } from '../../combat/fighter-riposte.js';
 import { apararDisponivel } from '../../combat/parry.js';
 import { bonusCaPassosEvasivos } from '../../combat/spatial/evasive-footwork.js';
 import { fintaAtiva } from '../../combat/feinting-attack.js';
@@ -431,6 +432,8 @@ export async function resolveAttackDamageSpell(
       }
     }
 
+    if (!outcome.hit && resolution.attack.kind === 'melee' && combatContext && casterUnit && targetUnit)
+      await abrirContraAtaque(db, combatContext, casterUnit, targetUnit, attackOccurrenceIdOf(fresh.id, index));
     if(!outcome.hit)await queueSpellAttackHostility(db, fresh.combatId, currentCaster.entity, currentTarget.entity, execution.spellId, attackOccurrenceIdOf(fresh.id, index));
     const occurrenceId = attackOccurrenceIdOf(fresh.id, index);
     const eventId = attackDamageEventIdOf(fresh.id, index);

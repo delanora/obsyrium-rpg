@@ -40,7 +40,7 @@ import { loadEntity, mutateMechanicalState } from '../modules/mechanical/mechani
 import { parseSpellResolutionSnapshot } from '../modules/spells/execution/spell-resolution-snapshot.js';
 import { bonusCaPassosEvasivos } from '../modules/combat/spatial/evasive-footwork.js';
 import { commitVoluntaryMovement } from '../modules/combat/spatial/spatial-movement.service.js';
-import { resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-attack.service.js';
+import { declineOpportunity, reactionOpportunitiesForCombat, resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-attack.service.js';
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
 import { useLegendaryAction } from '../modules/combat/legendary.service.js';
 import { decideWeaponInspiration } from '../modules/combat/weapon-inspiration.service.js';
@@ -1050,6 +1050,58 @@ try {
   assert.equal(magiaResolvida.attacks[0]?.damage?.components[0]?.aparar?.abatido, cartaMagica!.total);
   assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 2);
   console.log('Aparar: decisões privadas, redução por parcela, arma e magia corpo a corpo aprovadas.');
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classState: { choices: { maneuvers: ['riposte'] } },
+  } });
+  const erroEmArma = async () => {
+    await prepararAparar();
+    await prisma.combatant.update({ where: { id: npcAliado.id }, data: { spatialVisibility: 'public' } });
+    const tentativa = { ...ataqueAparado, expectedVersion: await versaoMagica(), operationId: randomUUID() };
+    const resultado = await resolveAttack(ator, tentativa, { roll: () => 1 });
+    assert.equal(resultado.result?.hit, false);
+    const oferta = (await reactionOpportunitiesForCombat(jogador, tabuleiro.id)).opportunities.find(card => card.kind === 'fighter-riposte');
+    assert.ok(oferta?.actionable);
+    assert.ok(!(await reactionOpportunitiesForCombat(defensorAtor, tabuleiro.id)).opportunities.some(card => card.kind === 'fighter-riposte'));
+    assert.ok(oferta.options.some(opcao => opcao.attackId === 'weapon:lanca'));
+    return oferta;
+  };
+  const recusaDoContraAtaque = await erroEmArma();
+  await declineOpportunity(jogador, tabuleiro.id, recusaDoContraAtaque.id, { expectedVersion: await versaoMagica(), operationId: randomUUID() });
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'] ?? 0, 0);
+  assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } })).turnEconomy).reactionAvailable, true);
+  const revidar = await erroEmArma();
+  const respostaContraAtaque = { expectedVersion: await versaoMagica(), attackId: 'weapon:lanca', operationId: randomUUID() };
+  await assert.rejects(resolveOpportunityAttack(ator, tabuleiro.id, revidar.id, respostaContraAtaque), /Somente o proprietário/);
+  const contraAtaques = await Promise.all([
+    resolveOpportunityAttack(jogador, tabuleiro.id, revidar.id, respostaContraAtaque, { roll: () => 20 }),
+    resolveOpportunityAttack(jogador, tabuleiro.id, revidar.id, respostaContraAtaque, { roll: () => 20 }),
+  ]);
+  assert.equal(contraAtaques[0]!.result?.damageRolled, contraAtaques[1]!.result?.damageRolled);
+  assert.ok(contraAtaques[0]!.result?.components[0]?.breakdown.parts.some(parte => parte.label === 'Contra-ataque'));
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 1);
+  const economiaContraAtaque = economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } })).turnEconomy);
+  assert.equal(economiaContraAtaque.reactionAvailable, false);
+  assert.equal(economiaContraAtaque.actionsUsed, 0);
+  assert.equal(economiaContraAtaque.bonusActionUsed, false);
+  await prepararAparar();
+  await prisma.combatant.update({ where: { id: npcAliado.id }, data: { spatialVisibility: 'public' } });
+  const magiaErrada = await prisma.spellCast.create({ data: {
+    spellId: magiaDeFixture, casterEntityKind: 'combatant', casterEntityId: npcAliado.id,
+    targets: [fonteMagica], combatId: tabuleiro.id, combatantId: npcAliado.id,
+    spellAttackBonus: 5, spellLevel: 2, castAtLevel: 2, castingTimeKind: 'action',
+    fingerprint: fixture, operationId: randomUUID(), status: 'resolving',
+  } });
+  conjuracoes.push(magiaErrada.id);
+  await prisma.$transaction(async db => {
+    const fonte = await loadEntity(fonteDoAparar, db);
+    const alvo = await loadEntity(fonteMagica, db);
+    return resolveAttackDamageSpell(db, magiaErrada, { caster: fonte, assignments: [alvo] }, magiaCorpoACorpo, { roll: () => 1 });
+  });
+  const magicoErrado = (await reactionOpportunitiesForCombat(jogador, tabuleiro.id)).opportunities.find(card => card.kind === 'fighter-riposte');
+  assert.ok(magicoErrado?.actionable);
+  await declineOpportunity(jogador, tabuleiro.id, magicoErrado.id,
+    { expectedVersion: await versaoMagica(), operationId: randomUUID() });
+  console.log('Contra-ataque: erro de arma ou magia corpo a corpo, privacidade, recusa, gasto único e dano de arma aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

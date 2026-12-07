@@ -159,11 +159,19 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   rolagem. O card oferece a decisão só ao proprietário e preserva a
   identidade de uma fonte oculta. Smoke, Chromium e 55 verificações de
   ataques mágicos do Bardo passaram.
-- Próximo ponto de continuidade: abrir Contra-ataque na fila de Reações
-  em `opportunity-attack.service.ts` ao concluir um erro corpo a corpo,
-  retomando o ataque concedido por um único gasto de Reação e
-  superioridade. Restam seis manobras, o desarme com Vínculo e a
-  validação integral.
+- Contra-ataque usa a fila de Reações após um erro corpo a corpo com
+  arma ou magia. O dono pode recusar ou escolher um ataque corpo a corpo
+  dentro do alcance. Aceitar gasta uma Reação e um dado, que soma ao dano
+  no acerto. O ataque concedido não abre outra janela de Contra-ataque.
+  O Mestre confirma alcance indeterminado. Se a origem continuar oculta,
+  somente o Mestre vê a janela e pode encerrá-la para adjudicar na mesa.
+- O smoke conferiu erro de arma e magia, recusa, gasto, replay e economia.
+  O Chromium conferiu a escolha e a confirmação de alcance. Passaram
+  53 verificações de regressão de ataques especiais e oportunidade do Bardo.
+- Próximo ponto de continuidade: usar `alvosDeAtaqueAmplo` com
+  `decideWeaponInspiration` e o resolvedor de dano para a segunda
+  criatura. Restam cinco manobras, o desarme com Vínculo e a validação
+  integral.
 
 ### Cavaleiro Arcano
 

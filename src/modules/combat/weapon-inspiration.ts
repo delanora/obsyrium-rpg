@@ -1,3 +1,4 @@
+import { REACOES_DE_RESPOSTA } from './reaction-kinds.js';
 import { manobraDeAcertoSchema, type ManobraDeAcerto } from '../shared/manobras-de-acerto.js';
 import {entitySchema,type MechanicalEntity} from '../shared/conditions.js';
 import {pendingSharedWords} from '../spells/execution/shared-damage-words.js';
@@ -31,14 +32,14 @@ export interface WeaponInspirationCheckpoint {
   effectDice: { sides: number; value: number; sign: 1 | -1 }[]; effectBonusTotal: number;
   ammoBonus: { attackBonus: number; damageBonus: number }; targetArmorClass: number; critThreshold: number;
   attackTotal: number;
-  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'feinting-attack' | ManobraDeAcerto; faces: number; dado: number; cd?: number };
+  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'feinting-attack' | 'riposte' | ManobraDeAcerto; faces: number; dado: number; cd?: number };
   decisao?: 'precision' | 'distracting-strike' | 'on-hit';
   manobrasDeAcerto?: ManobraDeAcerto[];
   precisaoEncerrada?: boolean;
   recibos?: string[];
 }
 const checkpointSchema=z.object({
-  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack','feinting-attack']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional()}).optional(),
+  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack','feinting-attack','riposte']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional()}).optional(),
   decisao:z.enum(['precision','distracting-strike','on-hit']).optional(),
   manobrasDeAcerto: z.array(manobraDeAcertoSchema).optional(),
   precisaoEncerrada:z.boolean().optional(),
@@ -71,12 +72,12 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
   const root=req.path.split('/')[1];
   const mechanical=['combat','characters','creatures','custom-races','items','scenes','localities','regions','game','users','spells','effects','mechanical','death','rest','encounters'];
   if (!mechanical.includes(root) && req.path !== '/dice/roll') return next();
-  const retaliation=await prisma.reactionOpportunity.findFirst({where:{kind:'barbarian-retaliation',status:'pending',combat:{status:'ACTIVE'}},select:{id:true}});
-  const reactionAnswer=/^\/combat\/[^/]+\/reaction-opportunities\/[^/]+\/(attack|decline|visibility|spell)$/.test(req.path);
+  const retaliation=await prisma.reactionOpportunity.findFirst({where:{kind:{in:REACOES_DE_RESPOSTA},status:'pending',combat:{status:'ACTIVE'}},select:{id:true}});
+  const reactionAnswer=req.path==='/combat/protection/decision'||/^\/combat\/[^/]+\/reaction-opportunities\/[^/]+\/(attack|decline|visibility|spell)$/.test(req.path);
   const deathAnswer=req.path.startsWith('/death/')||req.path.startsWith('/effects/')&&req.path.includes('pending')&&/(cancel|decline)$/.test(req.path)||req.path==='/dice/roll'&&(req.body?.pendingEffectSaveId||req.body?.kind==='concentration');
   const adjudication=req.path.endsWith('/features/barbarian')&&['totem-adjudicate','danger-sense'].includes(req.body?.action)||req.path==='/mechanical/mutate'&&req.body?.action==='fear-immunity';
   if(retaliation&&!reactionAnswer&&!deathAnswer&&!adjudication){
-    await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING'));});return;
+    await authenticate(req,res,error=>{if(error)return next(error);next(new HttpError('O combate aguarda a decisão da Reação.',409,'BARBARIAN_REACTION_PENDING'));});return;
   }
   const freeCheck=await pendingBardCheck();
   if(freeCheck&&req.path==='/dice/roll'&&['skill','save','concentration','death-save'].includes(req.body?.kind)){

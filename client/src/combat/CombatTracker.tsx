@@ -1783,6 +1783,7 @@ export function CombatTracker({
                 opportunity={reactionOpportunity}
                 reactorName={combat.combatants.find(unit => unit.id === reactionOpportunity.reactorCombatantId)?.name}
                 retaliation={serverOpportunityOf(reactionOpportunity.id)?.kind === 'barbarian-retaliation'}
+                contraAtaque={serverOpportunityOf(reactionOpportunity.id)?.kind === 'fighter-riposte'}
                 needsVisibility={serverOpportunityOf(reactionOpportunity.id)?.visibilityStatus === 'unknown'}
                 onVisibility={visible => {
                   setReactionBusy(true);
