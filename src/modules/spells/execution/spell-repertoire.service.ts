@@ -10,6 +10,7 @@ import { spellsStateSchema, type SpellsStateInput } from '../../characters/chara
 import { getSpell } from '../../shared/spells/index.js';
 import { thirdCasterSpellcastingLimits } from '../../shared/spells/class-tables.js';
 import { warlockSpellList } from '../../shared/spells/class-lists.js';
+import { warlockTome } from '../../shared/warlock-tome.js';
 import {
   alwaysPreparedSpellIds,
   manualPreparationLimit,
@@ -97,6 +98,7 @@ export interface RepertoireSnapshot {
     classes: unknown;
     spells: unknown;
     classState: unknown;
+    inventory: unknown;
     strength: number;
     dexterity: number;
     constitution: number;
@@ -229,6 +231,21 @@ function characterViews(row: RepertoireSnapshot['character'] & object): SourceRe
     }
 
     for(const {spell} of secrets){if(!rows.some(r=>r.spellId===spell.id))rows.push({spellId:spell.id,name:spell.namePt,level:spell.level,onSourceList:true,known:true,recorded:true,preparedActive:true,preparedPlanned:true,planDefined:false,alwaysPrepared:false});}
+    const grimorio = classKey === 'warlock' ? warlockTome(row) : null;
+    if (grimorio?.presente) {
+      for (const magia of grimorio.magias) {
+        const registrada = rows.find(item => item.spellId === magia.id);
+        if (registrada) {
+          registrada.onSourceList = true;
+        } else {
+          rows.push({
+            spellId: magia.id, name: magia.namePt, level: magia.level, onSourceList: true,
+            known: true, recorded: true, preparedActive: true, preparedPlanned: true,
+            planDefined: false, alwaysPrepared: false,
+          });
+        }
+      }
+    }
 
     const hasPlan = rows.some((row) => row.planDefined);
     views.push({

@@ -67,7 +67,7 @@ interface Feedback {
 
 const targetKey = (target: { kind: string; id: string }) => `${target.kind}:${target.id}`;
 
-export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
+export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId: string; bookVersion?: string }) {
   const [repertoire, setRepertoire] = useState<CharacterRepertoire | null>(null);
   const [sourceIndex, setSourceIndex] = useState(0);
   const [planned, setPlanned] = useState<Set<string>>(new Set());
@@ -94,7 +94,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, bookVersion]);
 
   const source: RepertoireSource | undefined = repertoire?.sources[sourceIndex];
 

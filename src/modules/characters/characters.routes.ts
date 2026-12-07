@@ -8,6 +8,7 @@ import { secondWindSchema, useSecondWind } from './second-wind.service.js';
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from './know-your-enemy.service.js';
 import { executarVinculo, opcoesVinculo, weaponBondSchema } from './weapon-bond.service.js';
 import { executarArcanum, warlockArcanumSchema } from './warlock-arcanum.service.js';
+import { opcoesGrimorio, prepararGrimorio, warlockTomeSchema } from './warlock-tome.service.js';
 import { Router, type Request, type Response } from 'express';
 import { authenticate, requireRole } from '../auth/auth.middleware.js';
 import {
@@ -818,3 +819,21 @@ async function alterarArcanum(req: Request, res: Response) {
 }
 charactersRouter.post('/me/features/mystic-arcanum', authenticate, alterarArcanum);
 charactersRouter.post('/:id/features/mystic-arcanum', authenticate, requireRole('MASTER'), alterarArcanum);
+
+async function verGrimorio(req: Request, res: Response) {
+  res.json(await opcoesGrimorio({ userId: req.user!.sub, role: req.user!.role },
+    req.params.id ? String(req.params.id) : undefined));
+}
+async function alterarGrimorio(req: Request, res: Response) {
+  const parsed = warlockTomeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten() });
+    return;
+  }
+  res.json(await prepararGrimorio({ userId: req.user!.sub, role: req.user!.role }, parsed.data,
+    req.params.id ? String(req.params.id) : undefined));
+}
+charactersRouter.get('/me/features/warlock-tome', authenticate, verGrimorio);
+charactersRouter.get('/:id/features/warlock-tome', authenticate, requireRole('MASTER'), verGrimorio);
+charactersRouter.post('/me/features/warlock-tome', authenticate, alterarGrimorio);
+charactersRouter.post('/:id/features/warlock-tome', authenticate, requireRole('MASTER'), alterarGrimorio);

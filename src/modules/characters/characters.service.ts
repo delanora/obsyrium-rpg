@@ -85,6 +85,7 @@ import {
 } from '../shared/hit-dice.js';
 import { parseJson } from '../shared/json.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
+import { warlockTome } from '../shared/warlock-tome.js';
 import {
   dedupeHotbarSlots,
   hotbarFingerprint,
@@ -741,6 +742,7 @@ async function applyLevelUp(
         knownSpells: new Set([
           ...parseJson<SpellsStateInput>(spellsStateSchema, character.spells, emptySpellsInput()).list.map(spell => spell.id),
           ...bardMagicalSecrets(character.classes, character.classState).map(({ spell }) => spell.id),
+          ...(warlockTome(character)?.magias.map(spell => spell.id) ?? []),
         ]),
       } : {}),
       expertise: expertiseOptionsFor(

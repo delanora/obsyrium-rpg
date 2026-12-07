@@ -1,5 +1,6 @@
 import { ferramentaEstudanteDaGuerra } from '../shared/battle-master.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
+import { warlockTome } from '../shared/warlock-tome.js';
 import { SPELL_SCHOOL_LABELS } from '../shared/spells/index.js';
 import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS, warlockSpellList } from '../shared/spells/class-lists.js';
 import { concessoesArcanas } from '../shared/spells/eldritch-knight-repertoire.js';
@@ -673,6 +674,7 @@ export function toCharacterDto(
     knownSpells: new Set([
       ...spells.list.map(spell => spell.id),
       ...bardMagicalSecrets(character.classes, character.classState).map(({ spell }) => spell.id),
+      ...(warlockTome(character)?.magias.map(spell => spell.id) ?? []),
     ]),
     expertise: expertiseOptionsFor(
       Object.entries(effectiveSkills)

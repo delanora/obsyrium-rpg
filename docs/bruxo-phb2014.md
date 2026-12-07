@@ -6,7 +6,7 @@
 | Rajada Mística | Ataques independentes por raio, com 1–4 raios pelo nível total. O plano de alvos admite repetição e fica gravado com a ordem da conjuração |
 | Invocações com executor | Influência Sedutora, Rajada Agonizante e Lança Mística. As duas invocações de Rajada exigem o truque no aprendizado |
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
-| Dádivas | Escolha inicial catalogada. Pactos da Corrente, da Lâmina e do Grimório aguardam as mecânicas específicas |
+| Dádivas | O Pacto do Grimório concede três truques de quaisquer listas pelo Livro das Sombras, com reposição pelo Mestre. As mecânicas da Corrente e da Lâmina estão pendentes |
 | Arcanum Místico | Escolha nos níveis 11/13/15/17, com seleção única para fichas legadas. O Mestre confirma a conjuração assistida. O servidor valida componentes, registra Concentração e consome o uso separado de cada círculo, sem gastar espaços |
 | Características dos patronos | Escudo Mental já oferece resistência psíquica. Os gatilhos e demais execuções continuam pendentes |
 
@@ -23,6 +23,15 @@ O Mestre adjudica os efeitos específicos da magia. Ações e Ações Bônus
 são validadas no turno atual. A conclusão de conjurações longas fica
 disponível fora de combate, mediante confirmação do tempo pelo Mestre.
 
+## Livro das Sombras
+
+O jogador escolhe três truques distintos na aba Magias. Eles usam Carisma e
+ficam disponíveis enquanto o livro correspondente estiver no inventário, sem
+ocupar vagas de truques conhecidos. Se o livro for perdido, o Mestre pode
+confirmar uma hora de cerimônia e emitir uma nova cópia com as mesmas escolhas.
+O vínculo anterior perde a validade. A transformação do livro em cinzas na morte
+e a invocação Livro dos Segredos Antigos continuam pendentes.
+
 ## Validação
 
 O smoke isolado de Rajada Mística cobre as faixas 1/5/11/17 em multiclasse,
@@ -38,5 +47,9 @@ O smoke de Arcanum Místico verifica os quatro círculos, escolha legada,
 rejeição de uso pelo jogador, Ação e Concentração em combate, concorrência
 e recuperação no descanso longo. Chromium com API simulada conferiu o
 aprendizado pela ficha e a confirmação pelo Mestre.
+
+O smoke do Livro das Sombras conferiu escolha de listas diferentes, autorização,
+consumo único, posse, perda e reposição com a mesma seleção. Chromium com API
+simulada conferiu os três seletores e a confirmação da reposição pelo Mestre.
 
 Publicação e aceite manual pendentes.

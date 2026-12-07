@@ -19,6 +19,7 @@ import type { SheetSectionProps } from './common';
 import { SpellPicker } from './SpellPicker';
 import { SpellRepertoirePanel } from '../SpellRepertoirePanel';
 import { WarlockArcanumPanel } from './WarlockArcanumPanel';
+import { WarlockTomePanel } from './WarlockTomePanel';
 
 /** Abreviações dos tipos de conjuração mostradas no bloco de Conjuração. */
 const SPELLCASTING_SHORT: Record<string, string> = {
@@ -113,6 +114,9 @@ export function SpellsSection({
   // daqui. A Magia de Pacto é um pool próprio, calculado à parte.
   const derivedSlots = character.derived.spellSlots ?? [];
   const pactSlots = character.derived.pactSlots ?? null;
+  const livroId = character.classState.choices['warlock-tome-inventory-id']?.[0];
+  const bookVersion = livroId
+    ? `${livroId}:${character.inventory.some(item => item.id === livroId && item.quantity > 0)}` : undefined;
 
   // Conjuração por classe: como cada uma conjura e como aprende as magias. O
   // resumo de CD/ataque fica no subtítulo da seção; aqui vai o detalhe por
@@ -274,7 +278,7 @@ export function SpellsSection({
        * Fase 6.6F: repertório POR FONTE (ACTIVE × PLANEJADO, limite manual,
        * grimório). O servidor é a autoridade; aqui é leitura + plano.
        */}
-      <SpellRepertoirePanel characterId={character.id} />
+      <SpellRepertoirePanel characterId={character.id} bookVersion={bookVersion} />
 
       {/*
        * Conjuração (vinda da Identidade): tipos por classe, como as magias são
@@ -462,6 +466,8 @@ export function SpellsSection({
 
       <EldritchMasterAction character={character} onUse={onEldritchMaster} />
       <WarlockArcanumPanel character={character} />
+      {character.classes.some(entrada => entrada.classKey === 'warlock' && entrada.level >= 3) &&
+        character.classState.choices['pact-boon']?.includes('tome') && <WarlockTomePanel character={character} />}
 
       {sorcery ? (
         <>

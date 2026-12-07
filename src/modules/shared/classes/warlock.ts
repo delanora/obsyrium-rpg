@@ -47,8 +47,7 @@ const PACT_BOON_OPTIONS: FeatureChoiceOption[] = [
     key: 'tome',
     name: 'Pacto do Grimório',
     description:
-      'Você recebe um Livro das Sombras. Ao obtê-lo, escolha três truques de qualquer lista de classe: eles ficam no livro, contam como magias de bruxo e não entram no limite de truques conhecidos.',
-    // TODO(catálogo de magias): registrar os 3 truques do Livro das Sombras (Fase 4).
+      'Escolha três truques de quaisquer listas de classe para seu Livro das Sombras. Você pode conjurá-los como truques de Bruxo enquanto estiver com o livro, sem ocupar seu limite normal.',
   },
 ];
 
