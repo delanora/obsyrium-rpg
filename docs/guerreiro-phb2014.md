@@ -188,10 +188,15 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   com o dado no dano do acerto. Visão e audição incertas ficam sob
   confirmação do Mestre. O smoke e o Chromium conferiram a seleção,
   o ataque à distância, a economia dos dois combatentes e o replay.
-- Próximo ponto de continuidade: integrar `oferecerMovimentoManobrado`
-  e `movimentoManobradoDisponivel` ao checkpoint de acerto e aos
-  commits e retomadas de movimento. Restam Manobrado, Desarmante,
-  recuperação de arma vinculada fora do inventário e a validação integral.
+- Ataque Manobrado soma o dado ao acerto e convida outro aliado apto.
+  A Reação abre a escolha de trajeto no grid com orçamento separado de
+  até metade do deslocamento efetivo. O alvo atingido não provoca
+  reação contra esse trajeto. Os demais inimigos podem reagir e a
+  retomada conserva o saldo concedido. Trajeto com desnível ou
+  cena assistida requer adjudicação. Smoke e Chromium passaram.
+- A continuidade está em `desarmarAposSalvaguarda` e no resgate
+  da arma vinculada de `executarVinculo`. Restam Desarmante,
+  Vínculo fora do inventário e o fechamento integrado.
 
 ### Cavaleiro Arcano
 

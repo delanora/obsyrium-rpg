@@ -250,6 +250,7 @@ export const movementPreviewSchema = z
   .object({
     combatantId: z.string().min(1),
     path: movementPathSchema,
+    manobraMovimentoId: z.string().min(1).max(128).optional(),
   })
   .strict();
 
@@ -258,6 +259,7 @@ export const movementCommitSchema = z
   .object({
     combatantId: z.string().min(1),
     path: movementPathSchema,
+    manobraMovimentoId: z.string().min(1).max(128).optional(),
     passosEvasivos: z.literal(true).optional(),
     expectedVersion: z.number().int().nonnegative(),
     operationId: z.string().min(1).max(128),

@@ -1,6 +1,7 @@
+import { movimentoConcedidoDoRecibo } from '../maneuvering-attack.js';
 import { opcoesDoAtaqueConcedido } from '../commanders-strike.js';
 import { contraAtaqueDisponivel } from '../fighter-riposte.js';
-import { COMANDO, CONTRA_ATAQUE, REACOES_DE_RESPOSTA } from '../reaction-kinds.js';
+import { COMANDO, CONTRA_ATAQUE, MANOBRADO, REACOES_DE_RESPOSTA } from '../reaction-kinds.js';
 import { gastarDadoDeSuperioridade } from '../../characters/combat-superiority.service.js';
 import { barbarianProfile } from '../../shared/barbarian.js';
 import { combatSpatialIndex, evaluateEntityDistance } from './spatial-distance.service.js';
@@ -99,11 +100,11 @@ const opportunityOptionsSchema = z.array(
 );
 
 const TIPOS_DE_ATAQUE_REATIVO = ['opportunity-attack', ...REACOES_DE_RESPOSTA];
-const reacaoForaDoMovimento = (kind?: string) => kind === 'barbarian-retaliation' || kind === CONTRA_ATAQUE || kind === COMANDO;
+const reacaoForaDoMovimento = (kind?: string) => kind === 'barbarian-retaliation' || kind === CONTRA_ATAQUE || kind === COMANDO || kind === MANOBRADO;
 
 export interface ReactionOpportunityDto {
   id: string;
-  kind: 'opportunity-attack' | 'barbarian-retaliation' | typeof CONTRA_ATAQUE | typeof COMANDO;
+  kind: 'opportunity-attack' | 'barbarian-retaliation' | typeof CONTRA_ATAQUE | typeof COMANDO | typeof MANOBRADO;
   combatId: string;
   movementIntentId: string | null;
   moverCombatantId: string;
@@ -177,14 +178,14 @@ function dtoOf(
 ): ReactionOpportunityDto {
   return {
     id: row.id,
-    kind: row.kind === COMANDO || row.kind === CONTRA_ATAQUE || row.kind === 'barbarian-retaliation' ? row.kind : 'opportunity-attack',
+    kind: row.kind === MANOBRADO || row.kind === COMANDO || row.kind === CONTRA_ATAQUE || row.kind === 'barbarian-retaliation' ? row.kind : 'opportunity-attack',
     combatId: row.combatId,
     movementIntentId: row.movementIntentId,
     moverCombatantId: row.moverCombatantId,
     moverName: names.moverName,
     reactorCombatantId: row.reactorCombatantId,
     reactorName: names.reactorName,
-    trigger: row.kind === COMANDO ? names.moverName + ' concedeu um ataque de arma usando sua Reação.' : row.kind === CONTRA_ATAQUE ? names.moverName + ' errou um ataque corpo a corpo contra você. Usar Contra-ataque?' : row.kind === 'barbarian-retaliation' ? `${names.moverName} causou dano a você. Usar Retaliação?` : triggerOf(names.moverName, names.reactorName),
+    trigger: row.kind === MANOBRADO ? names.moverName + ' concedeu movimento de até metade do seu deslocamento usando Reação.' : row.kind === COMANDO ? names.moverName + ' concedeu um ataque de arma usando sua Reação.' : row.kind === CONTRA_ATAQUE ? names.moverName + ' errou um ataque corpo a corpo contra você. Usar Contra-ataque?' : row.kind === 'barbarian-retaliation' ? `${names.moverName} causou dano a você. Usar Retaliação?` : triggerOf(names.moverName, names.reactorName),
     boundaryIndex: row.boundaryIndex,
     reachFeet: row.reachFeet,
     status: statusOf(row.status),
@@ -509,7 +510,9 @@ async function continueOrPause(
 
   // Um único passo (o provocador) já foi validado no commit, mas o caminho
   // restante é revalidado INTEIRO agora: nada de andar metade e falhar depois.
-  const evaluation = evaluateMovementForState(combat, mover, remaining, true);
+  const concedido = await movimentoConcedidoDoRecibo(db, combat.id, intent.operationId);
+  const saldoConcedidoPes = concedido ? Math.max(0, concedido.limitePes - intent.committedCostFeet) : undefined;
+  const evaluation = evaluateMovementForState(combat, mover, remaining, true, { saldoConcedidoPes });
   if (!evaluation.legal || !evaluation.affordable) {
     await db.movementIntent.update({
       where: { id: intentId },
@@ -526,7 +529,7 @@ async function continueOrPause(
   }
 
   const position = parseStoredPosition(mover.spatialPosition);
-  const scan = scanReactionThreats(combat, mover, movementEconomyOf(mover));
+  const scan = scanReactionThreats(combat, mover, movementEconomyOf(mover), concedido?.excluiReatorId);
   const boundaries = position
     ? scanReactionBoundaries(
         scan,
@@ -537,7 +540,7 @@ async function continueOrPause(
   const next = boundaries[0];
 
   if (!next) {
-    await applyMovementEvaluation(db, combat, mover, evaluation);
+    await applyMovementEvaluation(db, combat, mover, evaluation, { semCustoDoTurno: !!concedido });
     onSegment?.({
       combatantId: mover.id,
       from: position ?? { xFeet: 0, yFeet: 0 },
@@ -560,7 +563,7 @@ async function continueOrPause(
 
   // Trecho até o próximo boundary; o passo provocador fica para depois da janela.
   const prefix = movementSegmentOf(evaluation, 0, next.stepIndex);
-  await applyMovementEvaluation(db, combat, mover, prefix);
+  await applyMovementEvaluation(db, combat, mover, prefix, { semCustoDoTurno: !!concedido });
   const checkpoint = prefix.destination ?? position;
   const nextPath = remaining.slice(next.stepIndex);
   await db.movementIntent.update({
@@ -579,6 +582,7 @@ async function continueOrPause(
     intentId,
     mover: movedMover,
     moverEconomy: economyOf(movedMover.turnEconomy),
+    excluirReatorId: concedido?.excluiReatorId,
     remainingPath: nextPath,
   });
   if (!opened) {
@@ -588,9 +592,10 @@ async function continueOrPause(
       movedMover,
       nextPath,
       true,
+      { saldoConcedidoPes: saldoConcedidoPes === undefined ? undefined : saldoConcedidoPes - prefix.totalCostFeet },
     );
     if (restEvaluation.legal && restEvaluation.affordable) {
-      await applyMovementEvaluation(db, combat, movedMover, restEvaluation);
+      await applyMovementEvaluation(db, combat, movedMover, restEvaluation, { semCustoDoTurno: !!concedido });
       await db.movementIntent.update({
         where: { id: intentId },
         data: { status: 'committed', remainingPath: [] as unknown as Prisma.InputJsonValue },
@@ -682,6 +687,7 @@ export async function assertOpportunityActionable(
   if (!row || row.combatId !== combat.id || !TIPOS_DE_ATAQUE_REATIVO.includes(row.kind)) {
     throw new HttpError('Oportunidade de Reação não encontrada.', 404);
   }
+  if (row.kind === MANOBRADO) throw new HttpError('Esta Reação concede somente movimento.', 409, 'OPPORTUNITY_OPTION_INVALID');
   if (inspiredOpportunityOperation(row.resolution))throw new HttpError('Aguarde a decisão de Inspiração deste ataque.',409,'ATTACK_INSPIRATION_PENDING');
   if (row.spellCastId) throw new HttpError('A magia desta Reação está em resolução.', 409, 'OPPORTUNITY_SPELL_RESOLVING');
   if (row.status !== 'pending') {
@@ -1104,7 +1110,7 @@ export async function declineOpportunity(
         },
       });
       if (reactor) {
-        const nome = row.kind === COMANDO ? 'Ataque de Comando' : row.kind === CONTRA_ATAQUE ? 'Contra-ataque' : 'Ataque de Oportunidade';
+        const nome = row.kind === MANOBRADO ? 'o movimento de Ataque Manobrado' : row.kind === COMANDO ? 'Ataque de Comando' : row.kind === CONTRA_ATAQUE ? 'Contra-ataque' : 'Ataque de Oportunidade';
         await appendEconomyLog(
           db,
           combat,

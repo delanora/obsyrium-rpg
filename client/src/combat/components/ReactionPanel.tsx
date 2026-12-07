@@ -10,6 +10,7 @@ interface ReactionPanelProps {
   needsVisibility?: boolean;
   retaliation?: boolean;
   contraAtaque?: boolean;
+  onChooseMovement?: () => void;
   onVisibility?: (visible: boolean) => void;
   /** Escolher uma opção válida resolve a janela (execução futura). */
   onChoose: (optionId: string) => void;
@@ -25,7 +26,7 @@ interface ReactionPanelProps {
  * para ESTE usuário e some ao recusar/resolver. Fora do próprio turno, sem
  * oportunidade, nada é renderizado (nada de \"REAÇÃO DISPONÍVEL\" fixo).
  */
-export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, reactorName, needsVisibility = false, onVisibility, retaliation = false, contraAtaque = false }: ReactionPanelProps) {
+export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, reactorName, needsVisibility = false, onVisibility, retaliation = false, contraAtaque = false, onChooseMovement }: ReactionPanelProps) {
   const root = useRef<HTMLElement>(null);
   const [escolha, definirEscolha] = useState<{ janela: string; alvo: string }>();
   const alvos = new Map(opportunity.availableReactions.flatMap(opcao =>
@@ -82,6 +83,8 @@ export function ReactionPanel({ opportunity, busy = false, onChoose, onDecline, 
         ))}
       </div>
 
+      {onChooseMovement && !needsVisibility && <button type="button" className="btn btn-small"
+        disabled={busy} onClick={onChooseMovement}>Escolher trajeto</button>}
       {!needsVisibility ? <button type="button" className="btn btn-small reaction-decline" disabled={busy} onClick={onDecline}>
         Não reagir
       </button> : null}

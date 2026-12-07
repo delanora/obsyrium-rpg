@@ -969,7 +969,7 @@ try {
   assert.equal((await prisma.character.findUniqueOrThrow({ where: { id: ficha.id } })).armorClass, 14);
   console.log('Trabalho de Pés Evasivo: gasto único, CA durante ataque de oportunidade e encerramento aprovados.');
   await prisma.character.update({ where: { id: ficha.id }, data: {
-    classState: { choices: { maneuvers: ['parry'] } }, dexterity: 18, hpCurrent: 100,
+    classState: { choices: { maneuvers: ['parry'] } }, dexterity: 18, hpCurrent: 100, hpMax: 100,
   } });
   const prepararAparar = async () => {
     await prisma.combatant.update({ where: { id: corpo.id }, data: {
@@ -1219,6 +1219,63 @@ try {
   assert.equal(economiaDoAliado.actionsUsed, 0);
   assert.equal(economiaDoAliado.attackAction, null);
   console.log('Ataque de Comando: renúncia ao ataque, gasto único, arma à distância, escolha e economia do aliado aprovados.');
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classState: { choices: { maneuvers: ['maneuvering-attack'] } },
+  } });
+  await prisma.combatant.update({ where: { id: defensor.id }, data: {
+    spatialPosition: { xFeet: 10, yFeet: 10 }, turnEconomy: { ...onTurnStart(9), movementUsed: 6 },
+  } });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: {
+    spatialPosition: { xFeet: 30, yFeet: 30 }, sideKey: 'mesa', turnEconomy: onTurnStart(9),
+  } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: {
+    spatialPosition: { xFeet: 10, yFeet: 5 },
+  } });
+  await prisma.combatant.update({ where: { id: npcAliado.id }, data: {
+    spatialPosition: { xFeet: 15, yFeet: 5 }, spatialVisibility: 'public', sideKey: 'inimigos', turnEconomy: onTurnStart(9),
+  } });
+  const outroInimigo = await prisma.combatant.create({ data: {
+    combatId: tabuleiro.id, creatureId: npc.id, kind: 'NPC', name: 'Outro inimigo manobrado',
+    sideKey: 'inimigos', hpCurrent: 20, spatialPosition: { xFeet: 15, yFeet: 10 },
+    turnEconomy: onTurnStart(9),
+  } });
+  await rearmarAtaque();
+  const golpeManobrado = { ...await atacando(), targetCombatantId: npcAliado.id, attackId: 'weapon:lanca' };
+  assert.equal((await resolveAttack(jogador, golpeManobrado, { roll: () => 20 })).inspirationPending, true);
+  const aliadosManobra = (await resolutionRequestsForCombat(jogador, tabuleiro.id)).requests
+    .flatMap(card => card.inspirationDecision?.manobras ?? []).find(opcao => opcao.id === 'maneuvering-attack')?.alvos;
+  assert.ok(aliadosManobra?.some(alvo => alvo.id === defensor.id) && !aliadosManobra.some(alvo => alvo.id === npcAliado.id));
+  const ofertaManobrada = await decideWeaponInspiration(jogador, tabuleiro.id, golpeManobrado.operationId, {
+    expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
+    expectedTestVersion: 1, operationId: randomUUID(), useInspiration: true,
+    manobra: 'maneuvering-attack', alvoSecundarioId: defensor.id,
+  });
+  assert.ok(ofertaManobrada.result?.components[0]?.breakdown.parts.some(parte => parte.label === 'Ataque Manobrado'));
+  const caminhoConcedido = (await reactionOpportunitiesForCombat(defensorAtor, tabuleiro.id)).opportunities.find(card => card.kind === 'fighter-maneuvering-attack');
+  assert.ok(caminhoConcedido?.actionable);
+  const pedidoManobrado = {
+    combatId: tabuleiro.id, combatantId: defensor.id, expectedVersion: await versaoMagica(), operationId: randomUUID(),
+    manobraMovimentoId: caminhoConcedido.id,
+    path: [{ xFeet: 5, yFeet: 10 }, { xFeet: 0, yFeet: 10 }],
+  };
+  await assert.rejects(commitVoluntaryMovement(jogador, pedidoManobrado), /seu personagem/);
+  const alargado = { ...pedidoManobrado, path: [...pedidoManobrado.path, { xFeet: 0, yFeet: 15 }, { xFeet: 0, yFeet: 20 }] };
+  await assert.rejects(commitVoluntaryMovement(defensorAtor, alargado), /Movimento insuficiente/);
+  const [manobrado, manobradoReplay] = await Promise.all([
+    commitVoluntaryMovement(defensorAtor, pedidoManobrado), commitVoluntaryMovement(defensorAtor, pedidoManobrado),
+  ]);
+  assert.ok(manobrado.pending && manobradoReplay.pending);
+  assert.equal(manobrado.movement.concedido?.limitePes, 15);
+  const atacamNaPausa = await prisma.reactionOpportunity.findMany({ where: {
+    combatId: tabuleiro.id, moverCombatantId: defensor.id, kind: 'opportunity-attack', status: 'pending',
+  } });
+  assert.deepEqual(atacamNaPausa.map(janela => janela.reactorCombatantId), [outroInimigo.id]);
+  await declineOpportunity(ator, tabuleiro.id, atacamNaPausa[0]!.id, { expectedVersion: await versaoMagica(), operationId: randomUUID() });
+  const aliadoMovido = await prisma.combatant.findUniqueOrThrow({ where: { id: defensor.id } });
+  assert.deepEqual(aliadoMovido.spatialPosition, { xFeet: 0, yFeet: 10 });
+  assert.equal(economyOf(aliadoMovido.turnEconomy).movementUsed, 6);
+  assert.equal(economyOf(aliadoMovido.turnEconomy).reactionAvailable, false);
+  console.log('Ataque Manobrado: Reação isolada, metade do deslocamento, exceção do alvo e retomada aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

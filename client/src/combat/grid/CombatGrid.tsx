@@ -138,6 +138,7 @@ export interface CombatGridProps {
   onEmptyContext?: (position: SpatialPosition, point: { x: number; y: number }) => void;
   busy?: boolean;
   passosEvasivos?: { combatantId: string; onSent: () => void };
+  movimentoConcedido?: { id: string; combatantId: string; onFinish: () => void };
   /**
    * 6.6M.3 — quem pode mover MECANICAMENTE agora (derivação única em
    * `turnControl.movementAuthorityOf`). Sem isso o modo Mover apenas explica o
@@ -290,10 +291,12 @@ export function CombatGrid({
   busy = false,
   movement,
   passosEvasivos,
+  movimentoConcedido,
   targeting = null,
   onCombatChange,
   onError,
 }: CombatGridProps) {
+  const idDoMovimentoConcedido = movimentoConcedido?.id;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const visibilityBusyRef = useRef(false);
@@ -1146,7 +1149,7 @@ export function CombatGrid({
     setPreviewState('loading');
     setPreviewError(null);
     const timer = window.setTimeout(() => {
-      previewMovement(combat.id, { combatantId: draftCombatantId, path: draftPath })
+      previewMovement(combat.id, { combatantId: draftCombatantId, path: draftPath, manobraMovimentoId: idDoMovimentoConcedido })
         .then((response) => {
           if (previewSequence.current !== sequence) return;
           setPreview(response);
@@ -1160,7 +1163,7 @@ export function CombatGrid({
         });
     }, 90);
     return () => window.clearTimeout(timer);
-  }, [combat.id, draftCombatantId, draftPath]);
+  }, [combat.id, draftCombatantId, draftPath, idDoMovimentoConcedido]);
 
   /**
    * REALTIME durante o draft: versão, turno, posição do source, status do
@@ -1276,7 +1279,7 @@ export function CombatGrid({
     };
     measureMoveRef.current = pending;
     setMeasureMove(pending);
-    previewMovement(combat.id, { combatantId: unit.id, path })
+    previewMovement(combat.id, { combatantId: unit.id, path, manobraMovimentoId: idDoMovimentoConcedido })
       .then((response) => {
         // Resposta de uma régua anterior NUNCA atualiza a atual.
         if (measureSequence.current !== sequence) return;
@@ -1424,15 +1427,20 @@ export function CombatGrid({
     setMovementBusy(true);
     setSceneError(null);
     setDraftNotice(null);
-    const evasivo = passosEvasivos?.combatantId === combatantId;
+    const evasivo = !idDoMovimentoConcedido && passosEvasivos?.combatantId === combatantId;
     try {
       // O preview NUNCA é autoridade e o drop pode acontecer antes da resposta
       // mais recente: o caminho final é SEMPRE revalidado pelo servidor.
-      const fresh = await previewMovement(combat.id, { combatantId, path });
+      const fresh = await previewMovement(combat.id, { combatantId, path, manobraMovimentoId: idDoMovimentoConcedido });
       if (!fresh.movement.legal || !fresh.movement.affordable) {
         setDraftNotice(
           fresh.movement.legal ? 'Movimento insuficiente para este trajeto.' : 'O trajeto não é válido.',
         );
+        clearDraft();
+        return;
+      }
+      if (fresh.elevationDecisionRequired && idDoMovimentoConcedido) {
+        setDraftNotice('Escolha um trajeto sem desnível para usar o movimento concedido.');
         clearDraft();
         return;
       }
@@ -1455,8 +1463,10 @@ export function CombatGrid({
         path,
         operationId: operationRef.current,
         ...(evasivo ? { passosEvasivos: true } : {}),
+        ...(idDoMovimentoConcedido ? { manobraMovimentoId: idDoMovimentoConcedido } : {}),
       });
       if (evasivo) passosEvasivos?.onSent();
+      movimentoConcedido?.onFinish();
       onCombatChange(result.combat);
       setPendingNotice(
         result.pending
@@ -1517,6 +1527,7 @@ export function CombatGrid({
       const fresh = await previewMovement(combat.id, {
         combatantId: intent.combatantId,
         path: intent.path,
+        manobraMovimentoId: idDoMovimentoConcedido,
       });
       if (!fresh.movement.legal || !fresh.movement.affordable) {
         const blocked: MeasureMoveIntent = {
@@ -1529,6 +1540,12 @@ export function CombatGrid({
         setMeasureMove(blocked);
         return;
       }
+      if (fresh.elevationDecisionRequired && idDoMovimentoConcedido) {
+        const invalido: MeasureMoveIntent = { ...running, state: 'invalid', message: 'Escolha um trajeto sem desnível.' };
+        measureMoveRef.current = invalido;
+        setMeasureMove(invalido);
+        return;
+      }
       setMeasureMove({ ...running, preview: fresh });
       if (!await acceptReactionRisk(fresh)) {
         const revised: MeasureMoveIntent = { ...running, preview: fresh, state: 'ready' };
@@ -1538,14 +1555,16 @@ export function CombatGrid({
       // Mesmo contrato do gesto direto: o eco do NOSSO commit não invalida a
       // régua que acabou de ser percorrida.
       committingRef.current = intent.combatantId;
-      const evasivo = passosEvasivos?.combatantId === intent.combatantId;
+      const evasivo = !idDoMovimentoConcedido && passosEvasivos?.combatantId === intent.combatantId;
       const result = await commitMovement(combat, {
         combatantId: intent.combatantId,
         path: intent.path,
         operationId: operationRef.current,
         ...(evasivo ? { passosEvasivos: true } : {}),
+        ...(idDoMovimentoConcedido ? { manobraMovimentoId: idDoMovimentoConcedido } : {}),
       });
       if (evasivo) passosEvasivos?.onSent();
+      movimentoConcedido?.onFinish();
       operationRef.current = null;
       onCombatChange(result.combat);
       setDraftNotice(
@@ -2409,9 +2428,11 @@ export function CombatGrid({
             </button>
           ) : null}
 
-          {(draftNotice || passosEvasivos) && !draft ? (
+          {(draftNotice || passosEvasivos || movimentoConcedido) && !draft ? (
             <p className="grid-hud-notice" role="status" aria-live="polite">
-              {draftNotice ?? 'Trabalho de Pés Evasivo selecionado para o próximo trajeto.'}
+              {draftNotice ?? (movimentoConcedido ? 'Ataque Manobrado · arraste seu token para escolher o trajeto.'
+                : 'Trabalho de Pés Evasivo selecionado para o próximo trajeto.')}
+              {movimentoConcedido && <button type="button" className="btn btn-small" onClick={movimentoConcedido.onFinish}>Voltar</button>}
             </p>
           ) : null}
 

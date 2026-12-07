@@ -64,8 +64,8 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
         throw new HttpError('Escolha de manobra incompatível com esta decisão.', 400, 'MANEUVER_INVALID_CONTEXT');
       if (input.empurrarPes !== undefined && (live.decisao !== 'on-hit' || input.manobra !== 'pushing-attack' || !input.useInspiration))
         throw new HttpError('Só Ataque de Empurrão escolhe a distância do empurrão.', 400, 'MANEUVER_INVALID_CONTEXT');
-      if (input.alvoSecundarioId && (live.decisao !== 'on-hit' || input.manobra !== 'sweeping-attack' || !input.useInspiration))
-        throw new HttpError('Só Ataque Amplo utiliza um segundo alvo.', 400, 'MANEUVER_INVALID_CONTEXT');
+      if (input.alvoSecundarioId && (live.decisao !== 'on-hit' || !['sweeping-attack','maneuvering-attack'].includes(input.manobra ?? '') || !input.useInspiration))
+        throw new HttpError('Esta escolha não utiliza um alvo adicional.', 400, 'MANEUVER_INVALID_CONTEXT');
       if (input.useInspiration) {
         if (live.decisao) {
           const ficha = await db.character.findUniqueOrThrow({ where: { id: live.characterId } });
@@ -76,6 +76,8 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
           }
           if (id === 'sweeping-attack' && !live.alvosDeAtaqueAmplo?.some(alvo => alvo.id === input.alvoSecundarioId))
             throw new HttpError('Escolha um segundo alvo ao alcance do Ataque Amplo.', 400, 'MANEUVER_INVALID_CONTEXT');
+          if (id === 'maneuvering-attack' && !live.aliadosParaAtaqueManobrado?.some(aliado => aliado.id === input.alvoSecundarioId))
+            throw new HttpError('Escolha um aliado disponível para o Ataque Manobrado.', 400, 'MANEUVER_INVALID_CONTEXT');
           const gasto = await gastarDadoDeSuperioridade(db, ficha, id, input.atributoDaCd);
           continuation.checkpoint.manobra = {
             id, faces: gasto.faces, dado: gasto.dado, cd: gasto.cd,

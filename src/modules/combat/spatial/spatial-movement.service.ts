@@ -1,3 +1,4 @@
+import { movimentoManobradoDisponivel, type MovimentoConcedido } from '../maneuvering-attack.js';
 import { gastarDadoDeSuperioridade } from '../../characters/combat-superiority.service.js';
 import { appendCombatJournal } from '../combat-journal.js';
 import { frightenedApproachStep } from '../frightened-spatial.js';
@@ -8,7 +9,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma.js';
 import { HttpError } from '../../../lib/http-error.js';
 import { ServerEvents } from '../../../realtime/events.js';
-import { economyOf, moveDistance } from '../../shared/action-economy.js';
+import { economyOf, moveDistance, spendEconomy } from '../../shared/action-economy.js';
 import { deriveConditionEffects } from '../../shared/conditions.js';
 import { deathBlocksActions } from '../../shared/death.js';
 import type { CombatActor } from '../combat.service.js';
@@ -79,6 +80,7 @@ import { movementReactionRiskOf, type MovementReactionRisk } from './opportunity
  */
 
 export interface MovementCommitInput {
+  manobraMovimentoId?: string;
   passosEvasivos?: true;
   elevationApproval?: {requestId: string; additionalCostFeet: number};
   combatId: string;
@@ -108,6 +110,7 @@ export interface MovementAudit {
   movementRemainingAfterFeet: number;
   movementMode: 'walking';
   passosEvasivos?: { faces: number; dado: number };
+  concedido?: MovimentoConcedido;
   /** Política do Reaction Gate aplicada. */
   reactionPolicy: string;
   /** `true` = commit com a janela de Reação real (pode pausar em reach). */
@@ -238,7 +241,7 @@ export function evaluateMovementForState(
   combatant: CombatantSourced,
   path: readonly SpatialPosition2D[],
   revealBlockers: boolean,
-  opcoes: { forcado?: true } = {},
+  opcoes: { forcado?: true; saldoConcedidoPes?: number } = {},
 ): MovementPathEvaluation {
   const participants = participantsOf(combat);
   const mover =
@@ -257,7 +260,7 @@ export function evaluateMovementForState(
     others: participants.filter((item) => item.combatantId !== combatant.id),
     path,
     prone: !opcoes.forcado && deriveConditionEffects(combatantMechanicalState(combatant)).prone,
-    movementRemainingFeet: opcoes.forcado ? Number.MAX_SAFE_INTEGER : remainingMovementFeet(
+    movementRemainingFeet: opcoes.forcado ? Number.MAX_SAFE_INTEGER : opcoes.saldoConcedidoPes ?? remainingMovementFeet(
       economy.movementBudget,
       economy.movementUsed,
     ),
@@ -372,11 +375,11 @@ export async function applyMovementEvaluation(
   combat: CombatSourced,
   combatant: CombatantSourced,
   evaluation: MovementPathEvaluation,
-  options: { log?: boolean } = {},
+  options: { log?: boolean; semCustoDoTurno?: boolean } = {},
 ): Promise<{ remainingBefore: number; remainingAfter: number; destination: SpatialPosition2D | null }> {
   const economy = movementEconomyOf(combatant);
   const remainingBefore = remainingMovementFeet(economy.movementBudget, economy.movementUsed);
-  if (evaluation.totalCostFeet > 0) {
+  if (!options.semCustoDoTurno && evaluation.totalCostFeet > 0) {
     moveDistance(economy, feetToMeters(evaluation.totalCostFeet));
   }
   const remainingAfter = remainingMovementFeet(economy.movementBudget, economy.movementUsed);
@@ -397,7 +400,9 @@ export async function applyMovementEvaluation(
       combat,
       combatant,
       // 6.6M.3.1.4.3 — INTERNO em PÉS (PHB 2014), APRESENTAÇÃO em METROS.
-      `Moveu ${formatMetersPtBr(evaluation.totalDistanceFeet)} (custo ${formatMetersPtBr(
+      options.semCustoDoTurno
+        ? 'Ataque Manobrado · moveu ' + formatMetersPtBr(evaluation.totalDistanceFeet) + ' usando Reação.'
+        : `Moveu ${formatMetersPtBr(evaluation.totalDistanceFeet)} (custo ${formatMetersPtBr(
         evaluation.totalCostFeet,
       )}) — restam ${formatMetersPtBr(remainingAfter)}.`,
     );
@@ -430,6 +435,7 @@ export async function previewVoluntaryMovement(
   combatId: string,
   combatantId: string,
   path: SpatialPosition2D[],
+  manobraMovimentoId?: string,
 ): Promise<MovementPreviewResult> {
   const combat = await loadCombatById(combatId).catch(() => null);
   if (!combat) throw new HttpError('Combate não encontrado.', 404);
@@ -439,11 +445,12 @@ export async function previewVoluntaryMovement(
   requireMoveAuthority(actor, combatant);
 
   const revealBlockers = actor.role === 'MASTER';
-  const movement = evaluateMovementForState(combat, combatant, path, revealBlockers);
+  const concedido = manobraMovimentoId ? await movimentoManobradoDisponivel(prisma, combat, combatant, manobraMovimentoId) : undefined;
+  const movement = evaluateMovementForState(combat, combatant, path, revealBlockers, { saldoConcedidoPes: concedido?.limitePes });
   // Risco de Reação: a geometria é a MESMA do commit, mas a resposta do jogador
   // não cita identidade/arma; contornos públicos trazem só geometria.
   const position = parseStoredPosition(combatant.spatialPosition);
-  const scan = scanReactionThreats(combat, combatant, movementEconomyOf(combatant));
+  const scan = scanReactionThreats(combat, combatant, movementEconomyOf(combatant), concedido?.excluiReatorId);
   const boundaries = position
     ? scanReactionBoundaries(
         scan,
@@ -590,6 +597,11 @@ export async function commitVoluntaryMovement(
           throw new HttpError('Combatente não encontrado neste combate.', 404);
         }
         requireMoveAuthority(actor, combatant);
+        if (input.manobraMovimentoId && combatant.character && combatant.ownerUserId !== actor.userId)
+          throw new HttpError('Só o proprietário escolhe usar a Reação do aliado.', 403, 'FORBIDDEN');
+        const concedido = input.manobraMovimentoId ? await movimentoManobradoDisponivel(db, combat, combatant, input.manobraMovimentoId) : undefined;
+        if (concedido && (input.passosEvasivos || input.elevationApproval))
+          throw new HttpError('Esta Reação precisa de trajeto horizontal próprio.', 409, 'MANEUVER_INVALID_CONTEXT');
 
         // Um movimento PAUSADO bloqueia outro commit do mesmo mover (6.6L.3.1):
         // sem isso ele poderia "contornar" a janela andando de novo.
@@ -618,7 +630,7 @@ export async function commitVoluntaryMovement(
           );
         }
         // Movimento voluntário só no PRÓPRIO turno (placement segue separado).
-        if (orderCombatants(combat.combatants)[combat.currentIndex]?.id !== combatant.id) {
+        if (!concedido && orderCombatants(combat.combatants)[combat.currentIndex]?.id !== combatant.id) {
           throw new HttpError(
             'Movimento voluntário exige o turno do combatente.',
             403,
@@ -663,7 +675,7 @@ export async function commitVoluntaryMovement(
         }
 
         // REVALIDAÇÃO no commit: o preview não é autoridade.
-        const evaluation = evaluateMovementForState(combat, combatant, input.path, true);
+        const evaluation = evaluateMovementForState(combat, combatant, input.path, true, { saldoConcedidoPes: concedido?.limitePes });
         if (!evaluation.legal) {
           const blocker = evaluation.blocker!;
           const error = MOVEMENT_ERRORS[blocker.code];
@@ -679,6 +691,14 @@ export async function commitVoluntaryMovement(
           );
         }
 
+        if (concedido) {
+          const economia = economyOf(combatant.turnEconomy);
+          spendEconomy(economia, 'reaction');
+          combatant.turnEconomy = economia;
+          await db.combatant.update({ where: { id: combatant.id }, data: { turnEconomy: economia } });
+          await db.reactionOpportunity.update({ where: { id: input.manobraMovimentoId! },
+            data: { status: 'resolved', resolvedAt: new Date(), resolution: { kind: 'movement', operationId: input.operationId } } });
+        }
         let passosEvasivos: MovementAudit['passosEvasivos'];
         if (querPassosEvasivos) {
           if (!combatant.character || evaluation.totalDistanceFeet <= 0)
@@ -691,7 +711,7 @@ export async function commitVoluntaryMovement(
 
         const remainingBefore = evaluation.movementRemainingFeet;
         const position = parseStoredPosition(combatant.spatialPosition);
-        const scan = scanReactionThreats(combat, combatant, movementEconomyOf(combatant));
+        const scan = scanReactionThreats(combat, combatant, movementEconomyOf(combatant), concedido?.excluiReatorId);
         const boundaries = position
           ? scanReactionBoundaries(
               scan,
@@ -707,17 +727,17 @@ export async function commitVoluntaryMovement(
         // Caminho SEM boundary de reach: aplica tudo (comportamento da 6.6L.3).
         // ---------------------------------------------------------------
         if (boundaries.length === 0) {
-          const applied = await applyMovementEvaluation(db, combat, combatant, evaluation);
+          const applied = await applyMovementEvaluation(db, combat, combatant, evaluation, { semCustoDoTurno: !!concedido });
           const movement = auditOf(
             evaluation,
             position,
             remainingBefore,
-            applied.remainingAfter,
+            concedido ? remainingBefore - evaluation.totalCostFeet : applied.remainingAfter,
             gateResult,
           );
           const response: MovementCommitResult = {
             combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),
-            movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}) },
+            movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}), ...(concedido ? { concedido } : {}) },
             pending: null,
             replayed: false,
           };
@@ -740,8 +760,8 @@ export async function commitVoluntaryMovement(
         const prefix = evaluation.steps.slice(0, boundaryIndex);
         const totals = segmentTotals(prefix);
         const economy = movementEconomyOf(combatant);
-        if (totals.costFeet > 0) moveDistance(economy, feetToMeters(totals.costFeet));
-        const remainingAfter = remainingMovementFeet(economy.movementBudget, economy.movementUsed);
+        if (!concedido && totals.costFeet > 0) moveDistance(economy, feetToMeters(totals.costFeet));
+        const remainingAfter = concedido ? remainingBefore - totals.costFeet : remainingMovementFeet(economy.movementBudget, economy.movementUsed);
         const checkpoint = totals.destination ?? position;
 
         await db.combatant.update({
@@ -788,6 +808,7 @@ export async function commitVoluntaryMovement(
           // do passo provocador, não a origem anterior ao trajeto inteiro.
           mover: { ...combatant, spatialPosition: checkpoint },
           moverEconomy: economy,
+          excluirReatorId: concedido?.excluiReatorId,
           remainingPath: input.path.slice(boundaryIndex),
         });
         if (!opened) {
@@ -797,7 +818,8 @@ export async function commitVoluntaryMovement(
             db,
             combat,
             combatant,
-            evaluateMovementForState(combat, combatant, input.path, true),
+            evaluateMovementForState(combat, combatant, input.path, true, { saldoConcedidoPes: concedido?.limitePes }),
+            { semCustoDoTurno: !!concedido },
           );
           const movement = auditOf(
             evaluation,
@@ -808,7 +830,7 @@ export async function commitVoluntaryMovement(
           );
           const response: MovementCommitResult = {
             combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),
-            movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}) },
+            movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}), ...(concedido ? { concedido } : {}) },
             pending: null,
             replayed: false,
           };
@@ -832,7 +854,7 @@ export async function commitVoluntaryMovement(
         );
         const response: MovementCommitResult = {
           combat: toCombatDto(await loadCombatById(combat.id, db), actor.role),
-          movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}) },
+          movement: { ...movement, ...(passosEvasivos ? { passosEvasivos } : {}), ...(concedido ? { concedido } : {}) },
           pending: {
             combatantId: combatant.id,
             combatantName: combatant.name,

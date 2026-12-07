@@ -532,6 +532,9 @@ export function CombatTracker({
   // verdade (o WebSocket só notifica). Recarregar a página ou reconectar não
   // perde a Opportunity Attack, porque nada depende de estado local.
   const [remoteReactions, setRemoteReactions] = useState<ReactionOpportunitiesReadModel | null>(null);
+  const [idMovimentoManobrado, definirIdMovimentoManobrado] = useState<string | null>(null);
+  const movimentoManobrado = remoteReactions?.opportunities.find(entry =>
+    entry.id === idMovimentoManobrado && entry.kind === 'fighter-maneuvering-attack' && entry.actionable);
   const [reactionBusy, setReactionBusy] = useState(false);
   useEffect(() => {
     let live = true;
@@ -573,7 +576,7 @@ export function CombatTracker({
   const myReactionOpportunities = reactionOpportunitiesForViewer(
     [...remoteOpportunities, ...reactionOpportunities],
     user.id,
-  ).filter((opportunity) => !closedReactions.includes(opportunity.id));
+  ).filter((opportunity) => !closedReactions.includes(opportunity.id) && opportunity.id !== movimentoManobrado?.id);
   const reactionOpportunity = myReactionOpportunities[0] ?? null;
   const opportunityShortcut = opportunityHotbarShortcut(hotbarEntries, characterAttacks, Boolean(reactionOpportunity));
   if (hotbarFilter === 'reaction' && !hotbarEditing && opportunityShortcut) {
@@ -1712,11 +1715,14 @@ export function CombatTracker({
             isMaster={isMaster}
             busy={busy}
             relationReferenceId={isMaster ? currentId : myCombatant?.id}
-            movement={combat.legendaryPause ? undefined : movementAuthority}
+            movement={movimentoManobrado ? { combatantId: movimentoManobrado.reactorCombatantId, reason: null }
+              : combat.legendaryPause ? undefined : movementAuthority}
+            movimentoConcedido={movimentoManobrado ? { id: movimentoManobrado.id,
+              combatantId: movimentoManobrado.reactorCombatantId, onFinish: () => definirIdMovimentoManobrado(null) } : undefined}
             passosEvasivos={passosEvasivos && current?.evasiveFootworkKnown && !combat.legendaryPause
               ? { combatantId: current.id, onSent: () => definirPassosEvasivos(false) } : undefined}
             targeting={
-              !combat.legendaryPause && gridTargetingActive
+              !movimentoManobrado && !combat.legendaryPause && gridTargetingActive
                 ? {
                     active: true,
                     targetableIds: gridTargetIds,
@@ -1788,6 +1794,10 @@ export function CombatTracker({
                 reactorName={combat.combatants.find(unit => unit.id === reactionOpportunity.reactorCombatantId)?.name}
                 retaliation={serverOpportunityOf(reactionOpportunity.id)?.kind === 'barbarian-retaliation'}
                 contraAtaque={serverOpportunityOf(reactionOpportunity.id)?.kind === 'fighter-riposte'}
+                onChooseMovement={serverOpportunityOf(reactionOpportunity.id)?.kind === 'fighter-maneuvering-attack' ? () => {
+                  endAttackFlow();
+                  definirIdMovimentoManobrado(reactionOpportunity.id);
+                } : undefined}
                 needsVisibility={serverOpportunityOf(reactionOpportunity.id)?.visibilityStatus === 'unknown'}
                 onVisibility={visible => {
                   setReactionBusy(true);

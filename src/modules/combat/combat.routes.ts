@@ -322,6 +322,7 @@ combatRouter.post('/:combatId/spatial/movement-preview', authenticate, async (re
       String(req.params.combatId),
       parsed.data.combatantId,
       parsed.data.path,
+      parsed.data.manobraMovimentoId,
     ),
   );
 });

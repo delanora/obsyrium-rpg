@@ -36,6 +36,7 @@ export interface WeaponInspirationCheckpoint {
   decisao?: 'precision' | 'distracting-strike' | 'on-hit';
   manobrasDeAcerto?: ManobraDeAcerto[];
   alvosDeAtaqueAmplo?: { id: string; nome: string }[];
+  aliadosParaAtaqueManobrado?: { id: string; nome: string }[];
   precisaoEncerrada?: boolean;
   recibos?: string[];
 }
@@ -44,6 +45,7 @@ const checkpointSchema=z.object({
   decisao:z.enum(['precision','distracting-strike','on-hit']).optional(),
   manobrasDeAcerto: z.array(manobraDeAcertoSchema).optional(),
   alvosDeAtaqueAmplo: z.array(z.object({ id: z.string(), nome: z.string() })).optional(),
+  aliadosParaAtaqueManobrado: z.array(z.object({ id: z.string(), nome: z.string() })).optional(),
   precisaoEncerrada:z.boolean().optional(),
   recibos:z.array(z.string()).optional(),
   entity:entitySchema.optional(),
@@ -75,7 +77,9 @@ export const weaponInspirationWriteGuard: RequestHandler = async (req,res,next) 
   const mechanical=['combat','characters','creatures','custom-races','items','scenes','localities','regions','game','users','spells','effects','mechanical','death','rest','encounters'];
   if (!mechanical.includes(root) && req.path !== '/dice/roll') return next();
   const retaliation=await prisma.reactionOpportunity.findFirst({where:{kind:{in:REACOES_DE_RESPOSTA},status:'pending',combat:{status:'ACTIVE'}},select:{id:true}});
-  const reactionAnswer=req.path==='/combat/protection/decision'||/^\/combat\/[^/]+\/reaction-opportunities\/[^/]+\/(attack|decline|visibility|spell)$/.test(req.path);
+  const reactionAnswer=req.path==='/combat/protection/decision'||(
+    /^\/combat\/[^/]+\/spatial\/movement$/.test(req.path) && typeof req.body?.manobraMovimentoId === 'string'
+  )||/^\/combat\/[^/]+\/reaction-opportunities\/[^/]+\/(attack|decline|visibility|spell)$/.test(req.path);
   const deathAnswer=req.path.startsWith('/death/')||req.path.startsWith('/effects/')&&req.path.includes('pending')&&/(cancel|decline)$/.test(req.path)||req.path==='/dice/roll'&&(req.body?.pendingEffectSaveId||req.body?.kind==='concentration');
   const adjudication=req.path.endsWith('/features/barbarian')&&['totem-adjudicate','danger-sense'].includes(req.body?.action)||req.path==='/mechanical/mutate'&&req.body?.action==='fear-immunity';
   if(retaliation&&!reactionAnswer&&!deathAnswer&&!adjudication){

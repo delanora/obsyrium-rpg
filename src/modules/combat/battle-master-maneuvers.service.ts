@@ -44,7 +44,7 @@ export function validarAliadoDaManobra(
     !bardStateOf(mechanicalStateOf(estadoGuerreiro).bard).soundBlocked;
   if (sentidos.unawareSurroundings || (visao === 'known-not-visible' && !podeOuvir))
     throw new HttpError('O aliado precisa ver ou ouvir o Guerreiro.', 409, 'CONFLICT');
-  if ((relacao === 'unknown' || visao !== 'known-visible' || !alvo.character) && !confirmar)
+  if ((relacao === 'unknown' || visao !== 'known-visible' || (nome === 'Reunir' && !alvo.character)) && !confirmar)
     throw new HttpError('O Mestre precisa confirmar aliança e que o alvo vê ou ouve o Guerreiro.', 409, nome === 'Reunir' ? 'RALLY_ADJUDICATION_REQUIRED' : 'COMMAND_ADJUDICATION_REQUIRED');
 }
 

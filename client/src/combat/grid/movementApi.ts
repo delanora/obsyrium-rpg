@@ -15,20 +15,20 @@ import type { CombatDto, MovementCommitResponse, MovementPreviewResponse, Spatia
 
 export function previewMovement(
   combatId: string,
-  input: { combatantId: string; path: readonly SpatialPosition[] },
+  input: { combatantId: string; path: readonly SpatialPosition[]; manobraMovimentoId?: string },
 ): Promise<MovementPreviewResponse> {
   return api<MovementPreviewResponse>(
     `/api/combat/${encodeURIComponent(combatId)}/spatial/movement-preview`,
     {
       method: 'POST',
-      body: { combatantId: input.combatantId, path: input.path },
+      body: { combatantId: input.combatantId, path: input.path, ...(input.manobraMovimentoId ? { manobraMovimentoId: input.manobraMovimentoId } : {}) },
     },
   );
 }
 
 export function commitMovement(
   combat: Pick<CombatDto, 'id' | 'version'>,
-  input: { combatantId: string; path: readonly SpatialPosition[]; operationId: string; passosEvasivos?: true },
+  input: { combatantId: string; path: readonly SpatialPosition[]; operationId: string; passosEvasivos?: true; manobraMovimentoId?: string },
 ): Promise<MovementCommitResponse> {
   return api<MovementCommitResponse>(
     `/api/combat/${encodeURIComponent(combat.id)}/spatial/movement`,
@@ -40,6 +40,7 @@ export function commitMovement(
         expectedVersion: combat.version,
         operationId: input.operationId,
         ...(input.passosEvasivos ? { passosEvasivos: true } : {}),
+        ...(input.manobraMovimentoId ? { manobraMovimentoId: input.manobraMovimentoId } : {}),
       },
     },
   );

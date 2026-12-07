@@ -228,8 +228,8 @@ export function ResolutionCard({
               </select>
             </label> : null}
             {decision.manobras.map(opcao => <div key={opcao.id}>
-              {opcao.alvos && <label>Segundo alvo{' '}
-                <select aria-label="Segundo alvo" disabled={decisionBusy || busy} value={alvosAdicionais[opcao.id] ?? ''}
+              {opcao.alvos && <label>{opcao.id === 'maneuvering-attack' ? 'Aliado que vai se mover' : 'Segundo alvo'}{' '}
+                <select aria-label={opcao.id === 'maneuvering-attack' ? 'Aliado que vai se mover' : 'Segundo alvo'} disabled={decisionBusy || busy} value={alvosAdicionais[opcao.id] ?? ''}
                   onChange={evento => definirAlvosAdicionais(prev => ({ ...prev, [opcao.id]: evento.target.value }))}>
                   <option value="">Escolha uma criatura</option>
                   {opcao.alvos.map(alvo => <option key={alvo.id} value={alvo.id}>{alvo.nome}</option>)}

@@ -1,3 +1,4 @@
+import { aliadosParaAtaqueManobrado, oferecerMovimentoManobrado } from './maneuvering-attack.js';
 import { alvosDeAtaqueAmplo } from './sweeping-attack.js';
 import { COMANDO, REACOES_DE_RESPOSTA } from './reaction-kinds.js';
 import { abrirContraAtaque, contraAtaqueDisponivel } from './fighter-riposte.js';
@@ -2112,12 +2113,15 @@ export async function resolveAttack<TReaction = never>(
       alvosParaAtaqueAmplo = alvosDeAtaqueAmplo(combat, attacker.id, target.id, rangeInfo.reachFeet)
         .map(item => ({ id: item.id, nome: item.name }));
     }
+    const aliadosManobrado = hit && attacker.character && conheceManobra(attacker.character, 'maneuvering-attack')
+      ? aliadosParaAtaqueManobrado(combat, attacker).map(aliado => ({ id: aliado.id, nome: aliado.name })) : [];
     const manobrasDeAcerto = hit && !manobra && !['distracting-strike', 'on-hit'].includes(continuation?.checkpoint.decisao ?? '') &&
       !options.cuttingWordsDamage && bardWindowSupported && attack.id !== 'unarmed' && attacker.character &&
       target.spatialVisibility !== 'master-only' &&
       characterAdjustments(attacker.character).resources.some(recurso => recurso.id === 'superiority-dice' && recurso.remaining > 0)
       ? manobraDeAcertoSchema.options.filter(id => conheceManobra(attacker.character!, id) &&
-          (id !== 'sweeping-attack' || alvosParaAtaqueAmplo.length > 0)) : [];
+          (id !== 'sweeping-attack' || alvosParaAtaqueAmplo.length > 0) &&
+          (id !== 'maneuvering-attack' || aliadosManobrado.length > 0)) : [];
     if (manobrasDeAcerto.length) {
       const { live, base } = await checkpointDoAtaque();
       const pai = (options.operationInput ?? input).operationId;
@@ -2125,6 +2129,7 @@ export async function resolveAttack<TReaction = never>(
       const pendingWeapon: WeaponInspirationCheckpoint = {
         ...base, decisao: 'on-hit', manobrasDeAcerto,
         ...(manobrasDeAcerto.includes('sweeping-attack') ? { alvosDeAtaqueAmplo: alvosParaAtaqueAmplo } : {}),
+        ...(manobrasDeAcerto.includes('maneuvering-attack') ? { aliadosParaAtaqueManobrado: aliadosManobrado } : {}),
         effectId: 'on-hit-maneuver', recibos, precisaoEncerrada: true, valorArmorHandled: true,
         sides: dadoDeSuperioridade(attacker.character!, manobrasDeAcerto[0]!).perfil.faces,
       };
@@ -2540,6 +2545,8 @@ export async function resolveAttack<TReaction = never>(
       );
       if (alvoDaManobra) salvaguardasDeManobras.push(alvoDaManobra);
     }
+    if (hit && manobra?.id === 'maneuvering-attack' && 'alvoSecundarioId' in manobra && manobra.alvoSecundarioId)
+      await oferecerMovimentoManobrado(db, await loadCombatById(combat.id, db), attacker, target, manobra.alvoSecundarioId);
     if (!hit && !attack.ranged && manobra?.id !== 'riposte' && contraAtaqueDisponivel(target)) {
       const atual = await loadCombatById(combat.id, db);
       const defensor = atual.combatants.find(unidade => unidade.id === target.id);

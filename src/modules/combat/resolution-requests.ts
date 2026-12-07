@@ -410,6 +410,7 @@ export async function resolutionRequestsForCombat(
       inspirationDecision:{...(weapon.manobrasDeAcerto ? { manobras: weapon.manobrasDeAcerto.map(id => ({
         id, nome: MANOBRAS_DE_ACERTO[id].nome, salvaguarda: MANOBRAS_DE_ACERTO[id].salvaguarda !== null,
         ...(id === 'sweeping-attack' && weapon.alvosDeAtaqueAmplo ? { alvos: weapon.alvosDeAtaqueAmplo } : {}),
+        ...(id === 'maneuvering-attack' && weapon.aliadosParaAtaqueManobrado ? { alvos: weapon.aliadosParaAtaqueManobrado } : {}),
       })) } : {}),distractingStrike:weapon.decisao === 'distracting-strike',precision:weapon.decisao === 'precision',weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:sourceVersion,canDecide:weapon.entity?actor.role==='MASTER':weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
   const magicCast=await pendingMagicAttack(prisma,combatId);

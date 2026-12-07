@@ -126,6 +126,7 @@ export function scanReactionThreats(
   combat: CombatSourced,
   mover: CombatantSourced,
   moverEconomy: TurnEconomy,
+  excluirReatorId?: string,
 ): ReactionThreatScan {
   const ordered = orderCombatants(combat.combatants);
   const orderIndex = new Map(ordered.map((item, index) => [item.id, index]));
@@ -141,7 +142,7 @@ export function scanReactionThreats(
   }
 
   for (const candidate of combat.combatants) {
-    if (candidate.id === mover.id || !combatantCanReact(candidate)) continue;
+    if (candidate.id === mover.id || candidate.id === excluirReatorId || !combatantCanReact(candidate)) continue;
     const body = spatialBodyOf(candidate);
     if (!body) continue;
     const profiles = opportunityAttackProfilesOf(candidate);
@@ -258,13 +259,14 @@ export async function openOpportunitiesAtBoundary(
     intentId: string;
     mover: CombatantSourced;
     moverEconomy: TurnEconomy;
+    excluirReatorId?: string;
     /** Posição a partir da qual o caminho restante começa. */
     remainingPath: { xFeet: number; yFeet: number }[];
   },
 ): Promise<OpenBoundaryResult | null> {
   const moverBody = spatialBodyOf(params.mover);
   if (!moverBody || params.remainingPath.length === 0) return null;
-  const scan = scanReactionThreats(params.combat, params.mover, params.moverEconomy);
+  const scan = scanReactionThreats(params.combat, params.mover, params.moverEconomy, params.excluirReatorId);
   const boundaries = scanReactionBoundaries(scan, moverBody, params.remainingPath);
   const first = boundaries[0];
   if (!first) return null;
