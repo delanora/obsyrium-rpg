@@ -18,6 +18,7 @@ import { Section } from '../Section';
 import type { SheetSectionProps } from './common';
 import { SpellPicker } from './SpellPicker';
 import { SpellRepertoirePanel } from '../SpellRepertoirePanel';
+import { WarlockArcanumPanel } from './WarlockArcanumPanel';
 
 /** Abreviações dos tipos de conjuração mostradas no bloco de Conjuração. */
 const SPELLCASTING_SHORT: Record<string, string> = {
@@ -460,6 +461,7 @@ export function SpellsSection({
       ) : null}
 
       <EldritchMasterAction character={character} onUse={onEldritchMaster} />
+      <WarlockArcanumPanel character={character} />
 
       {sorcery ? (
         <>

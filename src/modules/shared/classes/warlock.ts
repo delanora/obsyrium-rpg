@@ -4,6 +4,7 @@ import type {
   FeatureChoiceOption,
   SubclassDefinition,
 } from './types.js';
+import { allSpells } from '../spells/index.js';
 
 /**
  * Bruxo (Warlock) — PHB 2014.
@@ -21,10 +22,7 @@ import type {
  * (1 cada), como a Metamagia. As opções com `requiresLevel`/`requiresPact` só
  * aparecem quando o pré-requisito é atendido (o servidor também recusa).
  *
- * ARCANUM MÍSTICO: uma magia de 6º/7º/8º/9º nos níveis 11/13/15/17, utilizável
- * 1x por descanso longo sem gastar espaço. Ainda NÃO está vinculado ao catálogo
- * de magias: fica como TEXTO — sem `choice`, para não exigir uma escolha sem
- * opções.
+ * ARCANUM MÍSTICO: uma magia de cada círculo de 6 a 9 nos níveis 11, 13, 15 e 17.
  */
 
 // ---------------------------------------------------------------------------
@@ -163,6 +161,21 @@ function invocationFeature(id: string, level: number, count: number): ClassFeatu
   };
 }
 
+function arcanumFeature(circulo: number, level: number): ClassFeatureDefinition {
+  const id = `mystic-arcanum-${circulo}`;
+  const name = `Arcanum Místico (${circulo}º)`;
+  return {
+    id,
+    name,
+    level,
+    description: `Escolha uma magia de ${circulo}º círculo da lista do Bruxo. Você pode conjurá-la sem gastar espaço uma vez por descanso longo.`,
+    choice: { count: 1, options: allSpells()
+      .filter(spell => spell.level === circulo && spell.classes.includes('warlock'))
+      .map(spell => ({ key: spell.id, name: spell.namePt, description: spell.description })) },
+    effect: restResource(id, name, 'long'),
+  };
+}
+
 const WARLOCK_FEATURES: ClassFeatureDefinition[] = [
   invocationFeature('eldritch-invocations', 2, 2),
   {
@@ -176,40 +189,12 @@ const WARLOCK_FEATURES: ClassFeatureDefinition[] = [
   invocationFeature('eldritch-invocations-5', 5, 1),
   invocationFeature('eldritch-invocations-7', 7, 1),
   invocationFeature('eldritch-invocations-9', 9, 1),
-  {
-    id: 'mystic-arcanum-6',
-    name: 'Arcanum Místico (6º)',
-    level: 11,
-    description:
-      'Você escolhe uma magia de 6º nível da lista do bruxo e aprende a lançá-la como Arcanum Místico: uma vez, sem gastar espaço de magia, e só recupera o uso num descanso longo.',
-    // TODO(catálogo de magias): registrar a magia de 6º escolhida e o uso 1x/descanso longo (Fase 4).
-  },
+  arcanumFeature(6, 11),
   invocationFeature('eldritch-invocations-12', 12, 1),
-  {
-    id: 'mystic-arcanum-7',
-    name: 'Arcanum Místico (7º)',
-    level: 13,
-    description:
-      'Você escolhe uma magia de 7º nível da lista do bruxo como Arcanum Místico (1 uso, recuperado num descanso longo, sem gastar espaço).',
-    // TODO(catálogo de magias): registrar a magia de 7º (Fase 4).
-  },
+  arcanumFeature(7, 13),
   invocationFeature('eldritch-invocations-15', 15, 1),
-  {
-    id: 'mystic-arcanum-8',
-    name: 'Arcanum Místico (8º)',
-    level: 15,
-    description:
-      'Você escolhe uma magia de 8º nível da lista do bruxo como Arcanum Místico (1 uso, recuperado num descanso longo, sem gastar espaço).',
-    // TODO(catálogo de magias): registrar a magia de 8º (Fase 4).
-  },
-  {
-    id: 'mystic-arcanum-9',
-    name: 'Arcanum Místico (9º)',
-    level: 17,
-    description:
-      'Você escolhe uma magia de 9º nível da lista do bruxo como Arcanum Místico (1 uso, recuperado num descanso longo, sem gastar espaço).',
-    // TODO(catálogo de magias): registrar a magia de 9º (Fase 4).
-  },
+  arcanumFeature(8, 15),
+  arcanumFeature(9, 17),
   invocationFeature('eldritch-invocations-18', 18, 1),
   {
     id: 'eldritch-master',

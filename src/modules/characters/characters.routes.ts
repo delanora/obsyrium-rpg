@@ -7,6 +7,7 @@ import { breathOptionsSchema, breathPreviewSchema, breathUseSchema, breathOption
 import { secondWindSchema, useSecondWind } from './second-wind.service.js';
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from './know-your-enemy.service.js';
 import { executarVinculo, opcoesVinculo, weaponBondSchema } from './weapon-bond.service.js';
+import { executarArcanum, warlockArcanumSchema } from './warlock-arcanum.service.js';
 import { Router, type Request, type Response } from 'express';
 import { authenticate, requireRole } from '../auth/auth.middleware.js';
 import {
@@ -805,3 +806,15 @@ async function alterarVinculo(req: Request, res: Response) {
 }
 charactersRouter.post('/me/features/weapon-bond', authenticate, alterarVinculo);
 charactersRouter.post('/:id/features/weapon-bond', authenticate, requireRole('MASTER'), alterarVinculo);
+
+async function alterarArcanum(req: Request, res: Response) {
+  const parsed = warlockArcanumSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten() });
+    return;
+  }
+  res.json(await executarArcanum({ userId: req.user!.sub, role: req.user!.role }, parsed.data,
+    req.params.id ? String(req.params.id) : undefined));
+}
+charactersRouter.post('/me/features/mystic-arcanum', authenticate, alterarArcanum);
+charactersRouter.post('/:id/features/mystic-arcanum', authenticate, requireRole('MASTER'), alterarArcanum);
