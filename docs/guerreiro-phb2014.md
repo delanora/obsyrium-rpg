@@ -152,9 +152,18 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
 - O smoke verificou autorização, gasto único, a CA no ataque de oportunidade
   e o encerramento da proteção. O Chromium conferiu que o próximo trajeto
   enviado inclui a opção e que um movimento posterior não a reutiliza.
-- Próximo ponto de continuidade: integrar Aparar à janela persistida de
-  dano de ataque em `valor-inspiration.ts` e `resolveAttackDamageSpell`.
-  Restam sete manobras, o desarme com Vínculo e a validação integral.
+- Aparar usa a janela de dano de ataques corpo a corpo com armas ou
+  magias. Reduz o dano pelo dado de superioridade mais Destreza antes
+  das defesas e dos PV, com piso zero. Com várias parcelas, o jogador
+  define qual recebe primeiro a redução. O excedente segue na ordem da
+  rolagem. O card oferece a decisão só ao proprietário e preserva a
+  identidade de uma fonte oculta. Smoke, Chromium e 55 verificações de
+  ataques mágicos do Bardo passaram.
+- Próximo ponto de continuidade: abrir Contra-ataque na fila de Reações
+  em `opportunity-attack.service.ts` ao concluir um erro corpo a corpo,
+  retomando o ataque concedido por um único gasto de Reação e
+  superioridade. Restam seis manobras, o desarme com Vínculo e a
+  validação integral.
 
 ### Cavaleiro Arcano
 

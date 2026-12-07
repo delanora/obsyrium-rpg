@@ -44,6 +44,8 @@ import { resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
 import { useLegendaryAction } from '../modules/combat/legendary.service.js';
 import { decideWeaponInspiration } from '../modules/combat/weapon-inspiration.service.js';
+import { distribuirAparar } from '../modules/combat/parry.js';
+import { decideValor } from '../modules/combat/valor-inspiration.js';
 import { resolutionRequestsForCombat } from '../modules/combat/resolution-requests.js';
 import { pendingWeaponOperation, weaponCheckpoint } from '../modules/combat/weapon-inspiration.js';
 
@@ -436,6 +438,7 @@ try {
   assert.equal(economyOf(aposInvocacao.turnEconomy).actionsUsed, 0);
   console.log('Vínculo com Arma: ritual, arma mágica, substituição, invocação e replay aprovados.');
   fontesDeGolpe.push(ficha.id);
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { classState: {} } });
   await prisma.character.update({ where: { id: ficha.id }, data: {
     classes: [{ classKey: 'fighter', level: 10, subclass: 'eldritch-knight' }], hpCurrent: 3,
   } });
@@ -964,6 +967,89 @@ try {
   assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 1);
   assert.equal((await prisma.character.findUniqueOrThrow({ where: { id: ficha.id } })).armorClass, 14);
   console.log('Trabalho de Pés Evasivo: gasto único, CA durante ataque de oportunidade e encerramento aprovados.');
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classState: { choices: { maneuvers: ['parry'] } }, dexterity: 18, hpCurrent: 100,
+  } });
+  const prepararAparar = async () => {
+    await prisma.combatant.update({ where: { id: corpo.id }, data: {
+      turnEconomy: onTurnStart(9), spatialPosition: { xFeet: 10, yFeet: 5 },
+    } });
+    await prisma.combatant.update({ where: { id: npcAliado.id }, data: {
+      initiative: 99, turnEconomy: onTurnStart(9), spatialPosition: { xFeet: 15, yFeet: 5 }, spatialVisibility: 'master-only',
+    } });
+    await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 0, legendaryWindow: Prisma.DbNull } });
+  };
+  await prepararAparar();
+  assert.deepEqual(distribuirAparar([{ rawAmount: 4 }, { rawAmount: 2 }], 1, 5), [
+    { indice: 1, abatido: 2 }, { indice: 0, abatido: 3 },
+  ]);
+  const ataqueAparado = attackSchema.parse({
+    combatId: tabuleiro.id, attackerCombatantId: npcAliado.id, targetCombatantId: corpo.id,
+    attackId: 'golpe', expectedVersion: await versaoMagica(), operationId: randomUUID(),
+  });
+  assert.equal((await resolveAttack(ator, ataqueAparado, { roll: () => 20 })).result, null);
+  assert.equal((await atual()).hpCurrent, 100);
+  const cartaDeAparar = async () => (await resolutionRequestsForCombat(jogador, tabuleiro.id)).requests
+    .find(card => card.combatInspiration?.kind === 'parry')?.combatInspiration;
+  const carta = await cartaDeAparar();
+  assert.ok(carta && carta.canDecide);
+  assert.equal(carta.label, 'Ataque corpo a corpo');
+  assert.equal(carta.natural, 0);
+  assert.ok(!(await resolutionRequestsForCombat(defensorAtor, tabuleiro.id)).requests.some(item => item.combatInspiration?.kind === 'parry'));
+  const decisaoAparar = async () => ({
+    expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
+    operationId: randomUUID(), action: 'use' as const,
+  });
+  const respostaAparar = await decisaoAparar();
+  await assert.rejects(decideValor(ator, tabuleiro.id, ataqueAparado.operationId, respostaAparar), /beneficiário/);
+  const [aparado, replayAparado] = await Promise.all([
+    decideValor(jogador, tabuleiro.id, ataqueAparado.operationId, respostaAparar),
+    decideValor(jogador, tabuleiro.id, ataqueAparado.operationId, respostaAparar),
+  ]);
+  assert.equal(aparado.result, null);
+  assert.equal(replayAparado.result, null);
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 1);
+  assert.ok(100 - (await atual()).hpCurrent <= Math.max(0, carta.total - 5));
+  assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } })).turnEconomy).reactionAvailable, false);
+  await prepararAparar();
+  assert.ok(definicaoDeFixture.resolution.kind === 'attack-damage');
+  const magiaCorpoACorpo = {
+    ...definicaoDeFixture, resolution: {
+      ...definicaoDeFixture.resolution,
+      attacks: { count: { kind: 'fixed', count: 1 } },
+      attack: { ...definicaoDeFixture.resolution.attack, kind: 'melee' },
+      damage: { ...definicaoDeFixture.resolution.damage, components: definicaoDeFixture.resolution.damage.components.map(
+        ({ scaling: _escala, ...componente }) => componente,
+      ) },
+    },
+  } as typeof definicaoDeFixture;
+  SPELL_EXECUTION_DEFINITIONS[magiaDeFixture] = magiaCorpoACorpo;
+  const fonteDoAparar = { kind: 'combatant' as const, id: npcAliado.id };
+  const magiaAparada = await prisma.spellCast.create({ data: {
+    spellId: magiaDeFixture, casterEntityKind: 'combatant', casterEntityId: npcAliado.id,
+    targets: [fonteMagica], combatId: tabuleiro.id, combatantId: npcAliado.id,
+    spellAttackBonus: 5, spellLevel: 2, castAtLevel: 2, castingTimeKind: 'action',
+    fingerprint: fixture, operationId: randomUUID(), status: 'resolving',
+  } });
+  conjuracoes.push(magiaAparada.id);
+  const magicoPendente = await prisma.$transaction(async db => {
+    const fonte = await loadEntity(fonteDoAparar, db);
+    const alvo = await loadEntity(fonteMagica, db);
+    return resolveAttackDamageSpell(db, magiaAparada, { caster: fonte, assignments: [alvo] },
+      magiaCorpoACorpo, { roll: sides => sides === 20 ? 20 : 1 });
+  });
+  assert.equal(magicoPendente.cast.status, 'resolving');
+  const cartaMagica = await cartaDeAparar();
+  assert.equal(cartaMagica?.label, 'Ataque corpo a corpo');
+  assert.equal(cartaMagica?.operationId, magiaAparada.id);
+  const segredo = await decideValor(jogador, tabuleiro.id, magiaAparada.id, await decisaoAparar());
+  assert.equal(segredo.cast, undefined);
+  const magiaResolvida = parseSpellResolutionSnapshot((await prisma.spellCast.findUniqueOrThrow({ where: { id: magiaAparada.id } })).resolutionSnapshot);
+  assert.ok(magiaResolvida?.kind === 'attack-damage');
+  assert.equal(magiaResolvida.attacks[0]?.damage?.finalDamage, 0);
+  assert.equal(magiaResolvida.attacks[0]?.damage?.components[0]?.aparar?.abatido, cartaMagica!.total);
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 2);
+  console.log('Aparar: decisões privadas, redução por parcela, arma e magia corpo a corpo aprovadas.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

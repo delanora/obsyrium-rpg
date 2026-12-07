@@ -29,13 +29,14 @@ const checkpointSchema = z.object({
   sides: z
     .union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)])
     .nullable(),
-  phase: z.enum(["cutting-words", "cutting-words-damage", "valor-armor"]).optional(),
+  phase: z.enum(["cutting-words", "cutting-words-damage", "valor-armor", "parry"]).optional(),
   valorArmorHandled: z.boolean().optional(),
   valor: z.object({effectId:z.string(),characterId:z.string(),unitId:z.string(),sides:z.number().int()}).optional(),
   wordsSourceHash: z.string().optional(),
   wordsTargetHash: z.string().nullable().optional(),
   receipts: z.array(z.string()).optional(),
   finta: dadosDeFintaSchema.optional(),
+  apararFonteOculta: z.boolean().optional(),
   rolledDamage: z
     .array(
       z.object({
@@ -45,6 +46,7 @@ const checkpointSchema = z.object({
         rolls: z.array(z.number().int()),
         diceTotal: z.number().int(),
         bonus: z.number().int(),
+        aparar: z.object({ faces: z.number().int(), dado: z.number().int(), destreza: z.number().int(), abatido: z.number().int() }).optional(),
         finta: z.object({ faces: z.number().int(), dados: z.array(z.number().int()) }).optional(),
         rawAmount: z.number().int().nonnegative(),
         reductions: z

@@ -1,3 +1,4 @@
+import { apararDisponivel, distribuirAparar, gastarAparar } from './parry.js';
 import {publishEffects} from '../effects/effects.service.js';
 import type {MechanicalEntity} from '../shared/conditions.js';
 import {bardAttackContinuation} from './bard-attack-continuation.js';
@@ -69,6 +70,8 @@ export async function valorCard(actor: CombatActor, combat: CombatSourced) {
     (unit.character?actor.role!=="MASTER"&&unit.character.userId!==actor.userId:actor.role!=="MASTER")
   )
     return null;
+  const origemOculta = v.kind === 'parry' && actor.role !== 'MASTER' &&
+    combat.combatants.some(atacante => atacante.id === cp.base.attackerId && atacante.spatialVisibility === 'master-only');
   return {
     combatId: combat.id,
     combatVersion: combat.version,
@@ -88,8 +91,8 @@ export async function valorCard(actor: CombatActor, combat: CombatSourced) {
             (n, c) => n + Math.max(0, c.rawAmount),
             0,
           ),
-    natural: cp.base.selection.naturalRoll,
-    label: cp.base.attackName,
+    natural: origemOculta ? 0 : cp.base.selection.naturalRoll,
+    label: origemOculta ? 'Ataque corpo a corpo' : cp.base.attackName,
     components:
       cp.damage?.components.map((c, index) => ({
         index,
@@ -154,7 +157,9 @@ export async function decideValor(
       : {
           ...safe,
           combat: hideMasterPrivateState(safe.combat),
-          ...(safe.result ? { result: hideTargetStats(safe.result) } : {}),
+          ...(safe.result ? {
+            result: (origin?.resolution as { parryHidden?: boolean } | null)?.parryHidden ? null : hideTargetStats(safe.result),
+          } : {}),
         };
   };
   if (old)
@@ -239,7 +244,30 @@ export async function decideValor(
     if ((beneficiary.character?.version??beneficiary.mechanicalVersion) !== input.expectedVersion)
       throw new HttpError("A ficha mudou.", 409, "CONFLICT");
     await attackFlow.assert(db,combat);
-    if (input.action === "use") {
+    if (input.action === "use" && v.kind === 'parry') {
+      const dano = live.damage!;
+      distribuirAparar(dano.components, input.damageComponentIndex, 0);
+      const gasto = await gastarAparar(db, beneficiary);
+      const reducoes = distribuirAparar(dano.components, input.damageComponentIndex, gasto.reducao);
+      for (const { indice, abatido } of reducoes) {
+        const componente = dano.components[indice]!;
+        componente.rawAmount -= abatido;
+        const quebra = dano.breakdowns[indice]!;
+        quebra.total = componente.rawAmount;
+        quebra.parts.push({ source: 'flat', label: 'Aparar', dice: 'd' + gasto.faces,
+          rolls: [gasto.dado], value: -abatido });
+        const log = dano.rolls[indice];
+        if (log) {
+          log.total = componente.rawAmount;
+          log.modifier -= abatido;
+          log.breakdown = quebra;
+        }
+      }
+      changedCharacter = beneficiary.characterId;
+      await appendCombatJournal({ combatId, actorName: beneficiary.name, action: 'parry',
+        message: 'Aparar · d' + gasto.faces + ' (' + gasto.dado + ') + Destreza (' + gasto.destreza +
+          '), redução aplicada: ' + reducoes.reduce((soma, item) => soma + item.abatido, 0) + '.' }, db);
+    } else if (input.action === "use") {
       if (
         v.kind === "armor" &&
         (!combatantCanReact(beneficiary) ||
@@ -386,6 +414,7 @@ export async function decideValor(
       valorResolved: true,
       cuttingWordsDamage: cp.damage,
       offerCuttingWordsDamage: v.kind === "damage",
+      parryResolved: v.kind === "parry",
       cuttingWordsReceipts: [...cp.receipts, input.operationId],
       beforeAttack: async ({ db, combat }) => apply(db, combat),
     });
@@ -399,17 +428,17 @@ export async function stageValor(
   combat: CombatSourced,
   actor: CombatActor,
   base: CuttingWordsCheckpoint["base"],
-  kind: "armor" | "damage",
+  kind: "armor" | "damage" | "parry",
   receipts: string[],
   damage?: CuttingWordsCheckpoint["damage"],
 ) {
   const unit = combat.combatants.find(
-      (u) => u.id === (kind === "armor" ? base.targetId : base.attackerId),
+      (u) => u.id === (kind === "damage" ? base.attackerId : base.targetId),
     ),
     source = combat.combatants.find((u) => u.id === base.attackerId)!;
   if (
     !unit ||
-    source.spatialVisibility === "master-only" ||
+    (kind !== "parry" && source.spatialVisibility === "master-only") ||
     combat.combatants.find((u) => u.id === base.targetId)?.spatialVisibility ===
       "master-only" ||
     (kind === "armor" &&
@@ -417,8 +446,10 @@ export async function stageValor(
         !economyOf(unit.turnEconomy).reactionAvailable))
   )
     return null;
-  const held=await heldValor(db,unit.character?.id??unit.id,unit.character?{kind:'character',id:unit.character.id}:{kind:'combatant',id:unit.id});
-  if (!held) return null;
+  const aparar = kind === 'parry' ? apararDisponivel(unit) : null;
+  const held = kind === 'parry' ? null
+    : await heldValor(db, unit.character?.id ?? unit.id, unit.character ? { kind: 'character', id: unit.character.id } : { kind: 'combatant', id: unit.id });
+  if (!held && !aparar) return null;
   const opportunity = await db.reactionOpportunity.create({
     data: {
       combatId: combat.id,
@@ -432,6 +463,7 @@ export async function stageValor(
       visibilityStatus: "known-visible",
       resolution: {
         parentId: receipts.at(-1)!,
+        ...(kind === 'parry' && source.spatialVisibility === 'master-only' ? { parryHidden: true } : {}),
         sourceActor: {
           userId: actor.userId,
           username: actor.username,
@@ -449,10 +481,10 @@ export async function stageValor(
     damage,
     valor: {
       kind,
-      effectId: held.id,
+      effectId: held?.id ?? "parry",
       unitId: unit.id,
       opportunityId: opportunity.id,
-      sides: Number(held.definitionId!.split(".d")[1]),
+      sides: aparar?.perfil.faces ?? Number(held?.definitionId?.split(".d")[1]),
     },
   };
 }

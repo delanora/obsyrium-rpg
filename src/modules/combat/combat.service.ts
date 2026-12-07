@@ -1672,6 +1672,7 @@ export interface AttackResolutionOptions<TReaction>
   /** Janela canônica da oportunidade; somente o serviço de Reações fornece. */
   cuttingWordsResolved?: boolean;
   valorResolved?:boolean;
+  parryResolved?: boolean;
   offerCuttingWordsDamage?:boolean;
   cuttingWordsDamage?: import('./cutting-words-checkpoint.js').WeaponDamageCheckpoint;
   cuttingWordsReceipts?: string[];
@@ -2371,6 +2372,26 @@ export async function resolveAttack<TReaction = never>(
           const dto=toCombatDto(liveCombat,'MASTER');
           for(const operationId of pendingWords.receipts)if(operationId!==parentId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId},data:{snapshot:{combat:hideMasterPrivateState(dto),result:null,cuttingWordsPending:true} as unknown as Prisma.InputJsonValue}});
           return{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result:null,pendingWords};
+        }
+      }
+      if (!attack.ranged && !options.parryResolved && bardWindowSupported && pendingComponents.some(parcela => parcela.rawAmount > 0)) {
+        const { live, base } = await checkpointDoAtaque();
+        const pai = (options.operationInput ?? input).operationId;
+        const recibos = [...new Set([...(options.cuttingWordsReceipts ?? []), ...(continuation ? [continuation.operationId] : []), pai])];
+        const { stageValor } = await import('./valor-inspiration.js');
+        const cp = await stageValor(db, live, actor, base, 'parry', recibos, {
+          components: pendingComponents, breakdowns: pendingBreakdowns,
+          rolls: rolls.filter(item => item.kind === 'damage'), sneak: sneakAttackResult,
+        });
+        if (cp) {
+          if (options.onInspirationPending) await options.onInspirationPending(db);
+          const dto = toCombatDto(live, 'MASTER');
+          for (const id of recibos)
+            if (id !== pai) await db.combatOperation.updateMany({
+              where: { combatId: combat.id, operationId: id },
+              data: { snapshot: { combat: hideMasterPrivateState(dto), result: null, valorActor: actor } as unknown as Prisma.InputJsonValue },
+            });
+          return { combat: actor.role === 'MASTER' ? dto : hideMasterPrivateState(dto), result: null, pendingWords: cp };
         }
       }
       // 6.6I.1 — defesas e mutação de HP pelo núcleo COMPARTILHADO. Um ataque é

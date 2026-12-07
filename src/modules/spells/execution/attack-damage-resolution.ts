@@ -1,3 +1,4 @@
+import { apararDisponivel } from '../../combat/parry.js';
 import { bonusCaPassosEvasivos } from '../../combat/spatial/evasive-footwork.js';
 import { fintaAtiva } from '../../combat/feinting-attack.js';
 import { endEffectInstances } from '../../effects/effect-lifecycle.js';
@@ -465,6 +466,34 @@ export async function resolveAttackDamageSpell(
           }
         }
       }
+      const defesaDeAparar = frozen?.phase !== 'parry' && resolution.attack.kind === 'melee' && casterUnit && targetUnit &&
+        rolled.some(parcela => parcela.rawAmount > 0) ? apararDisponivel(targetUnit) : null;
+      if (defesaDeAparar && combatContext && casterUnit && targetUnit) {
+        const liveCombat = await loadCombatById(combatContext.id, db);
+        const fonteAtual = liveCombat.combatants.find(unit => unit.id === casterUnit.id)!;
+        const atacante = await loadEntity(currentCaster.entity, db);
+        const registro = await db.character.findUniqueOrThrow({ where: { id: targetUnit.characterId! } });
+        const checkpoint: MagicInspirationCheckpoint = {
+          kind: 'magic-inspiration', version: 1, ...(finta ? { finta } : {}), ...sequence(), combatId: combatContext.id,
+          sourceEntity: currentCaster.entity, sourceVersion: atacante.version,
+          ...(currentCaster.entity.kind === 'combatant' ? { sourceStateHash: weaponTargetHash(fonteAtual) } : {}),
+          ownerUserId: atacante.ownerUserId ?? fresh.createdBy ?? 'master', characterId: atacante.entity.id,
+          combatVersion: combatContext.version, turnSequence: combatContext.turnSequence ?? 0,
+          effectId: null, sides: null, phase: 'parry',
+          valor: { effectId: 'parry', characterId: registro.id, unitId: targetUnit.id, sides: defesaDeAparar.perfil.faces },
+          apararFonteOculta: casterUnit.spatialVisibility === 'master-only',
+          ...(frozen?.receipts ? { receipts: frozen.receipts } : {}),
+          definitionHash: magicContextHash(execution), contextHash: magicContextHash(registro),
+          index, target: currentTarget.entity, selection, effectBonus, effectDice,
+          sources: frozen?.sources ?? rollModifierSourceLabels(attackerMods), targetAc, cover,
+          selected: [...selected], damageComponents, rolledDamage: rolled, valorArmorHandled: true,
+        };
+        const paused = await db.spellCast.update({ where: { id: fresh.id },
+          data: { resolutionSnapshot: checkpoint as unknown as Prisma.InputJsonValue } });
+        return { cast: paused, snapshot: { kind: 'attack-damage', attacks: [], targets: [],
+          casterName: context.caster.name, noEffectReason: null, at: new Date().toISOString() }, replayed: false,
+          publications: [...publications], deathTargets, concentrationTarget, affectedEffects };
+      }
       await queueSpellAttackHostility(db, fresh.combatId, currentCaster.entity, currentTarget.entity, execution.spellId, attackOccurrenceIdOf(fresh.id, index));
       const damage = await resolveDamage(db, {
         eventId,
@@ -485,6 +514,7 @@ export async function resolveAttackDamageSpell(
           rolls: component.rolls,
           bonus: component.bonus,
           raw: component.rawAmount,
+          ...('aparar' in component ? { aparar: component.aparar as { faces: number; dado: number; destreza: number; abatido: number } } : {}),
           ...('finta' in component ? { finta: component.finta as { faces: number; dados: number[] } } : {}),
           ...('reductions' in component ? {reductions:component.reductions as {sides:number;value:number;applied:number}[]} : {}),
           applied: damage.components[componentIndex]?.applied ?? 0,

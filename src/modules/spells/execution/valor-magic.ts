@@ -1,3 +1,5 @@
+import { distribuirAparar, gastarAparar } from '../../combat/parry.js';
+import { settleOpportunitySpell } from '../../combat/spatial/opportunity-attack.service.js';
 import {weaponTargetHash} from '../../combat/weapon-inspiration.js';
 import {publishEffects} from '../../effects/effects.service.js';
 import type {MechanicalEntity} from '../../shared/conditions.js';
@@ -46,7 +48,7 @@ export async function valorMagicCard(
 ) {
   const cast = await pendingMagicAttack(prisma, combat.id),
     cp = magicCheckpoint(cast?.resolutionSnapshot);
-  if (!cast || cp?.phase !== "valor-armor" || !cp.valor) return null;
+  if (!cast || (cp?.phase !== "valor-armor" && cp?.phase !== "parry") || !cp.valor) return null;
   const v = cp.valor,
     unit = combat.combatants.find((u) => u.id === v.unitId);
   if (
@@ -64,16 +66,17 @@ export async function valorMagicCard(
     critical: false,
     canDecide:unit.character?unit.character.userId===actor.userId:actor.role==='MASTER',
     canCancel: actor.role === "MASTER",
-    kind: "armor" as const,
+    kind: cp.phase === "parry" ? "parry" as const : "armor" as const,
     sides: v.sides,
     total:
-      cp.selection.naturalRoll +
+      cp.phase === "parry" ? cp.rolledDamage!.reduce((soma, parcela) => soma + parcela.rawAmount, 0) : cp.selection.naturalRoll +
       (cast.spellAttackBonus ?? 0) +
       cp.effectBonus +
       cp.effectDice.reduce((n, d) => n + d.value * d.sign, 0),
-    natural: cp.selection.naturalRoll,
-    label: magicOccurrenceLabel(cp,"Ataque mágico"),
-    components: [],
+    natural: cp.apararFonteOculta && actor.role !== 'MASTER' ? 0 : cp.selection.naturalRoll,
+    label: cp.apararFonteOculta && actor.role !== 'MASTER' ? 'Ataque corpo a corpo' : magicOccurrenceLabel(cp,"Ataque mágico"),
+    components: cp.phase === 'parry'
+      ? cp.rolledDamage!.map((parcela, index) => ({ index, type: parcela.type, total: parcela.rawAmount })) : [],
   };
 }
 /** Retoma o SpellCast original; não conjura nem paga seu custo novamente. */
@@ -92,6 +95,7 @@ export async function decideValorMagic(
     operationId: input.operationId,
     castId,
     action: input.action,
+    ...(input.damageComponentIndex !== undefined ? { parcela: input.damageComponentIndex } : {}),
     characterVersion: input.expectedVersion,
     answeringUserId: actor.userId,
   };
@@ -107,7 +111,7 @@ export async function decideValorMagic(
         !cast ||
         cast.combatId !== combatId ||
         cast.status !== "resolving" ||
-        cp?.phase !== "valor-armor" ||
+        (cp?.phase !== "valor-armor" && cp?.phase !== "parry") ||
         !cp.valor
       )
         throw new HttpError(
@@ -148,6 +152,7 @@ export async function decideValorMagic(
           },
           db,
         );
+        if (cp.phase === 'parry') await settleOpportunitySpell(db, cast.id);
         return {
           combat: hideMasterPrivateState(toCombatDto(combat, "MASTER")),
           cast: toSpellCastDto(cancelled),
@@ -176,7 +181,21 @@ export async function decideValorMagic(
           409,
           "ATTACK_CONTEXT_CHANGED",
         );
-      if (input.action === "use") {
+      if (input.action === "use" && cp.phase === 'parry') {
+        const parcelas = cp.rolledDamage!;
+        distribuirAparar(parcelas, input.damageComponentIndex, 0);
+        const gasto = await gastarAparar(db, unit);
+        const reducoes = distribuirAparar(parcelas, input.damageComponentIndex, gasto.reducao);
+        for (const { indice, abatido } of reducoes) {
+          const parcela = parcelas[indice]!;
+          parcela.rawAmount -= abatido;
+          parcela.aparar = { faces: gasto.faces, dado: gasto.dado, destreza: gasto.destreza, abatido };
+        }
+        changedId = unit.characterId;
+        await appendCombatJournal({ combatId, actorName: unit.name, action: 'parry',
+          message: 'Aparar · d' + gasto.faces + ' (' + gasto.dado + ') + Destreza (' + gasto.destreza +
+            '), redução aplicada: ' + reducoes.reduce((soma, item) => soma + item.abatido, 0) + '.' }, db);
+      } else if (input.action === "use") {
         if (
           !combatantCanReact(unit) ||
           !economyOf(unit.turnEconomy).reactionAvailable ||
@@ -242,6 +261,7 @@ export async function decideValorMagic(
         execution,
         { inspirationContinuation: { checkpoint: cp } },
       );
+      if (cp.phase === 'parry' && resolution.cast.status !== 'resolving') await settleOpportunitySpell(db, cast.id);
       if (resolution.snapshot.attacks.length)
         await (
           await import("./cutting-words-magic.js")
@@ -250,7 +270,7 @@ export async function decideValorMagic(
         combat: hideMasterPrivateState(
           toCombatDto(await loadCombatById(combatId, db), "MASTER"),
         ),
-        cast: toSpellCastDto(resolution.cast),
+        ...(cp.apararFonteOculta && actor.role !== 'MASTER' ? {} : { cast: toSpellCastDto(resolution.cast) }),
       };
     },
   );

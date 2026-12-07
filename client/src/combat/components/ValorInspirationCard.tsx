@@ -10,9 +10,14 @@ export function ValorInspirationCard({
   value: NonNullable<CombatResolutionCardDto["combatInspiration"]>;
   disabled: boolean;
 }) {
+  const aparar = value.kind === 'parry';
+  const parcelas = aparar ? value.components.filter(parcela => parcela.total > 0) : value.components;
+  const escolheParcela = value.kind !== 'armor';
+  const titulo = aparar ? "Aparar" : "Inspiração de Combate";
   const [busy, setBusy] = useState(false),
     [index, setIndex] = useState<number | undefined>(),
     [error, setError] = useState("");
+  const selecionada = index ?? (parcelas.length === 1 ? parcelas[0]!.index : undefined);
   const flight = useRef(false),
     ids = useRef<Record<string, string>>({});
   async function act(action: string) {
@@ -30,8 +35,8 @@ export function ValorInspirationCard({
           body: {
             action,
             damageComponentIndex:
-              value.kind === "damage" && action === "use"
-                ? (index ?? (value.components.length === 1 ? 0 : undefined))
+              escolheParcela && action === "use"
+                ? selecionada
                 : undefined,
             expectedCombatVersion: value.combatVersion,
             expectedVersion: value.characterVersion,
@@ -49,9 +54,9 @@ export function ValorInspirationCard({
     }
   }
   return (
-    <article className="resolution-card" aria-label="Inspiração de Combate">
+    <article className="resolution-card" aria-label={titulo}>
       <h3>
-        Inspiração de Combate · {value.kind === "armor" ? "Defesa" : "Dano"}
+        {titulo} · {value.kind === "damage" ? "Dano" : "Defesa"}
       </h3>
       <p>{value.label}</p>
       <p>
@@ -62,20 +67,20 @@ export function ValorInspirationCard({
       <p>
         {value.kind === "armor"
           ? `Gastar o dado recebido e sua Reação para somar d${value.sides} à CA contra este ataque.`
+          : aparar ? "Use sua Reação para reduzir o dano pelo dado de superioridade mais seu modificador de Destreza."
           : `Gastar o dado recebido para somar ${value.critical ? "2d" : "d"}${value.sides} à parcela escolhida antes das resistências. Não usa Ação Bônus nem Reação.`}
       </p>
-      {value.kind === "damage" ? (
+      {(value.kind === "damage" || aparar && parcelas.length > 1) ? (
         <fieldset className="cutting-words-components">
-          <legend>Parcela de dano de arma</legend>
-          {value.components.map((c) => (
+          <legend>{aparar ? "Qual parcela reduzir primeiro?" : "Parcela de dano de arma"}</legend>
+          {parcelas.map((c) => (
             <label key={c.index}>
               <input
                 type="radio"
                 name={`valor-${value.operationId}`}
                 disabled={!value.canDecide || disabled || busy}
                 checked={
-                  (index ?? (value.components.length === 1 ? 0 : undefined)) ===
-                  c.index
+                  selecionada === c.index
                 }
                 onChange={() => setIndex(c.index)}
               />
@@ -91,13 +96,11 @@ export function ValorInspirationCard({
           disabled={
             busy ||
             disabled ||
-            (value.kind === "damage" &&
-              value.components.length > 1 &&
-              index === undefined)
+            (escolheParcela && selecionada === undefined)
           }
           onClick={() => void act("use")}
         >
-          Usar Inspiração de Combate
+          Usar {titulo}
         </button>
       ) : null}
       {value.canDecide || value.canCancel ? (
