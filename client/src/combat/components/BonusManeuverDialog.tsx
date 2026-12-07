@@ -4,13 +4,17 @@ import { api } from '../../api';
 import type { CombatDto, CombatantDto } from '../../types';
 import { newId } from '../../utils';
 
-export function RallyDialog({ combat, unidade, mestre, onClose, onCombatChange }: {
+export function BonusManeuverDialog({ combat, unidade, mestre, manobra, onClose, onCombatChange }: {
   combat: CombatDto;
   unidade: CombatantDto;
   mestre: boolean;
+  manobra: 'rally' | 'feint';
   onClose: () => void;
   onCombatChange: (combat: CombatDto) => void;
 }) {
+  const finta = manobra === 'feint';
+  const titulo = finta ? 'Ataque de Finta' : 'Reunir';
+  const rotuloDoAlvo = finta ? 'Alvo' : 'Aliado';
   const [alvo, setAlvo] = useState('');
   const [confirmado, setConfirmado] = useState(false);
   const [erro, setErro] = useState('');
@@ -20,7 +24,7 @@ export function RallyDialog({ combat, unidade, mestre, onClose, onCombatChange }
   const recibos = useRef(new Map<string, string>());
   const alvos = combat.combatants.filter(item => item.id !== unidade.id);
 
-  async function reunirAliado() {
+  async function usarManobra() {
     if (!alvo || enviando.current || unidade.turnEconomy.bonusActionUsed) return;
     enviando.current = true;
     setOcupado(true);
@@ -29,7 +33,7 @@ export function RallyDialog({ combat, unidade, mestre, onClose, onCombatChange }
     const operationId = recibos.current.get(chave) ?? newId();
     recibos.current.set(chave, operationId);
     try {
-      const resposta = await api<{ combat: CombatDto; pontos: number; assistido: boolean }>('/api/combat/maneuvers/rally', {
+      const resposta = await api<{ combat: CombatDto; pontos: number; assistido: boolean }>('/api/combat/maneuvers/' + manobra, {
         method: 'POST',
         body: { combatId: combat.id, combatantId: unidade.id, targetCombatantId: alvo,
           expectedVersion: combat.version, operationId, ...(mestre && confirmado ? { confirmar: true } : {}) },
@@ -38,33 +42,34 @@ export function RallyDialog({ combat, unidade, mestre, onClose, onCombatChange }
       if (resposta.assistido) setPontosAssistidos(resposta.pontos);
       else onClose();
     } catch (error) {
-      setErro(error instanceof Error ? error.message : 'Não foi possível reunir o aliado.');
+      setErro(error instanceof Error ? error.message : 'Não foi possível executar a manobra.');
     } finally {
       enviando.current = false;
       setOcupado(false);
     }
   }
   return createPortal(<div className="modal-backdrop">
-    <form className="modal" role="dialog" aria-modal="true" aria-label="Reunir"
-      onSubmit={event => { event.preventDefault(); void reunirAliado(); }}
+    <form className="modal" role="dialog" aria-modal="true" aria-label={titulo}
+      onSubmit={event => { event.preventDefault(); void usarManobra(); }}
       onKeyDown={event => { if (event.key === 'Escape' && !ocupado) onClose(); }}>
-      <h3>Reunir</h3>
+      <h3>{titulo}</h3>
       {pontosAssistidos !== null ? <p role="status">O aliado recebe {pontosAssistidos} PV temporários. O Mestre aplica o resultado.</p> : <>
-        <p>Use sua Ação Bônus e um dado de superioridade para conceder PV temporários a um aliado que veja ou ouça você.</p>
-        <label className="field">Aliado
-          <select autoFocus value={alvo} onChange={event => { setAlvo(event.target.value); setConfirmado(false); }} disabled={ocupado}>
-            <option value="">Escolha o aliado</option>
+        <p>{finta ? 'Use sua Ação Bônus e um dado de superioridade para fintar um alvo a até 1,5 m. O próximo ataque contra ele neste turno recebe vantagem, e o dado soma ao dano no acerto.'
+          : 'Use sua Ação Bônus e um dado de superioridade para conceder PV temporários a um aliado que veja ou ouça você.'}</p>
+        <label className="field">{rotuloDoAlvo}
+          <select autoFocus aria-label={rotuloDoAlvo} value={alvo} onChange={event => { setAlvo(event.target.value); setConfirmado(false); }} disabled={ocupado}>
+            <option value="">Escolha {finta ? 'o alvo' : 'o aliado'}</option>
             {alvos.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
         {mestre && <label><input type="checkbox" checked={confirmado} disabled={ocupado}
-          onChange={event => setConfirmado(event.target.checked)} /> Confirmar que é aliado e vê ou ouve o Guerreiro</label>}
+          onChange={event => setConfirmado(event.target.checked)} /> {finta ? 'Confirmar a distância de até 1,5 m' : 'Confirmar que é aliado e vê ou ouve o Guerreiro'}</label>}
         {erro && <p className="form-error" role="alert">{erro}</p>}
       </>}
       <div className="modal-actions">
         <button className="btn" type="button" disabled={ocupado} onClick={onClose}>{pontosAssistidos !== null ? 'Fechar' : 'Cancelar'}</button>
         {pontosAssistidos === null && <button className="btn btn-primary" type="submit"
-          disabled={ocupado || !alvo || unidade.turnEconomy.bonusActionUsed}>Usar Reunir</button>}
+          disabled={ocupado || !alvo || unidade.turnEconomy.bonusActionUsed}>Usar {titulo}</button>}
       </div>
     </form>
   </div>, document.body);

@@ -22,7 +22,7 @@ import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from '../mo
 import { levelDownSchema, levelUpSchema } from '../modules/characters/characters.schema.js';
 import { levelDownCharacter, levelUpDraft, setClassSpellbook } from '../modules/characters/characters.service.js';
 import { usarCargaArcana } from '../modules/combat/arcane-charge.service.js';
-import { reunir } from '../modules/combat/battle-master-maneuvers.service.js';
+import { fintar, reunir } from '../modules/combat/battle-master-maneuvers.service.js';
 import { useActionSurge } from '../modules/characters/action-surge.service.js';
 import { executarVinculo, opcoesVinculo } from '../modules/characters/weapon-bond.service.js';
 import { rollTableDice } from '../modules/dice/dice.service.js';
@@ -867,6 +867,63 @@ try {
   });
   assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: derrubado.effect!.id } })).endReason, 'manual');
   console.log('Manobras com salvaguarda: escolha da CD, sucesso, condições e expiração aprovados.');
+  await passarTurno();
+  await passarTurno();
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classState: { choices: { maneuvers: ['feinting-attack', 'precision-attack'] } },
+  } });
+  await rearmarAtaque();
+  const pedidoDeFinta = async () => ({
+    combatId: tabuleiro.id, combatantId: corpo.id, targetCombatantId: aliado.id,
+    expectedVersion: await versaoMagica(), operationId: randomUUID(),
+  });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { spatialPosition: { xFeet: 25, yFeet: 5 } } });
+  await assert.rejects(fintar(jogador, await pedidoDeFinta()), /até 1,5 m/);
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { spatialPosition: { xFeet: 10, yFeet: 5 } } });
+  const finta = async () => {
+    const pedido = await pedidoDeFinta();
+    await assert.rejects(fintar(defensorAtor, pedido), /seu combatente/);
+    await Promise.all([fintar(jogador, pedido), fintar(jogador, pedido)]);
+    const marca = await prisma.effectInstance.findFirstOrThrow({ where: { sourceId: pedido.operationId } });
+    outrosEfeitos.push(marca.id);
+    return marca;
+  };
+  const fintaDeArma = await finta();
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 1);
+  const bonusGasto = await prisma.combatant.findUniqueOrThrow({ where: { id: corpo.id } });
+  assert.equal(economyOf(bonusGasto.turnEconomy).bonusActionUsed, true);
+  await assert.rejects(resolveAttack(jogador, { ...await atacando(), fighterManeuver: 'precision-attack' }, { roll: () => 20 }), /já usa Ataque de Finta/);
+  const ataqueDaFinta = await resolveAttack(jogador, { ...await atacando(), attackId: 'weapon:lanca' }, { roll: () => 20 });
+  assert.ok(ataqueDaFinta.result?.advantage && ataqueDaFinta.result.critical);
+  assert.equal(ataqueDaFinta.result.components[0]?.breakdown.parts.find(parte => parte.label === 'Ataque de Finta')?.rolls.length, 2);
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: fintaDeArma.id } })).endReason, 'consumed');
+  await rearmarAtaque();
+  const fintaMagica = await finta();
+  const conjuracaoFintada = await prisma.spellCast.create({ data: {
+    spellId: magiaDeFixture, casterEntityKind: 'character', casterEntityId: ficha.id,
+    targets: [alvoMagico, alvoMagico, alvoMagico], combatId: tabuleiro.id, combatantId: corpo.id,
+    spellAttackBonus: 5, spellLevel: 2, castAtLevel: 2, castingTimeKind: 'action',
+    fingerprint: fixture, operationId: randomUUID(), status: 'resolving',
+  } });
+  conjuracoes.push(conjuracaoFintada.id);
+  const ataquesFintados = await prisma.$transaction(async db => {
+    const fonte = await loadEntity(fonteMagica, db);
+    const alvo = await loadEntity(alvoMagico, db);
+    return resolveAttackDamageSpell(db, conjuracaoFintada, { caster: fonte, assignments: [alvo, alvo, alvo] },
+      definicaoDeFixture, { roll: sides => sides === 20 ? 20 : 1 });
+  });
+  const ataques = ataquesFintados.snapshot.attacks;
+  assert.deepEqual(ataques.map(ocorrencia => ocorrencia.attack.mode), ['advantage', 'normal', 'normal']);
+  assert.equal(ataques[0]!.damage?.components[0]?.finta?.dados.length, 2);
+  assert.equal(ataques[1]!.damage?.components[0]?.finta, undefined);
+  const magiaFintada = parseSpellResolutionSnapshot(ataquesFintados.cast.resolutionSnapshot);
+  assert.ok(magiaFintada?.kind === 'attack-damage' && magiaFintada.attacks[0]?.damage?.components[0]?.finta);
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: fintaMagica.id } })).endReason, 'consumed');
+  await rearmarAtaque();
+  const fintaSemAtaque = await finta();
+  await passarTurno();
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: fintaSemAtaque.id } })).endReason, 'duration-expired');
+  console.log('Ataque de Finta: alcance, gasto único, crítico, ataque mágico e expiração aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

@@ -12,3 +12,5 @@ export const MANOBRAS_DE_ACERTO = {
   'menacing-attack': { nome: 'Ataque Ameaçador', salvaguarda: 'wisdom' },
   'trip-attack': { nome: 'Ataque de Derrubar', salvaguarda: 'strength' },
 } as const satisfies Record<ManobraDeAcerto, { nome: string; salvaguarda: string | null }>;
+
+export const dadosDeFintaSchema = z.object({ faces: z.number().int(), dado: z.number().int() });

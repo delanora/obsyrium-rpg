@@ -2467,6 +2467,7 @@ export interface CombatantDto {
   turnEconomy: TurnEconomy;
   arcaneChargeAvailable?: boolean;
   rallyKnown?: boolean;
+  feintKnown?: boolean;
   attackManeuvers?: ('lunging-attack' | 'precision-attack')[];
   abilities?: CreatureAbility[];
   abilityUses?: Record<string, number>;

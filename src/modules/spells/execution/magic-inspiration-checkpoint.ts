@@ -1,3 +1,4 @@
+import { dadosDeFintaSchema } from "../../shared/manobras-de-acerto.js";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { prisma } from "../../../config/prisma.js";
@@ -34,6 +35,7 @@ const checkpointSchema = z.object({
   wordsSourceHash: z.string().optional(),
   wordsTargetHash: z.string().nullable().optional(),
   receipts: z.array(z.string()).optional(),
+  finta: dadosDeFintaSchema.optional(),
   rolledDamage: z
     .array(
       z.object({
@@ -43,6 +45,7 @@ const checkpointSchema = z.object({
         rolls: z.array(z.number().int()),
         diceTotal: z.number().int(),
         bonus: z.number().int(),
+        finta: z.object({ faces: z.number().int(), dados: z.array(z.number().int()) }).optional(),
         rawAmount: z.number().int().nonnegative(),
         reductions: z
           .array(

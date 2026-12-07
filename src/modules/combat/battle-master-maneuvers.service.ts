@@ -1,3 +1,5 @@
+import { registrarFinta } from './feinting-attack.js';
+import { combatSpatialIndex, evaluateEntityDistance } from './spatial/spatial-distance.service.js';
 import { z } from 'zod';
 import { HttpError } from '../../lib/http-error.js';
 import { effectiveAbilitiesOf } from '../characters/armor-class.js';
@@ -89,5 +91,40 @@ export async function reunir(actor: CombatActor, input: z.infer<typeof reunirSch
       if (resultado.alvoId) await publishCharacter(resultado.alvoId);
     } catch (error) { console.error('[Reunir] falha ao notificar a manobra confirmada:', error); }
   }
+  return resultado;
+}
+
+export async function fintar(actor: CombatActor, input: z.infer<typeof reunirSchema>) {
+  if (input.confirmar && actor.role !== 'MASTER')
+    throw new HttpError('Somente o Mestre confirma a distância.', 403, 'FORBIDDEN');
+  const resultado = await runCombatOperation(actor, input, 'battle-master-feint', async (db, combat) => {
+    const guerreiro = combat.combatants.find(item => item.id === input.combatantId);
+    if (!guerreiro?.character || (actor.role !== 'MASTER' && guerreiro.ownerUserId !== actor.userId))
+      throw new HttpError('Você só pode usar a manobra do seu combatente.', 403, 'FORBIDDEN');
+    const ficha = guerreiro.character;
+    if (orderCombatants(combat.combatants)[combat.currentIndex]?.id !== guerreiro.id ||
+        combat.legendaryWindow || ficha.hpCurrent <= 0 || deathBlocksActions(combatantDeathState(guerreiro)) ||
+        !deriveConditionEffects(combatantMechanicalState(guerreiro)).canAct)
+      throw new HttpError('A finta exige que o Guerreiro esteja apto no próprio turno.', 409, 'CONFLICT');
+    const alvo = combat.combatants.find(item => item.id === input.targetCombatantId);
+    if (!alvo || alvo.id === guerreiro.id || combatantDeathState(alvo).dead ||
+        (alvo.spatialVisibility === 'master-only' && actor.role !== 'MASTER'))
+      throw new HttpError('Alvo indisponível para a finta.', 404, 'NOT_FOUND');
+    const distancia = evaluateEntityDistance(combatSpatialIndex(combat),
+      { kind: 'combatant', id: guerreiro.id }, { kind: 'combatant', id: alvo.id });
+    if (distancia.status === 'known' && distancia.distanceFeet > 5)
+      throw new HttpError('A finta exige um alvo a até 1,5 m.', 409, 'MANEUVER_INVALID_CONTEXT');
+    if (distancia.status !== 'known' && !input.confirmar)
+      throw new HttpError('O Mestre precisa confirmar que o alvo está a até 1,5 m.', 409, 'FEINT_ADJUDICATION_REQUIRED');
+    const economia = economyOf(guerreiro.turnEconomy);
+    spendEconomy(economia, 'bonus-action');
+    const gasto = await gastarDadoDeSuperioridade(db, ficha, 'feinting-attack');
+    await registrarFinta(db, combat, guerreiro, alvo, { faces: gasto.faces, dado: gasto.dado }, input.operationId, actor.userId);
+    await db.combatant.update({ where: { id: guerreiro.id }, data: { turnEconomy: economia, mechanicalVersion: { increment: 1 } } });
+    await appendCombatJournal({ combatId: combat.id, actorName: guerreiro.name, action: 'feinting-attack',
+      message: 'Ataque de Finta · um dado de superioridade e a Ação Bônus foram gastos.' }, db);
+    return { combat: toCombatDto(await loadCombatById(combat.id, db), actor.role), guerreiroId: ficha.id };
+  });
+  if (!resultado.replayed) await publishCharacter(resultado.guerreiroId);
   return resultado;
 }

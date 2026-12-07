@@ -1,3 +1,5 @@
+import { expirarFintas, fintaAtiva } from './feinting-attack.js';
+import { endEffectInstances } from '../effects/effect-lifecycle.js';
 import { MANOBRAS_DE_ACERTO, manobraDeAcertoSchema } from '../shared/manobras-de-acerto.js';
 import { abrirSalvaguardaDeManobra, ataqueProvocado, expirarManobrasComSalvaguarda } from './manobra-save.js';
 import { publishPendingEffectSaves } from '../effects/pending-effect-saves.js';
@@ -1323,6 +1325,7 @@ export async function nextTurn(actor: CombatActor, input: NextTurnInput): Promis
     await presenceTurnEnd(db,combat,outgoing);
     if (outgoing.characterId) expiredTargets.push(...(await expirarGolpesMisticos(db, combat, outgoing.characterId)).map(item => item.target));
     if (outgoing.characterId) {
+      expiredTargets.push(...(await expirarFintas(db, combat.id, outgoing.characterId)).map(item => item.target));
       const expiradas = await expirarManobrasComSalvaguarda(db, combat, outgoing.characterId);
       expiredTargets.push(...expiradas.efeitos);
       expiraramSalvaguardasDeManobras.push(...expiradas.pendentes);
@@ -1798,7 +1801,10 @@ export async function resolveAttack<TReaction = never>(
       'O alvo está em cobertura total e não pode ser atacado diretamente.',
     );
     const cover = coverSnapshotOf(coverEvaluation);
+    const finta = continuation ? null : await fintaAtiva(db, combat, attacker, target);
     const manobraEscolhida = input.fighterManeuver;
+    if (finta && manobraEscolhida)
+      throw new HttpError('Este ataque já usa Ataque de Finta. Limpe a outra manobra para continuar.', 409, 'MANEUVER_INVALID_CONTEXT');
     const estendido = manobraEscolhida === 'lunging-attack';
     if (manobraEscolhida && !continuation) {
       if (!attacker.character) throw new HttpError('Manobra indisponível para este atacante.', 403, 'FORBIDDEN');
@@ -1882,11 +1888,13 @@ export async function resolveAttack<TReaction = never>(
     }
     const protegida = options.protectionChoice ? await options.protectionChoice({ db, combat }) : false;
     if (options.commitBeforeD20) await options.commitBeforeD20({ db, combat });
-    const manobra = continuation ? continuation.checkpoint.manobra
+    if (finta) effectTargets.push(...(await endEffectInstances({ id: finta.id }, 'consumed', db)).map(item => item.target));
+    const manobra = finta ? { id: 'feinting-attack' as const, ...finta.dados }
+      : continuation ? continuation.checkpoint.manobra
       : manobraEscolhida && attacker.character ? {
         id: manobraEscolhida, ...(await gastarDadoDeSuperioridade(db, attacker.character, manobraEscolhida)),
       } : undefined;
-    if (manobra && !continuation && attacker.characterId) {
+    if (manobraEscolhida && manobra && !continuation && attacker.characterId) {
       publications.add(attacker.characterId);
       const nome = manobra.id === 'lunging-attack' ? 'Ataque Estendido' : 'Ataque Preciso';
       await appendEconomyLog(db, combat, attacker, `${nome} · um dado de superioridade gasto.`, manobra.id);
@@ -1960,7 +1968,7 @@ export async function resolveAttack<TReaction = never>(
     const { advantage, disadvantage } = continuation?.checkpoint.selection ?? conditionAttackMode(
       combatantMechanicalState(attacker),
       combatantMechanicalState(target),
-      distracoes.length > 0 || Boolean(input.advantage) || !!attacker.character && !attack.ranged && attack.ability==='strength' && !!barbarianProfile(attacker.character).execution.reckless,
+      Boolean(finta) || distracoes.length > 0 || Boolean(input.advantage) || !!attacker.character && !attack.ranged && attack.ability==='strength' && !!barbarianProfile(attacker.character).execution.reckless,
       // Long range (6.6L.2) é desvantagem e compõe com a engine central: se o
       // atacante também tiver vantagem, os dois lados se CANCELAM.
       provocado || protegida || Boolean(input.disadvantage) || frightenedVisibleSource(combat,attacker) || longRangeDisadvantage || (attack.ranged && rangedCloseQuartersDisadvantage(combat,attacker)),
@@ -2207,7 +2215,7 @@ export async function resolveAttack<TReaction = never>(
           const dados = critical ? [manobraDeDano.dado, rollDie(manobraDeDano.faces)] : [manobraDeDano.dado];
           const total = dados.reduce((soma, dado) => soma + dado, 0);
           componentTotal += total;
-          breakdownParts.push({ source: 'extra', label: idDaManobra === 'lunging-attack' ? 'Ataque Estendido' : MANOBRAS_DE_ACERTO[idDaManobra].nome,
+          breakdownParts.push({ source: 'extra', label: idDaManobra === 'lunging-attack' ? 'Ataque Estendido' : idDaManobra === 'feinting-attack' ? 'Ataque de Finta' : MANOBRAS_DE_ACERTO[idDaManobra].nome,
             dice: `${dados.length}d${manobraDeDano.faces}`, rolls: dados, value: total });
         }
         if (spec.count > 0 && spec.sides > 0) {
@@ -2478,7 +2486,7 @@ export async function resolveAttack<TReaction = never>(
     // a Reação é registrada e o movimento pausado continua (ou termina). A
     // posição consolidada já entra no DTO abaixo.
     const manobraResolvida = manobraDeAcertoSchema.safeParse(manobra?.id);
-    if (hit && manobraResolvida.success && manobra?.cd !== undefined) {
+    if (hit && manobraResolvida.success && manobra && 'cd' in manobra && manobra.cd !== undefined) {
       const alvoDaManobra = await abrirSalvaguardaDeManobra(
         db, combat, attacker, target, manobraResolvida.data, manobra.cd, input.operationId, actor.userId,
       );
@@ -2976,7 +2984,7 @@ export async function endCombat(actor: CombatActor): Promise<{ combatId: string 
     const awaiting=await db.combatOperation.findMany({where:{combatId:combat.id,snapshot:{path:['pendingWeapon','status'],equals:'pending'}}});
     if(awaiting.length){const ended=hideMasterPrivateState(toCombatDto(await loadCombatById(combat.id,db),'MASTER'));for(const pending of awaiting)await db.combatOperation.update({where:{id:pending.id},data:{snapshot:{combat:ended,result:null,inspirationCancelled:true} as unknown as Prisma.InputJsonValue}});}
     return {
-      marcas: [...await expirarGolpesMisticos(db, combat), ...await expirarAtaquesDistrativos(db, combat.id)],
+      marcas: [...await expirarGolpesMisticos(db, combat), ...await expirarAtaquesDistrativos(db, combat.id), ...await expirarFintas(db, combat.id)],
       manobras: await expirarManobrasComSalvaguarda(db, combat),
     };
   });

@@ -59,6 +59,7 @@ export const attackDamageComponentSnapshotSchema = z.object({
   rolls: z.array(z.number().int()),
   bonus: z.number().int(),
   raw: z.number().int().nonnegative(),
+  finta: z.object({ faces: z.number().int(), dados: z.array(z.number().int()) }).optional(),
   reductions:z.array(z.object({sides:z.number().int(),value:z.number().int(),applied:z.number().int().nonnegative()})).optional(),
   applied: z.number().int().nonnegative(),
   modifier: z

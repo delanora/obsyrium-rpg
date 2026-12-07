@@ -137,10 +137,17 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   Provocador, expiração e a remoção da condição ao se levantar. Typechecks
   e builds isolados passaram. O Chromium conferiu a escolha e a CD. A
   regressão de apresentações do Bardo aprovou 58 verificações.
-- Próximo ponto de continuidade: executar Ataque de Finta no serviço
-  `battle-master-maneuvers.service.ts`, consumindo a marca no primeiro
-  ataque elegível em `resolveAttack` e `resolveAttackDamageSpell`.
-  Restam nove manobras, o desarme com Vínculo e a validação integral.
+- Ataque de Finta está na Hotbar e nos controles do Mestre. O servidor
+  valida o alvo a até 5 pés, consome a Ação Bônus e um dado e reserva a
+  vantagem para o próximo ataque do Guerreiro contra aquele alvo no turno.
+  O dado entra no dano em caso de acerto, inclusive nos ataques mágicos,
+  e dobra no crítico. A finta expira no fim do turno e ocupa a única
+  manobra daquele ataque. Smoke, Chromium e 55 verificações de ataques
+  mágicos do Bardo passaram.
+- Próximo ponto de continuidade: integrar Trabalho de Pés Evasivo ao
+  `commitVoluntaryMovement` e aplicar a CA somente enquanto o trajeto
+  estiver em curso, incluindo pausas por Ataque de Oportunidade.
+  Restam oito manobras, o desarme com Vínculo e a validação integral.
 
 ### Cavaleiro Arcano
 

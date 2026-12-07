@@ -31,14 +31,14 @@ export interface WeaponInspirationCheckpoint {
   effectDice: { sides: number; value: number; sign: 1 | -1 }[]; effectBonusTotal: number;
   ammoBonus: { attackBonus: number; damageBonus: number }; targetArmorClass: number; critThreshold: number;
   attackTotal: number;
-  manobra?: { id: 'lunging-attack' | 'precision-attack' | ManobraDeAcerto; faces: number; dado: number; cd?: number };
+  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'feinting-attack' | ManobraDeAcerto; faces: number; dado: number; cd?: number };
   decisao?: 'precision' | 'distracting-strike' | 'on-hit';
   manobrasDeAcerto?: ManobraDeAcerto[];
   precisaoEncerrada?: boolean;
   recibos?: string[];
 }
 const checkpointSchema=z.object({
-  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional()}).optional(),
+  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack','feinting-attack']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional()}).optional(),
   decisao:z.enum(['precision','distracting-strike','on-hit']).optional(),
   manobrasDeAcerto: z.array(manobraDeAcertoSchema).optional(),
   precisaoEncerrada:z.boolean().optional(),

@@ -20,7 +20,7 @@ import { MechanicalPanel } from '../components/MechanicalPanel';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../api';
 import { ArcaneChargeDialog } from './components/ArcaneChargeDialog';
-import { RallyDialog } from './components/RallyDialog';
+import { BonusManeuverDialog } from './components/BonusManeuverDialog';
 import { AttackManeuverPicker, type AttackManeuver } from './components/AttackManeuverPicker';
 import { standUp as standUpRequest } from '../mechanicalApi';
 import { Icon, type IconName } from '../components/Icon';
@@ -333,12 +333,12 @@ export function CombatTracker({
 
   const [bardPerformanceOpen,setBardPerformanceOpen]=useState(false);
   const [arcaneChargeOpen, setArcaneChargeOpen] = useState(false);
-  const [rallyOpen, setRallyOpen] = useState(false);
+  const [bonusManeuver, setBonusManeuver] = useState<'rally' | 'feint' | null>(null);
   const [maneuversOpen, setManeuversOpen] = useState(false);
   const [attackManeuver, setAttackManeuver] = useState<AttackManeuver | ''>('');
   useEffect(() => { setManeuversOpen(false); setAttackManeuver(''); }, [combat.id, combat.currentCombatantId, combat.round]);
   useEffect(() => setArcaneChargeOpen(false), [combat.id, combat.currentCombatantId, combat.round]);
-  useEffect(() => setRallyOpen(false), [combat.id, combat.currentCombatantId, combat.round]);
+  useEffect(() => setBonusManeuver(null), [combat.id, combat.currentCombatantId, combat.round]);
   const [bardicInspirationOpen, setBardicInspirationOpen] = useState(false);
   const [frenzyAttack, setFrenzyAttack] = useState(false);
   useEffect(() => setFrenzyAttack(false), [combat.id, combat.currentCombatantId, combat.round]);
@@ -359,7 +359,7 @@ export function CombatTracker({
     try {
       const result = await executeHotbarResource(sourceId, resourceCharacter.version, combat.id);
       if (result.arcaneCharge) setArcaneChargeOpen(true);
-      if (result.rally) setRallyOpen(true);
+      if (result.bonusManeuver) setBonusManeuver(result.bonusManeuver);
       if (result.attackManeuvers) setManeuversOpen(true);
       if(result.bardPerformance)setBardPerformanceOpen(true);
       if (result.bardicInspiration) setBardicInspirationOpen(true);
@@ -1608,9 +1608,9 @@ export function CombatTracker({
         <ArcaneChargeDialog combat={combat} unidade={current} mestre={isMaster}
           onClose={() => setArcaneChargeOpen(false)} onCombatChange={onCombatChange} />
       )}
-      {rallyOpen && current?.rallyKnown && (isMaster || isMyTurn) && (
-        <RallyDialog combat={combat} unidade={current} mestre={isMaster}
-          onClose={() => setRallyOpen(false)} onCombatChange={onCombatChange} />
+      {bonusManeuver && current && (isMaster || isMyTurn) && (
+        <BonusManeuverDialog key={bonusManeuver} manobra={bonusManeuver} combat={combat} unidade={current} mestre={isMaster}
+          onClose={() => setBonusManeuver(null)} onCombatChange={onCombatChange} />
       )}
       {bardPerformanceOpen&&resourceCharacter?<BardPerformanceDialog character={resourceCharacter} refreshKey={combat.version} onClose={()=>setBardPerformanceOpen(false)} onCharacter={value=>onResourceCharacterUpdated?.(value)}/>:null}
       {bardicInspirationOpen ? <BardicInspirationDialog onClose={() => setBardicInspirationOpen(false)} onCharacter={value => onResourceCharacterUpdated?.(value)} /> : null}
@@ -1651,9 +1651,12 @@ export function CombatTracker({
                 {current?.arcaneChargeAvailable && !combat.legendaryPause &&
                   <button className="btn btn-small" type="button" disabled={busy}
                     onClick={() => setArcaneChargeOpen(true)}>Carga Arcana</button>}
+                {current?.feintKnown && !combat.legendaryPause &&
+                  <button className="btn btn-small" type="button" disabled={busy || current.turnEconomy.bonusActionUsed}
+                    onClick={() => setBonusManeuver('feint')}>Ataque de Finta</button>}
                 {current?.rallyKnown && !combat.legendaryPause &&
                   <button className="btn btn-small" type="button" disabled={busy || current.turnEconomy.bonusActionUsed}
-                    onClick={() => setRallyOpen(true)}>Reunir</button>}
+                    onClick={() => setBonusManeuver('rally')}>Reunir</button>}
                 {current?.kind === 'CHARACTER' ? <button type="button" className="btn btn-small combat-assume-turn"
                   disabled={busy} aria-pressed={Boolean(assumedCharacter)}
                   onClick={() => {

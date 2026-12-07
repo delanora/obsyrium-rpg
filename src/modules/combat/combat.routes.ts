@@ -1,6 +1,6 @@
 import {decideCuttingWords,wordsDecisionSchema} from './cutting-words.service.js';
 import { arcaneChargeSchema, usarCargaArcana } from './arcane-charge.service.js';
-import { reunir, reunirSchema } from './battle-master-maneuvers.service.js';
+import { fintar, reunir, reunirSchema } from './battle-master-maneuvers.service.js';
 import { decidirProtecao, protectionDecisionSchema } from './protection.service.js';
 import { decideMagicInspiration, cancelMagicInspiration, magicInspirationDecisionSchema, magicInspirationCancelSchema } from '../spells/execution/magic-inspiration.service.js';
 import { decideWeaponInspiration, cancelWeaponInspiration, weaponInspirationDecisionSchema, weaponInspirationCancelSchema } from './weapon-inspiration.service.js';
@@ -585,6 +585,15 @@ combatRouter.post('/arcane-charge', authenticate, async (req, res) => {
     return;
   }
   res.json(await usarCargaArcana(actorFrom(req), parsed.data));
+});
+
+combatRouter.post('/maneuvers/feint', authenticate, async (req, res) => {
+  const parsed = reunirSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten().fieldErrors });
+    return;
+  }
+  res.json(await fintar(actorFrom(req), parsed.data));
 });
 
 combatRouter.post('/maneuvers/rally', authenticate, async (req, res) => {
