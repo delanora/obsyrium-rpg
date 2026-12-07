@@ -100,7 +100,7 @@ export function ResolutionCard({
     try {
       const path = decision.magicCastId ? `/api/combat/magic-inspiration/${decision.combatId}/${decision.magicCastId}/decide` : decision.weaponOperationId ? `/api/combat/weapon-inspiration/${decision.combatId}/${decision.weaponOperationId}/decide` : decision.saveId ? `/api/combat/effect-saves/${decision.saveId}/inspiration` : `/api/combat/${decision.combatId}/tests/${card.requestedTest!.id}/${decision.peerless?'peerless':'inspiration'}`;
       const ids = decision.indomitable ? idsIndomavel.current : decisionIds.current;
-      await api(path, { method: 'POST', body: { useInspiration, ...(manobra ? { manobra, ...(manobra === 'pushing-attack' ? { empurrarPes } : {}), ...(atributoDaCd ? { atributoDaCd } : {}), ...(alvosAdicionais[manobra] ? { alvoSecundarioId: alvosAdicionais[manobra] } : {}) } : {}), expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId||decision.npc) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? ids.use : ids.skip } });
+      await api(path, { method: 'POST', body: { useInspiration, ...(manobra ? { manobra, ...(manobra === 'pushing-attack' ? { empurrarPes } : {}), ...(atributoDaCd ? { atributoDaCd } : {}), ...(alvosAdicionais[manobra] ? (manobra === 'disarming-attack' ? { itemDesarmeId: alvosAdicionais[manobra] } : { alvoSecundarioId: alvosAdicionais[manobra] }) : {}) } : {}), expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId||decision.npc) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? ids.use : ids.skip } });
       notifyResolutionRequestsChanged();
     } catch (error) { setDecisionError(error instanceof Error ? error.message : 'Não foi possível concluir.'); notifyResolutionRequestsChanged(); }
     finally { decisionFlight.current = false; setDecisionBusy(false); }
@@ -151,6 +151,33 @@ export function ResolutionCard({
   const canDecline = card.actions.some((action) => action.kind === 'decline');
   const ongoing = card.phase === 'ongoing';
 
+  if (card.groundItem) {
+    const objeto = card.groundItem;
+    const recolher = async () => {
+      if (decisionFlight.current) return;
+      decisionFlight.current = true;
+      setDecisionBusy(true);
+      setDecisionError(null);
+      try {
+        await api('/api/combat/' + objeto.combatId + '/dropped-equipment/' + objeto.id + '/recover', {
+          method: 'POST', body: { combatId: objeto.combatId, expectedVersion: objeto.combatVersion, operationId: decisionIds.current.use },
+        });
+        notifyResolutionRequestsChanged();
+      } catch (erro) {
+        setDecisionError(erro instanceof Error ? erro.message : 'Não foi possível recolher o objeto.');
+      } finally {
+        decisionFlight.current = false;
+        setDecisionBusy(false);
+      }
+    };
+    return <article className="resolution-card" aria-label={card.title}>
+      <h3>{card.title}</h3>
+      <p>{card.shortDescription}</p>
+      {objeto.canRecover && <button className="btn btn-small" type="button" disabled={busy || decisionBusy}
+        onClick={() => void recolher()}>Confirmar que recolheu</button>}
+      {decisionError && <p role="alert">{decisionError}</p>}
+    </article>;
+  }
   if(card.combatInspiration)return <ValorInspirationCard value={card.combatInspiration} disabled={busy}/>;
   if(card.cuttingWords)return <CuttingWordsCard value={card.cuttingWords} disabled={busy}/>;
   if (card.protection) return <ProtectionCard value={card.protection} defensor={card.target.name} disabled={busy} />;
@@ -228,10 +255,10 @@ export function ResolutionCard({
               </select>
             </label> : null}
             {decision.manobras.map(opcao => <div key={opcao.id}>
-              {opcao.alvos && <label>{opcao.id === 'maneuvering-attack' ? 'Aliado que vai se mover' : 'Segundo alvo'}{' '}
-                <select aria-label={opcao.id === 'maneuvering-attack' ? 'Aliado que vai se mover' : 'Segundo alvo'} disabled={decisionBusy || busy} value={alvosAdicionais[opcao.id] ?? ''}
+              {opcao.alvos && <label>{opcao.id === 'maneuvering-attack' ? 'Aliado que vai se mover' : opcao.id === 'disarming-attack' ? 'Objeto empunhado' : 'Segundo alvo'}{' '}
+                <select aria-label={opcao.id === 'maneuvering-attack' ? 'Aliado que vai se mover' : opcao.id === 'disarming-attack' ? 'Objeto empunhado' : 'Segundo alvo'} disabled={decisionBusy || busy} value={alvosAdicionais[opcao.id] ?? ''}
                   onChange={evento => definirAlvosAdicionais(prev => ({ ...prev, [opcao.id]: evento.target.value }))}>
-                  <option value="">Escolha uma criatura</option>
+                  <option value="">{opcao.id === 'disarming-attack' ? 'Escolha um objeto' : 'Escolha uma criatura'}</option>
                   {opcao.alvos.map(alvo => <option key={alvo.id} value={alvo.id}>{alvo.nome}</option>)}
                 </select>
               </label>}

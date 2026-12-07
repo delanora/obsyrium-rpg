@@ -14,7 +14,7 @@ const entidadeDoAlvo = (alvo: CombatantSourced) => alvo.characterId
 
 export async function abrirSalvaguardaDeManobra(
   db: Prisma.TransactionClient, combate: CombatSourced, fonte: CombatantSourced, alvo: CombatantSourced,
-  manobra: ManobraDeAcerto, cd: number, operationId: string, autorId: string, empurrarPes = 15,
+  manobra: ManobraDeAcerto, cd: number, operationId: string, autorId: string, empurrarPes = 15, itemDesarmeId?: string,
 ) {
   const habilidade = MANOBRAS_DE_ACERTO[manobra];
   if (!fonte.characterId || !habilidade.salvaguarda) return null;
@@ -28,7 +28,7 @@ export async function abrirSalvaguardaDeManobra(
     targetEntityKind: entidade.kind, targetEntityId: entidade.id, ability: habilidade.salvaguarda, dc: cd,
     operationId: `maneuver:${operationId}`, fingerprint: operationId, createdBy: autorId,
     visibility: entidade.kind === 'character' ? 'public' : 'private',
-    resolutionSnapshot: { turnoDaManobra: combate.turnSequence ?? 0,
+    resolutionSnapshot: { turnoDaManobra: combate.turnSequence ?? 0, ...(itemDesarmeId ? { itemDesarmeId } : {}),
       ...(manobra === 'pushing-attack' ? { empurrao: { pes: empurrarPes, origem: origemDoEmpurrao(fonte, alvo) } } : {}),
     },
   } });

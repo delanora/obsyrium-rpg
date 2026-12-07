@@ -1,3 +1,4 @@
+import { armaVinculadaNoChao, recolherObjetoDoChao } from '../combat/disarming-attack.js';
 import type { Character, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
@@ -20,6 +21,7 @@ const base = {
 export const weaponBondSchema = z.discriminatedUnion('action', [
   z.object({ ...base, action: z.literal('start') }).strict(),
   z.object({ ...base, action: z.literal('cancel') }).strict(),
+  z.object({ ...base, action: z.literal('confirm-location'), mesmoPlano: z.literal(true) }).strict(),
   z.object({
     ...base, action: z.literal('confirm'), substituirId: z.string().trim().min(1).max(120).optional(),
     ritualConfirmado: z.literal(true),
@@ -66,14 +68,20 @@ export async function opcoesVinculo(ator: Ator, personagemId?: string) {
   const armas = inventario.filter(itemVinculavel).map(({ id, name, slot }) => ({ id, name, slot }));
   return {
     version: ficha.version, combatVersion: portador.combat?.version ?? null, pendente, armas,
-    vinculos: vinculos.map(id => armas.find(arma => arma.id === id) ?? { id, name: 'Arma fora do inventário', slot: null }),
+    vinculos: await Promise.all(vinculos.map(async id => {
+      const arma = armas.find(arma => arma.id === id);
+      if (arma) return arma;
+      const noChao = await armaVinculadaNoChao(prisma, ficha.id, id);
+      return { id, name: noChao?.item.name ?? 'Arma fora do inventário', slot: null,
+        ...(noChao ? { noChao: true, planoConfirmado: noChao.planoConfirmado ?? false } : {}) };
+    })),
   };
 }
 
 /** O ritual usa confirmação narrativa do Mestre. A invocação movimenta o mesmo item. */
 export async function executarVinculo(ator: Ator, input: z.infer<typeof weaponBondSchema>, personagemId?: string) {
-  if (input.action === 'confirm' && ator.role !== 'MASTER')
-    throw new HttpError('A conclusão do ritual é confirmada pelo Mestre.', 403, 'FORBIDDEN');
+  if ((input.action === 'confirm' || input.action === 'confirm-location') && ator.role !== 'MASTER')
+    throw new HttpError('Somente o Mestre confirma o ritual ou o plano da arma.', 403, 'FORBIDDEN');
   const original = await fichaDoVinculo(ator, personagemId);
   const chave = { characterId_operationId: { characterId: original.id, operationId: input.operationId } };
   const { expectedVersion, operationId, ...pedido } = input;
@@ -94,10 +102,21 @@ export async function executarVinculo(ator: Ator, input: z.infer<typeof weaponBo
       const ficha = await db.character.findUniqueOrThrow({ where: { id: original.id } });
       if (ficha.version !== expectedVersion) throw new HttpError('A ficha mudou durante o Vínculo com Arma.', 409, 'CONFLICT');
       const { estado, vinculos, pendente, inventario } = experienciaDaFicha(ficha);
-      const arma = inventario.find(item => item.id === input.armaId && itemVinculavel(item));
+      const armaDoInventario = inventario.find(item => item.id === input.armaId && itemVinculavel(item));
+      const noChao = !armaDoInventario && vinculos.includes(input.armaId) && ['summon','confirm-location'].includes(input.action)
+        ? await armaVinculadaNoChao(db, ficha.id, input.armaId) : null;
+      const arma = armaDoInventario ?? noChao?.item;
       if (input.action === 'cancel') {
         if (pendente !== input.armaId) throw new HttpError('O ritual informado não está em andamento.', 409, 'CONFLICT');
         delete estado.choices[chaveRitual];
+      } else if (input.action === 'confirm-location') {
+        if (!noChao) throw new HttpError('O sistema não encontrou o objeto vinculado no chão.', 409, 'WEAPON_BOND_LOCATION_UNKNOWN');
+        const { efeitoId, ...localizacao } = noChao;
+        const confirmado = await db.effectInstance.updateMany({
+          where: { id: efeitoId, status: 'active' },
+          data: { durationSnapshot: { ...localizacao, planoConfirmado: true } as unknown as Prisma.InputJsonValue },
+        });
+        if (!confirmado.count) throw new HttpError('O objeto mudou de localização.', 409, 'CONFLICT');
       } else {
         const portador = await loadEntity({ kind: 'character', id: ficha.id }, db);
         if (portador.hpCurrent <= 0 || !deriveConditionEffects(portador.state).canAct)
@@ -118,6 +137,12 @@ export async function executarVinculo(ator: Ator, input: z.infer<typeof weaponBo
           delete estado.choices[chaveRitual];
         } else {
           if (!vinculos.includes(arma.id)) throw new HttpError('Essa arma não está vinculada.', 409, 'CONFLICT');
+          if (noChao && !noChao.planoConfirmado) {
+            const encontro = portador.combat && await db.combat.findUnique({ where: { id: portador.combat.id },
+              select: { sceneId: true } });
+            if (portador.combat?.id !== noChao.combateId && !(noChao.cenaId && encontro && encontro.sceneId === noChao.cenaId))
+              throw new HttpError('O Mestre precisa confirmar que a arma está no mesmo plano.', 409, 'WEAPON_BOND_LOCATION_UNKNOWN');
+          }
           if (arma.slot === 'hand1' || arma.slot === 'hand2') throw new HttpError('A arma já está na sua mão.', 409, 'CONFLICT');
           if (inventario.some(item => item.id !== arma.id && item.slot === input.mao))
             throw new HttpError('Escolha uma mão livre.', 409, 'CONFLICT');
@@ -137,6 +162,10 @@ export async function executarVinculo(ator: Ator, input: z.infer<typeof weaponBo
               message: `Vínculo com Arma · ${arma.name} invocada para a mão.` }, db);
           } else if (input.expectedCombatVersion !== null) {
             throw new HttpError('O combate informado já terminou.', 409, 'CONFLICT');
+          }
+          if (noChao) {
+            await recolherObjetoDoChao(db, noChao.efeitoId);
+            inventario.push(arma);
           }
           arma.slot = input.mao;
           arma.backpackX = null;

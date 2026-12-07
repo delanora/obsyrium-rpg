@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { newId } from '../utils';
 
-type Arma = { id: string; name: string; slot: string | null };
+type Arma = { id: string; name: string; slot: string | null; noChao?: boolean; planoConfirmado?: boolean };
 type Opcoes = { version: number; combatVersion: number | null; pendente: string | null; armas: Arma[]; vinculos: Arma[] };
 type Solicitacao =
   | { action: 'start' | 'cancel'; armaId: string }
+  | { action: 'confirm-location'; armaId: string; mesmoPlano: true }
   | { action: 'confirm'; armaId: string; ritualConfirmado: true; substituirId?: string }
   | { action: 'summon'; armaId: string; mao: 'hand1' | 'hand2'; expectedCombatVersion: number | null };
 
@@ -84,7 +85,11 @@ export function WeaponBondPanel({ id, version, master }: { id: string; version: 
       </div>}
       {opcoes.vinculos.length > 0 && <ul>
         {opcoes.vinculos.map(arma => <li key={arma.id}>
-          {arma.name}
+          {arma.name}{arma.noChao ? ' · no chão' : ''}
+          {master && arma.noChao && !arma.planoConfirmado && <button type="button" className="btn btn-small" disabled={ocupado}
+            onClick={() => void executar({ action: 'confirm-location', armaId: arma.id, mesmoPlano: true })}>
+            Confirmar que está no mesmo plano
+          </button>}
           {arma.slot !== 'hand1' && arma.slot !== 'hand2' && (['hand1', 'hand2'] as const).map((mao, indice) =>
             <button key={mao} type="button" className="btn btn-small" disabled={ocupado}
               onClick={() => void executar({ action: 'summon', armaId: arma.id, mao,

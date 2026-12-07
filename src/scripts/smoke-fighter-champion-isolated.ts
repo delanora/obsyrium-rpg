@@ -44,6 +44,7 @@ import { declineOpportunity, reactionOpportunitiesForCombat, resolveOpportunityA
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
 import { useLegendaryAction } from '../modules/combat/legendary.service.js';
 import { decideWeaponInspiration } from '../modules/combat/weapon-inspiration.service.js';
+import { armaVinculadaNoChao, objetosDoCombate, recuperarObjetoDerrubado } from '../modules/combat/disarming-attack.js';
 import { comandar } from '../modules/combat/commanders-strike.js';
 import { distribuirAparar } from '../modules/combat/parry.js';
 import { decideValor } from '../modules/combat/valor-inspiration.js';
@@ -415,7 +416,7 @@ try {
   });
   await executarVinculo(jogador, { ...await pedidoVinculo('lanca-fixture'), action: 'start' });
   const confirmacao = { ...await pedidoVinculo('lanca-fixture'), action: 'confirm' as const, ritualConfirmado: true as const };
-  await assert.rejects(executarVinculo(jogador, confirmacao), /confirmada pelo Mestre/);
+  await assert.rejects(executarVinculo(jogador, confirmacao), /Somente o Mestre confirma/);
   await executarVinculo(ator, confirmacao, ficha.id);
   assert.equal((await executarVinculo(ator, confirmacao, ficha.id)).replayed, true);
   await executarVinculo(jogador, { ...await pedidoVinculo('adaga-fixture'), action: 'start' });
@@ -1276,6 +1277,75 @@ try {
   assert.equal(economyOf(aliadoMovido.turnEconomy).movementUsed, 6);
   assert.equal(economyOf(aliadoMovido.turnEconomy).reactionAvailable, false);
   console.log('Ataque Manobrado: Reação isolada, metade do deslocamento, exceção do alvo e retomada aprovados.');
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    classState: { choices: { maneuvers: ['disarming-attack'] } },
+  } });
+  const atorDoCavaleiro = { userId: outro.usuario.id, username: outro.usuario.username, role: 'PLAYER' as const };
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: {
+    classes: [{ classKey: 'fighter', level: 10, subclass: 'eldritch-knight' }],
+    inventory: [{ ...espada, id: 'arma-objetivo', quantity: 1 }, { ...escudo, id: 'escudo-objetivo', quantity: 1 }],
+    classState: { choices: { 'weapon-bond-items': ['arma-objetivo'] } }, hpCurrent: 300, hpMax: 300,
+  } });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { spatialPosition: { xFeet: 10, yFeet: 0 }, turnEconomy: onTurnStart(9) } });
+  const desarmar = async (itemDesarmeId: string | undefined, total: number, targetCombatantId = aliado.id) => {
+    await rearmarAtaque();
+    const pedido = { ...await atacando(), attackId: 'weapon:lanca', targetCombatantId };
+    assert.equal((await resolveAttack(jogador, pedido, { roll: () => 20 })).inspirationPending, true);
+    const resposta = {
+      expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
+      expectedTestVersion: 1 as const, operationId: randomUUID(), useInspiration: true,
+      manobra: 'disarming-attack' as const,
+    };
+    const opcoes = (await resolutionRequestsForCombat(jogador, tabuleiro.id)).requests
+      .flatMap(card => card.inspirationDecision?.manobras ?? []).find(opcao => opcao.id === 'disarming-attack');
+    if (itemDesarmeId) assert.ok(opcoes?.alvos?.some(item => item.id === itemDesarmeId));
+    else assert.equal(opcoes?.alvos, undefined);
+    await assert.rejects(decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, { ...resposta, itemDesarmeId: 'adulterado' }), /objetos empunhados/);
+    const ataque = await decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, { ...resposta, ...(itemDesarmeId ? { itemDesarmeId } : {}) });
+    assert.ok(ataque.result?.components[0]?.breakdown.parts.some(parte => parte.label === 'Ataque Desarmante'));
+    const pendencia = await prisma.pendingEffectSave.findUniqueOrThrow({ where: { operationId: `maneuver:${pedido.operationId}` } });
+    assert.equal(pendencia.ability, 'strength');
+    const final = await resolvePendingEffectSave(pendencia.id, total);
+    assert.ok((await resolvePendingEffectSave(pendencia.id, total)).replayed);
+    return final;
+  };
+  assert.equal((await desarmar('arma-objetivo', 1)).desarme, undefined);
+  assert.equal(await armaVinculadaNoChao(prisma, outro.ficha.id, 'arma-objetivo'), null);
+  const protegido = await loadEntity(alvoMagico);
+  await mutateMechanicalState(ator, {
+    entity: alvoMagico, action: 'apply', condition: 'incapacitated', operationId: randomUUID(),
+    expectedVersion: protegido.version, expectedCombatVersion: await versaoMagica(),
+  });
+  assert.ok((await desarmar('arma-objetivo', 1)).desarme);
+  const armaDerrubada = await armaVinculadaNoChao(prisma, outro.ficha.id, 'arma-objetivo');
+  assert.ok(armaDerrubada?.posicao && armaDerrubada.item.id === 'arma-objetivo');
+  outrosEfeitos.push(armaDerrubada.efeitoId);
+  assert.equal((await opcoesVinculo(atorDoCavaleiro)).vinculos.find(item => item.id === 'arma-objetivo')?.name, espada.name);
+  assert.ok((await resolutionRequestsForCombat(atorDoCavaleiro, tabuleiro.id)).requests.some(card => card.groundItem?.id === armaDerrubada.efeitoId));
+  assert.ok(!(await resolutionRequestsForCombat(defensorAtor, tabuleiro.id)).requests.some(card => card.groundItem?.id === armaDerrubada.efeitoId));
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { mechanicalState: {} } });
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 1 } });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { turnEconomy: onTurnStart(9) } });
+  const invocacaoDoChao = {
+    action: 'summon' as const, armaId: 'arma-objetivo', mao: 'hand1' as const,
+    expectedVersion: (await fichaAtualizada()).version, expectedCombatVersion: await versaoMagica(), operationId: randomUUID(),
+  };
+  await Promise.all([executarVinculo(atorDoCavaleiro, invocacaoDoChao), executarVinculo(atorDoCavaleiro, invocacaoDoChao)]);
+  assert.equal(await armaVinculadaNoChao(prisma, outro.ficha.id, 'arma-objetivo'), null);
+  assert.equal((await opcoesVinculo(atorDoCavaleiro)).armas.filter(item => item.id === 'arma-objetivo' && item.slot === 'hand1').length, 1);
+  assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: aliado.id } })).turnEconomy).bonusActionUsed, true);
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 0 } });
+  assert.ok((await desarmar('escudo-objetivo', 1)).desarme);
+  const objetoComum = (await objetosDoCombate(prisma, tabuleiro.id)).find(objeto => objeto.fichaId === outro.ficha.id);
+  assert.ok(objetoComum);
+  outrosEfeitos.push(objetoComum.id);
+  const recuperar = { combatId: tabuleiro.id, itemId: objetoComum.id, expectedVersion: await versaoMagica(), operationId: randomUUID() };
+  await assert.rejects(recuperarObjetoDerrubado(atorDoCavaleiro, recuperar), /Mestre confirma/);
+  await recuperarObjetoDerrubado(ator, recuperar);
+  assert.equal((await recuperarObjetoDerrubado(ator, recuperar)).replayed, true);
+  assert.equal(((await fichaAtualizada()).inventory as { id: string; slot: string | null }[])
+    .find(item => item.id === 'escudo-objetivo')?.slot, null);
+  console.log('Ataque Desarmante: escolha, sigilo, proteção do Vínculo, objeto único no chão e recuperação aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

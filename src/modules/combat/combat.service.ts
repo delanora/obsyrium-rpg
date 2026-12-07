@@ -1,3 +1,4 @@
+import { objetosEmpunhados } from './disarming-attack.js';
 import { aliadosParaAtaqueManobrado, oferecerMovimentoManobrado } from './maneuvering-attack.js';
 import { alvosDeAtaqueAmplo } from './sweeping-attack.js';
 import { COMANDO, REACOES_DE_RESPOSTA } from './reaction-kinds.js';
@@ -2115,6 +2116,9 @@ export async function resolveAttack<TReaction = never>(
     }
     const aliadosManobrado = hit && attacker.character && conheceManobra(attacker.character, 'maneuvering-attack')
       ? aliadosParaAtaqueManobrado(combat, attacker).map(aliado => ({ id: aliado.id, nome: aliado.name })) : [];
+    const objetosDesarmante = hit && (target.character || actor.role === 'MASTER' && attacker.ownerUserId === actor.userId) &&
+      attacker.character && conheceManobra(attacker.character, 'disarming-attack')
+      ? objetosEmpunhados(target).map(objeto => ({ id: objeto.id, nome: objeto.name })) : [];
     const manobrasDeAcerto = hit && !manobra && !['distracting-strike', 'on-hit'].includes(continuation?.checkpoint.decisao ?? '') &&
       !options.cuttingWordsDamage && bardWindowSupported && attack.id !== 'unarmed' && attacker.character &&
       target.spatialVisibility !== 'master-only' &&
@@ -2130,6 +2134,7 @@ export async function resolveAttack<TReaction = never>(
         ...base, decisao: 'on-hit', manobrasDeAcerto,
         ...(manobrasDeAcerto.includes('sweeping-attack') ? { alvosDeAtaqueAmplo: alvosParaAtaqueAmplo } : {}),
         ...(manobrasDeAcerto.includes('maneuvering-attack') ? { aliadosParaAtaqueManobrado: aliadosManobrado } : {}),
+        ...(manobrasDeAcerto.includes('disarming-attack') && objetosDesarmante.length ? { objetosParaDesarmar: objetosDesarmante } : {}),
         effectId: 'on-hit-maneuver', recibos, precisaoEncerrada: true, valorArmorHandled: true,
         sides: dadoDeSuperioridade(attacker.character!, manobrasDeAcerto[0]!).perfil.faces,
       };
@@ -2542,6 +2547,7 @@ export async function resolveAttack<TReaction = never>(
       const alvoDaManobra = await abrirSalvaguardaDeManobra(
         db, combat, attacker, target, manobraResolvida.data, manobra.cd, input.operationId, actor.userId,
         'empurrarPes' in manobra ? manobra.empurrarPes : undefined,
+        'itemDesarmeId' in manobra ? manobra.itemDesarmeId : undefined,
       );
       if (alvoDaManobra) salvaguardasDeManobras.push(alvoDaManobra);
     }

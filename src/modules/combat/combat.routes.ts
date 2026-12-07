@@ -1,3 +1,4 @@
+import { recuperarObjetoDerrubado } from './disarming-attack.js';
 import { comandar } from './commanders-strike.js';
 import {decideCuttingWords,wordsDecisionSchema} from './cutting-words.service.js';
 import { arcaneChargeSchema, usarCargaArcana } from './arcane-charge.service.js';
@@ -615,6 +616,15 @@ combatRouter.post('/maneuvers/command', authenticate, async (req, res) => {
     return;
   }
   res.json(await comandar(actorFrom(req), parsed.data));
+});
+
+combatRouter.post('/:combatId/dropped-equipment/:itemId/recover', authenticate, requireRole('MASTER'), async (req, res) => {
+  const parsed = combatOperationSchema.safeParse(req.body);
+  if (!parsed.success || parsed.data.combatId !== req.params.combatId) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', message: 'Versão ou identificação do combate inválida.' });
+    return;
+  }
+  res.json(await recuperarObjetoDerrubado(actorFrom(req), { ...parsed.data, itemId: String(req.params.itemId) }));
 });
 
 combatRouter.post('/protection/decision', authenticate, async (req, res) => {

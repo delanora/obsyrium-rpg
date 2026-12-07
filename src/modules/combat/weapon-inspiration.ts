@@ -32,20 +32,22 @@ export interface WeaponInspirationCheckpoint {
   effectDice: { sides: number; value: number; sign: 1 | -1 }[]; effectBonusTotal: number;
   ammoBonus: { attackBonus: number; damageBonus: number }; targetArmorClass: number; critThreshold: number;
   attackTotal: number;
-  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'feinting-attack' | 'riposte' | 'commanders-strike' | ManobraDeAcerto; faces: number; dado: number; cd?: number; alvoSecundarioId?: string; empurrarPes?: number };
+  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'feinting-attack' | 'riposte' | 'commanders-strike' | ManobraDeAcerto; faces: number; dado: number; cd?: number; alvoSecundarioId?: string; empurrarPes?: number; itemDesarmeId?: string };
   decisao?: 'precision' | 'distracting-strike' | 'on-hit';
   manobrasDeAcerto?: ManobraDeAcerto[];
   alvosDeAtaqueAmplo?: { id: string; nome: string }[];
   aliadosParaAtaqueManobrado?: { id: string; nome: string }[];
+  objetosParaDesarmar?: { id: string; nome: string }[];
   precisaoEncerrada?: boolean;
   recibos?: string[];
 }
 const checkpointSchema=z.object({
-  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack','feinting-attack','riposte','commanders-strike']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional(),alvoSecundarioId:z.string().min(1).optional(),empurrarPes:alcanceDoEmpurraoSchema.optional()}).optional(),
+  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack','feinting-attack','riposte','commanders-strike']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional(),alvoSecundarioId:z.string().min(1).optional(),empurrarPes:alcanceDoEmpurraoSchema.optional(),itemDesarmeId:z.string().min(1).optional()}).optional(),
   decisao:z.enum(['precision','distracting-strike','on-hit']).optional(),
   manobrasDeAcerto: z.array(manobraDeAcertoSchema).optional(),
   alvosDeAtaqueAmplo: z.array(z.object({ id: z.string(), nome: z.string() })).optional(),
   aliadosParaAtaqueManobrado: z.array(z.object({ id: z.string(), nome: z.string() })).optional(),
+  objetosParaDesarmar: z.array(z.object({ id: z.string(), nome: z.string() })).optional(),
   precisaoEncerrada:z.boolean().optional(),
   recibos:z.array(z.string()).optional(),
   entity:entitySchema.optional(),

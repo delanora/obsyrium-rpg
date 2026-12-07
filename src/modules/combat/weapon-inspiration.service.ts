@@ -13,7 +13,7 @@ import { appendCombatJournal } from './combat-journal.js';
 import { publishEffects } from '../effects/effects.service.js';
 import { gastarDadoDeSuperioridade } from '../characters/combat-superiority.service.js';
 
-export const weaponInspirationDecisionSchema=z.object({useInspiration:z.boolean(),manobra:manobraDeAcertoSchema.optional(),alvoSecundarioId:z.string().min(1).max(128).optional(),empurrarPes:alcanceDoEmpurraoSchema.optional(),atributoDaCd:z.enum(['strength','dexterity']).optional(),expectedVersion:z.number().int().nonnegative(),expectedTestVersion:z.literal(1),expectedCombatVersion:z.number().int().nonnegative(),operationId:z.string().uuid()}).strict();
+export const weaponInspirationDecisionSchema=z.object({useInspiration:z.boolean(),manobra:manobraDeAcertoSchema.optional(),alvoSecundarioId:z.string().min(1).max(128).optional(),empurrarPes:alcanceDoEmpurraoSchema.optional(),itemDesarmeId:z.string().min(1).max(128).optional(),atributoDaCd:z.enum(['strength','dexterity']).optional(),expectedVersion:z.number().int().nonnegative(),expectedTestVersion:z.literal(1),expectedCombatVersion:z.number().int().nonnegative(),operationId:z.string().uuid()}).strict();
 export const weaponInspirationCancelSchema=weaponInspirationDecisionSchema.pick({expectedCombatVersion:true,operationId:true});
 
 export async function decideWeaponInspiration(actor: CombatActor, combatId: string, attackOperationId: string, input: z.infer<typeof weaponInspirationDecisionSchema>) {
@@ -26,6 +26,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
     ...(input.manobra ? { manobra: input.manobra } : {}),
     ...(input.alvoSecundarioId ? { alvoSecundarioId: input.alvoSecundarioId } : {}),
     ...(input.empurrarPes !== undefined ? { empurrarPes: input.empurrarPes } : {}),
+    ...(input.itemDesarmeId ? { itemDesarmeId: input.itemDesarmeId } : {}),
     ...(input.atributoDaCd ? { atributoDaCd: input.atributoDaCd } : {}),
   };
   if (!checkpoint) {
@@ -62,6 +63,8 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
       if(live.opportunityId)await assertInspiredOpportunity(db,combat,live.opportunityId,attackOperationId,live.attackerId,live.targetId);
       if ((input.manobra || input.atributoDaCd) && (live.decisao !== 'on-hit' || !input.useInspiration))
         throw new HttpError('Escolha de manobra incompatível com esta decisão.', 400, 'MANEUVER_INVALID_CONTEXT');
+      if (input.itemDesarmeId && (live.decisao !== 'on-hit' || input.manobra !== 'disarming-attack' || !input.useInspiration))
+        throw new HttpError('Esta decisão não permite escolher um objeto empunhado.', 400, 'MANEUVER_INVALID_CONTEXT');
       if (input.empurrarPes !== undefined && (live.decisao !== 'on-hit' || input.manobra !== 'pushing-attack' || !input.useInspiration))
         throw new HttpError('Só Ataque de Empurrão escolhe a distância do empurrão.', 400, 'MANEUVER_INVALID_CONTEXT');
       if (input.alvoSecundarioId && (live.decisao !== 'on-hit' || !['sweeping-attack','maneuvering-attack'].includes(input.manobra ?? '') || !input.useInspiration))
@@ -78,11 +81,16 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
             throw new HttpError('Escolha um segundo alvo ao alcance do Ataque Amplo.', 400, 'MANEUVER_INVALID_CONTEXT');
           if (id === 'maneuvering-attack' && !live.aliadosParaAtaqueManobrado?.some(aliado => aliado.id === input.alvoSecundarioId))
             throw new HttpError('Escolha um aliado disponível para o Ataque Manobrado.', 400, 'MANEUVER_INVALID_CONTEXT');
+          if (id === 'disarming-attack' &&
+              (input.itemDesarmeId || live.objetosParaDesarmar?.length) &&
+              !live.objetosParaDesarmar?.some(objeto => objeto.id === input.itemDesarmeId))
+            throw new HttpError('Escolha um dos objetos empunhados nesta decisão.', 400, 'MANEUVER_INVALID_CONTEXT');
           const gasto = await gastarDadoDeSuperioridade(db, ficha, id, input.atributoDaCd);
           continuation.checkpoint.manobra = {
             id, faces: gasto.faces, dado: gasto.dado, cd: gasto.cd,
             ...(input.alvoSecundarioId ? { alvoSecundarioId: input.alvoSecundarioId } : {}),
             ...(input.empurrarPes !== undefined ? { empurrarPes: input.empurrarPes } : {}),
+            ...(input.itemDesarmeId ? { itemDesarmeId: input.itemDesarmeId } : {}),
           };
           if (live.decisao === 'precision') {
             continuation.inspirationDie = { sides: gasto.faces, value: gasto.dado, sign: 1 };

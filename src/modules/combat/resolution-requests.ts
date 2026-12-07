@@ -1,3 +1,4 @@
+import { objetosDoCombate } from './disarming-attack.js';
 import { MANOBRAS_DE_ACERTO } from '../shared/manobras-de-acerto.js';
 import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
 import {cuttingWordsCard} from './cutting-words.service.js';
@@ -40,7 +41,7 @@ import { cardsProtecao } from './protection.service.js';
  */
 
 /** Tipos implementados nesta fase. */
-export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words' | 'combat-inspiration' | 'protection';
+export type CombatResolutionKind = 'spell-saving-throw' | 'ability-saving-throw' | 'death-saving-throw' | 'requested-test' | 'attack-inspiration' | 'cutting-words' | 'combat-inspiration' | 'protection' | 'ground-equipment';
 
 /** Status de um card (só `pending` é emitido hoje; os demais são histórico). */
 export type CombatResolutionStatus =
@@ -85,6 +86,7 @@ export interface CombatResolutionCountersDto {
 }
 
 export interface CombatResolutionCardDto {
+  groundItem?: { id: string; combatId: string; combatVersion: number; canRecover: boolean };
   protection?: Awaited<ReturnType<typeof cardsProtecao>>[number];
   cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
   combatInspiration?:NonNullable<Awaited<ReturnType<typeof import('./valor-inspiration.js').valorCard>>>;
@@ -411,6 +413,7 @@ export async function resolutionRequestsForCombat(
         id, nome: MANOBRAS_DE_ACERTO[id].nome, salvaguarda: MANOBRAS_DE_ACERTO[id].salvaguarda !== null,
         ...(id === 'sweeping-attack' && weapon.alvosDeAtaqueAmplo ? { alvos: weapon.alvosDeAtaqueAmplo } : {}),
         ...(id === 'maneuvering-attack' && weapon.aliadosParaAtaqueManobrado ? { alvos: weapon.aliadosParaAtaqueManobrado } : {}),
+        ...(id === 'disarming-attack' && weapon.objetosParaDesarmar ? { alvos: weapon.objetosParaDesarmar } : {}),
       })) } : {}),distractingStrike:weapon.decisao === 'distracting-strike',precision:weapon.decisao === 'precision',weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:sourceVersion,canDecide:weapon.entity?actor.role==='MASTER':weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
   const magicCast=await pendingMagicAttack(prisma,combatId);
@@ -440,6 +443,17 @@ export async function resolutionRequestsForCombat(
       reference: { pendingId: null, entity }, createdAt: protecao.createdAt, protection: protecao,
     });
   }
+  const objetos = await objetosDoCombate(prisma, combatId, actor.role === 'MASTER' ? undefined
+    : combat.combatants.flatMap(unidade => unidade.character?.userId === actor.userId ? [unidade.character.id] : []));
+  for (const objeto of objetos) requests.push({
+    id: 'ground:' + objeto.id, kind: 'ground-equipment', status: 'pending',
+    target: { id: objeto.fichaId, kind: objeto.tipo, name: objeto.nome, ownerUserId: null },
+    title: objeto.nome + ' no chão', shortDescription: 'O Mestre confirma quando o portador recolher o objeto.',
+    ability: null, phase: null, optional: true, canResolve: actor.role === 'MASTER', actions: [],
+    presentation: { tone: 'arcane', icon: 'sparkle' }, counters: null,
+    reference: { pendingId: null, entity: { id: objeto.fichaId, kind: objeto.tipo } }, createdAt: objeto.criadoEm,
+    groundItem: { id: objeto.id, combatId, combatVersion: combat.version, canRecover: actor.role === 'MASTER' },
+  });
   return { combatId, requests, at };
 }
 
