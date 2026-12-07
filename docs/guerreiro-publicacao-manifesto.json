@@ -1,0 +1,874 @@
+{
+  "baselinePublicado": "707f4cfe34a3e1acd859ff285664b0f0ce88b287",
+  "shaFuncional": "8a94d4a671d143c367f7fa8862ba5ecf6717484b",
+  "referenciaPublicada": "f5316c063f6b9480551594b56653932fafdcb9c0",
+  "branch": "main",
+  "candidato": "/tmp/guerreiro-publicacao.Ox3v4m/candidato",
+  "migrations": false,
+  "geracaoPrisma": false,
+  "artefatos": [
+    {
+      "caminho": "client/dist/assets/index-1fDX5tV5.js",
+      "sha256": "0bff0e1bdc6f64206b7c9a2de1316c755e8e8f64636d5f629ae46489242e1693",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "client/dist/index.html",
+      "sha256": "662be487c8bcbf33e33f8e4d590fa6b10aed7e9f7bca352a36fca197549b8d5c",
+      "sha256Anterior": "e722155beb0c46ad9c1725dbe6b25662ad0d6093891712b3aa63c1b2d2d3d018"
+    },
+    {
+      "caminho": "dist/modules/characters/bard-performance.service.js",
+      "sha256": "35192af187a744eed035c8726791bff72f0ee1885bff2622b1bc2bd772f7edeb",
+      "sha256Anterior": "2890922ffc57fcae999e7a815f8241d74f9f2d1639bd80c088bca48cec509f22"
+    },
+    {
+      "caminho": "dist/modules/characters/bard-performance.service.js.map",
+      "sha256": "67d1e6397cd8cbec746085002312aa4d90a809517f5707607c6928e60606d845",
+      "sha256Anterior": "de14f8029c842e2bfd2d6d54623efbbedb8fe83412193c980eda2a0c82a62548"
+    },
+    {
+      "caminho": "dist/modules/characters/bard-rolls.js",
+      "sha256": "3e6602d42c35f9c7219475e38cd733362f07f29c9037fa74e75fbd840cf3f283",
+      "sha256Anterior": "a0b6086d8456e3d158e23d5fc261d47997f3cd96a0f70cd0591104e7524a57fe"
+    },
+    {
+      "caminho": "dist/modules/characters/bard-rolls.js.map",
+      "sha256": "c5f30bd9378206788fd4a925ddee0c575a404cc19f5b0f757c99c714bf37e789",
+      "sha256Anterior": "9ae0970f0f35c8caf58919d74117df308e64d6043eee7d28b979611d04418543"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.dto.js",
+      "sha256": "a7d959936b518dd146547d04e0e7b4a169d36c18cc9660fd203a006366ec9729",
+      "sha256Anterior": "e790dbacc2b99451c076eeabd9d12e4ab4bcbfdd45e9c903969e537dbe6a68b5"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.dto.js.map",
+      "sha256": "559f67941eca51694ff79e475ef89d4c0016c8ee07d9e7215e68ddb36247212f",
+      "sha256Anterior": "799f21d63dd25a8a5752f24eb4ff640be3bdbe258f9af79fea8d6d93a1361192"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.routes.js",
+      "sha256": "f8eb9f8204beef8c192a70c344b4b4cd7fe1232ee4063ab86527c6aa57794482",
+      "sha256Anterior": "e368518fecf8888da983ae6f4051d38e2a43952f32631d531f0f5a21f9fc03cd"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.routes.js.map",
+      "sha256": "4098a9b5b133bdc959d1fce2d1c0f536882a08f32550cb0650dbd3a6b2ee7b20",
+      "sha256Anterior": "66a22e23186c0ef724c82a351b2d7cf124efe8be15081d42f010df05db42e017"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.schema.js",
+      "sha256": "69ba2112315f3fd0f8d64bff8c89208dbc1445e16d1bc17cc2f742e9cf24f17e",
+      "sha256Anterior": "353acbb6b5af31c13caf04a8db1aa841c7a88af9f3ac75622505856cdae15d4d"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.schema.js.map",
+      "sha256": "04c8584c6f110a4213abf074b2bd7f185fb927f84b58c7db3b7ba8e7db2fb988",
+      "sha256Anterior": "0281f3bc6589f9f6c1983a383c2de907c097d001de2d77b175e7d611904cfd94"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.service.js",
+      "sha256": "fa7628d4490fb170dfd374d8533b3ac5fe8e57bd7d9a46dd8793d29149e146af",
+      "sha256Anterior": "72f269a1bce9037913f8886ba7d86889da1dec5f582b17885717e68365ff12eb"
+    },
+    {
+      "caminho": "dist/modules/characters/characters.service.js.map",
+      "sha256": "3d801e893d8256519f1a8107c76ec0a7d9fec670df981fe81b26990fd7f30ced",
+      "sha256Anterior": "64f34d98b4116a7a7c4f23af6c67afa0e820c55a5ab7917ada16bbdfe7ee04fa"
+    },
+    {
+      "caminho": "dist/modules/characters/combat-superiority.service.js",
+      "sha256": "4b35df4fad8e2ef674e5bea2e7e692ac082323551d0d893d21e3e955cfcaf14b",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/characters/combat-superiority.service.js.map",
+      "sha256": "0b42aa45f75e9432ebf1b562f9864add1551bafbd7c6a21f647d5b609433fa71",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/characters/indomitable.service.js",
+      "sha256": "4ad2f8edb66f03a87e3484e16a2f37019ce4e7afd08672a8e7730ee3302679b0",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/characters/indomitable.service.js.map",
+      "sha256": "6136638b93255fdd7c2cb59efcb62a93d2916e59531c9e373ad6b2129444afcf",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/characters/know-your-enemy.service.js",
+      "sha256": "5ad2083613b284551131274565b6fc6254dadcb9b5e9aba93ab0dc72e830aaa1",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/characters/know-your-enemy.service.js.map",
+      "sha256": "0ac7e2330d03b5111796102c4087b815dc2c9c0c7068a31b7e8ec149782a95e4",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/characters/weapon-bond.service.js",
+      "sha256": "bc310e72ae3ca4ffaa1a82dac926523650178ba18c8fb4b637501b336d2deb90",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/characters/weapon-bond.service.js.map",
+      "sha256": "dbabc230a153b6195bcd3389653b1a5c05f0432db6c74fe96fdf48f485fb809c",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/arcane-charge.service.js",
+      "sha256": "7603ad63374771dfdb7cb535e4c6ba1ec6aeeaacf0720828a808c0904bf10daa",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/arcane-charge.service.js.map",
+      "sha256": "ecde603fe6b808a6426bdf046e94b0697c5119263a5465900c443b786d43b2ea",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/bard-battle-magic.js",
+      "sha256": "c05dfa30c9bdb383688344aac02a82631689f93241746eec7069bc4983ded25c",
+      "sha256Anterior": "659d1777f63813d2e116af61c137255f90345f6371dce739e948357ca3534937"
+    },
+    {
+      "caminho": "dist/modules/combat/bard-battle-magic.js.map",
+      "sha256": "8484895d8e0bad6167386f179e8c7dcb723f18bd292ab29169db68016b9d6943",
+      "sha256Anterior": "5eb848fbe29e8771e0a3c73e58488161fcb501e57f25596cdbc65c23c6f0ae39"
+    },
+    {
+      "caminho": "dist/modules/combat/battle-master-maneuvers.service.js",
+      "sha256": "d625aa14932ad29f94122e2645bcee9f79759895edc6ab5d049865a6fec96433",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/battle-master-maneuvers.service.js.map",
+      "sha256": "09bd34da9cf3da98ef4feb8487b3058b1137f91ad2c9e04e42fe752a3726f2e5",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/combat.dto.js",
+      "sha256": "6572fefa4fe3b11b9cb80ac791ea0b5b68d54429b7240080a2e89141bb36b5af",
+      "sha256Anterior": "6b1b241d5da1935aaeee7515129e461b62b51e42766bb2544f604d5c7e1a9ecb"
+    },
+    {
+      "caminho": "dist/modules/combat/combat.dto.js.map",
+      "sha256": "c58c61cb4afc168de75deafba1b144524e6edfcf20d4931178e99f81a851c821",
+      "sha256Anterior": "73a7cac3ea1997b490b6cb36052b706d8bc20df3d1ce2f678ccffaa56c79de46"
+    },
+    {
+      "caminho": "dist/modules/combat/combat.routes.js",
+      "sha256": "603d2669beeac3fa6ccfb72d49b98cf773724392457fd80a77aae7ccc1704cfd",
+      "sha256Anterior": "1633ac7db25db7cd5665140fc6eef5a5bb2e3c4511c05833357e732099178d89"
+    },
+    {
+      "caminho": "dist/modules/combat/combat.routes.js.map",
+      "sha256": "7b0717874c469c674d0935f6b0d5ec98b0e44438bdc60171d1fc6d445df0fec4",
+      "sha256Anterior": "72e88594e2ca54c32a1053a45776d16ce97e584d2cfe84f292c766422333a0d4"
+    },
+    {
+      "caminho": "dist/modules/combat/combat.schema.js",
+      "sha256": "07ee66a65f016903a6beb641ccc3ef4561a944294004e95367d949c91d9450f2",
+      "sha256Anterior": "61c000732bde2fb20ed51aceb16f06cecb84b6f7f4afbecd9f107d2e82b05c22"
+    },
+    {
+      "caminho": "dist/modules/combat/combat.schema.js.map",
+      "sha256": "91aa6a1e1c24bf97cbb0ee2536404295e4d7ee3cf7446b78df4d394ef7020b41",
+      "sha256Anterior": "47d4455fded580aa2fd82d72f435e5af17cc782e9cf1f374076678ca80e40903"
+    },
+    {
+      "caminho": "dist/modules/combat/combat.service.js",
+      "sha256": "dfd9e5792053b3401d2b008f0aee60d3a800c7598be28fcd359805ac4fd760ef",
+      "sha256Anterior": "fb9f5d5a04927ec83932da74fe2aff72fd0472fb1a1e79fe627844c7743b88a2"
+    },
+    {
+      "caminho": "dist/modules/combat/combat.service.js.map",
+      "sha256": "226117a174af3942b3b30d2e75d7001f48e22b7e5f882a5c7af23f77dd4671ab",
+      "sha256Anterior": "a0c0ebab13d0a915b3b10014098b43fd2674e346e23ab80d3fbd4b60f86d01ea"
+    },
+    {
+      "caminho": "dist/modules/combat/commanders-strike.js",
+      "sha256": "b13b35eadbd5f6306fe20b91ab9462f39a031c535a72a10b646edc8658756bd6",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/commanders-strike.js.map",
+      "sha256": "c82bb80ae2004e2610b04d8c3ed0f1025bbf9f740f77f516c4c6e8cd4569c1ef",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/cutting-words-checkpoint.js",
+      "sha256": "d6003894a3c6ea8a2315c8a4e4f1d2fb8dbb5b3a6f0a176411f203996e88dc44",
+      "sha256Anterior": "7af7796be500d17032f89d57441519dec5a5988ca6e158b8feef9b1df060d938"
+    },
+    {
+      "caminho": "dist/modules/combat/cutting-words-checkpoint.js.map",
+      "sha256": "010da4d19864c9571faaa5d4d40f3f45e678b2286dbbbbbb8d771c219bf608bd",
+      "sha256Anterior": "2f5bb8b5bf474a1c40dc07fa5c0a988e3b255bcfd4c08cb04405025a713ba064"
+    },
+    {
+      "caminho": "dist/modules/combat/cutting-words-tests.js",
+      "sha256": "7c3fee8f1bc926679bab2a17ac7fe570121d5836f2d76a9c64d5de77050a619d",
+      "sha256Anterior": "05ed234e4a30fa858094127ad6e0e0b0baf5e8c5ea2a1d7517c3f8d0cf3dffdb"
+    },
+    {
+      "caminho": "dist/modules/combat/cutting-words-tests.js.map",
+      "sha256": "62a434ecdbe39e4690ef3cce1bff122bbca6bcfc5a19862acfac182473373402",
+      "sha256Anterior": "ce4fcbac0d056fb36a25e61e3b133f1cf7729e3b567b33fc13fb55d694adfead"
+    },
+    {
+      "caminho": "dist/modules/combat/damage-resolution.js",
+      "sha256": "6fed0833f07e3e10c34130b1a4622cd87a626fb92243c317dfe63b77b850b6d8",
+      "sha256Anterior": "018f9a9afed6851563222890e46bfdf5c218451860091a9a5dd80e0ffc9e1305"
+    },
+    {
+      "caminho": "dist/modules/combat/damage-resolution.js.map",
+      "sha256": "40889e7753afa60880b5721204b42b1c38bf2f068006072a496decff3d0e361d",
+      "sha256Anterior": "e224d3082661fa658eacf206aed365c92545575b9c9ac50aa5bd3e043fe6b37d"
+    },
+    {
+      "caminho": "dist/modules/combat/disarming-attack.js",
+      "sha256": "52fb6aedac439a9d2ae92587e0718bb8e836899dc8daae78bf66b8da41698956",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/disarming-attack.js.map",
+      "sha256": "b79aff13fd06462fe236223537db59c7a912435ea935136b04350048019c3082",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/distracting-strike.js",
+      "sha256": "eb48e2cc1b41cd71b07b7a4c5eac3298fc7665d1f79f1b3a6788def625d88efc",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/distracting-strike.js.map",
+      "sha256": "fdc5ad9e2968e7c0c3be972835a935156b26455724009ae2a2a07dba58c50a09",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/eldritch-strike.js",
+      "sha256": "83d1aece66d9003690c9ecaebf21b10a7c531d4b07bf17cd9dd40180376dcb1b",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/eldritch-strike.js.map",
+      "sha256": "ffc2a5ea6ee8d78021c1df859f2bb04e3095f6088cfb9b291b2e992947484d48",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/feinting-attack.js",
+      "sha256": "3270e349d227841a49c975627a89106cb8835ec216f5943c82ecd71b55b16f3f",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/feinting-attack.js.map",
+      "sha256": "dac36a3d4423960e01b9c915b49879629ee3bd304a69f6357f774024b2d1b736",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/fighter-riposte.js",
+      "sha256": "1b9b7336148310dfc92675aa8c73425bad151b7734215dc05d1ceffda03df0bc",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/fighter-riposte.js.map",
+      "sha256": "dae00128085a5a943e96c4e5884ded067278266d6f2879fff3079a5abdfa3d97",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/fighter-turn.js",
+      "sha256": "55dacade1881c94304f78b1eedeadaf1675b5278b024ae8eaeac6d136668fa20",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/fighter-turn.js.map",
+      "sha256": "107dd8b3ecfd71c825f29bd05b319d358c8426ab0cf85c2756de423d543ebaa9",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/legendary.service.js",
+      "sha256": "21335283142c582a8e8ed0e5514ebc80ffe1dc7a0ba286369b85df832b04360d",
+      "sha256Anterior": "7159f279e021c5e2b0f12c1585573971d4f32975392dbb9ce081dd39853012c0"
+    },
+    {
+      "caminho": "dist/modules/combat/legendary.service.js.map",
+      "sha256": "6fc19c83043f06cb170c8858714333a7495e217b506b01fac86d237c0813e23e",
+      "sha256Anterior": "fe1b327d74046a5749c53aa3643bdb202de9c01950fdc3a7ebfe73576354cec1"
+    },
+    {
+      "caminho": "dist/modules/combat/maneuvering-attack.js",
+      "sha256": "0d3ad8005bb8f5a60a70db5f91552d5f5d73195735b056068d909dfeb0c2bad7",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/maneuvering-attack.js.map",
+      "sha256": "e995fd73d7df866459ba99fc7f1e25e8ea85be088e5a6699ca903f47d2b08f33",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/manobra-save.js",
+      "sha256": "4a3297b2748d9b66e61f8494acf213616c025185203df82c4adf3f81a8eeb4b5",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/manobra-save.js.map",
+      "sha256": "5d188691f93417029323e4b37a00bc767b9ff5acedbf445d02aa6db5976bc394",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/parry.js",
+      "sha256": "51b601253102690051055d4a0e29475ddf3a3e4d3b53c0a91792befcab1e7f1a",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/parry.js.map",
+      "sha256": "a9e339409610d20f0d69ce1eff98067787fd113d27cda6be556cd0be548854b1",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/peerless-skill.js",
+      "sha256": "0e4f88bdf0ea804531a62a5ceb922929218c8a1152719d5794a9e795df40fbd3",
+      "sha256Anterior": "a07eb1dfd0e361073550051e813bbdee0335dfe4bfadff383fe02d4f6b014b8c"
+    },
+    {
+      "caminho": "dist/modules/combat/peerless-skill.js.map",
+      "sha256": "86c8ffb8a55abaa217b06b4bdc0bc8a0e21ac2a8d1105e38cdc7b546af33b8a9",
+      "sha256Anterior": "927d3e6bfd285b781a1ce9859460c097c2d36f6a3bea85b2d5a99232b3be62f8"
+    },
+    {
+      "caminho": "dist/modules/combat/protection.service.js",
+      "sha256": "80b3520673c80d3e005696cb057943252d28d9b6933352c95c82ca00827669c5",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/protection.service.js.map",
+      "sha256": "5d45c02f1e6781572018c678a5377c30c2e8a8bbfa3895e9b5e5fa8f3b9e9dbf",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/reaction-kinds.js",
+      "sha256": "e9608c0a26f3e8753344b4cfd58be4706a3538781f02218cfbe55bbc63153da5",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/reaction-kinds.js.map",
+      "sha256": "27624607a7b8d9cc6b39138b1a39edc32fd5dd303ab6ed14a96992f4c503c257",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/requested-test-inspiration.js",
+      "sha256": "9fc7cf367faecd1b0389d11c764605659e5ea0f303d7d88506cd931656196341",
+      "sha256Anterior": "9b1d93f3034c7dec9fc5ef1844cff57d7bf68b4ad9b697adcccf0e217b2668cc"
+    },
+    {
+      "caminho": "dist/modules/combat/requested-test-inspiration.js.map",
+      "sha256": "fdd2b8a1bc45714cb8bf4cc3c5605690069fb2b4cffda557fbc19079d1320093",
+      "sha256Anterior": "00ba40df260444a9744545dc19128dcab069cba78fde177c4a1e619b3fb8088b"
+    },
+    {
+      "caminho": "dist/modules/combat/requested-tests.service.js",
+      "sha256": "815ba9842b41c0cb87a9106c1b523107dd5d6623db27324b27289bd7419ffd43",
+      "sha256Anterior": "3b0a000712b09b9c4f67b939df18cb151621f8161a09513ea7dc7fe23faba13e"
+    },
+    {
+      "caminho": "dist/modules/combat/requested-tests.service.js.map",
+      "sha256": "fcf483e49f83e546be397e0c322ba6a90720b9f08225f06929054ad9653b7673",
+      "sha256Anterior": "34e5025bad5fb8d114e58e60076d20e92663ee1c9d899b04e99e19c4862dc4af"
+    },
+    {
+      "caminho": "dist/modules/combat/resolution-requests.js",
+      "sha256": "4a97fe1e963d6dddd8c7ea754057d7f803f0145a14ddfd38d336ffb4be09fdf8",
+      "sha256Anterior": "1aa9ed15117024aee9aa4381c83a667f426639b8cbb8bdbe8ba5c4ea51bc67c8"
+    },
+    {
+      "caminho": "dist/modules/combat/resolution-requests.js.map",
+      "sha256": "d1169776acfe21d5ecb566eb04a24d88cf12a9d9ac1c465c9eeb65ed84537943",
+      "sha256Anterior": "0109a92848a8827bc2650b4bcba48ed611316e044582d5e9e602f4e851f60065"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/elevation.service.js",
+      "sha256": "b446afa7ea1bcea1b2473da9e8447860087de1a67fdf2477a0b5bb1333affe6c",
+      "sha256Anterior": "62ff00f144567749d29f9d42201c6bab7230b1b2cd7e6390d2188cfa8b245eb5"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/elevation.service.js.map",
+      "sha256": "46618ebc880eb43811d679f778080a482dc0c97ce6a9ece53818861de9b162ba",
+      "sha256Anterior": "77ff6a7542cb9a91dbe36b4e772e20f46e45b4c3afa9f94c21088cffdc3f6e6f"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/evasive-footwork.js",
+      "sha256": "66e4584f4a8b001483e0a0f9908522f15227e6c5ba93da071b0c9e2329632673",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/evasive-footwork.js.map",
+      "sha256": "7cb69d6a6dc3b7ecb9eb54b31e901dcb76ff8d9c1e2f0dc32bc97260e8e0e542",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/movement-walls.js",
+      "sha256": "e6d8b99ef1c6915d99f941bb451a899909a6c72cedab8a28fe69778b89e1e452",
+      "sha256Anterior": "2255b867f14bde9429e8c3efccb275a59d37f6910adab19b67fdb1c68887682e"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/movement-walls.js.map",
+      "sha256": "b3cfbfe3cea0714ae53feaac42f0b2732de74f5868e7774d1cb0f7a53c8ac883",
+      "sha256Anterior": "598836bb5a3e006823202e55578a793a0bb26867dd39b44020fa07a930fe754f"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/opportunity-attack.js.map",
+      "sha256": "ba744cf944a8b562aca3fac7c3afa38eb871ba0b93c37e741a09a9d64f67c5e6",
+      "sha256Anterior": "9bc1f7d1141bc347b676fe4ca34dbb317539d15c18fcdab1334aa0da0230f449"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/opportunity-attack.service.js",
+      "sha256": "9cf0911ab8d7140668dce6d8cb54067393d3d9fe470e1748e5ca2904e0356274",
+      "sha256Anterior": "ed210b1b1f4475e1c90c7bb0c17b8d567db092e14677e67c09624aef46a136b6"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/opportunity-attack.service.js.map",
+      "sha256": "7e074756e0bde4790c7cbb2c337e5b1d3f6c98396dfc1184737d4141c9e7691d",
+      "sha256Anterior": "4689ea8c932ae5cb52210ea9d511c38b4d7a6f220a4e81b26f977d82c0d7ec84"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/opportunity-openers.js",
+      "sha256": "626c9c3bd1a28fec47d174c7467ed8b8788094db348480822315f35ae577ffef",
+      "sha256Anterior": "468f0842b3d6c06e7d513e40b5bb1b42efcab5d4212ddb39593fa14f4338f1b5"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/opportunity-openers.js.map",
+      "sha256": "56323fb8c734bfa8a755ad06ea601906d245ece3f64edee8efef10e4ef8e8cb8",
+      "sha256Anterior": "3a19a8077167397be9ea817e675e1520bd4c865d18807bf752b0057fa799234b"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/pushing-attack.js",
+      "sha256": "bf0c86978fddcb34bdd2e12dcc0a2498b48c9683127564ca4a49ed8f82b5db4c",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/pushing-attack.js.map",
+      "sha256": "f7662593bc3207629581c7e35b9d85e8cfd755e7d5959a61cfa7097311a958b5",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/spatial-movement.service.js",
+      "sha256": "f45b8ff35f164729de107369e3d319671669c0457377956ff51d7137d26a9637",
+      "sha256Anterior": "00cc1c25842275c6b090d86b92df8f49685d19925a9cc36196b9cea57f3b31e8"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/spatial-movement.service.js.map",
+      "sha256": "c5ca80cff39a4ca9e88e46c3b91bb2fb39f886f5532a4f52749b1c5d7d9f70e2",
+      "sha256Anterior": "311812a6fac0957f1e925316662ec46e006b4aa13d09dff4bf7c3863873455e0"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/spatial-scene.service.js",
+      "sha256": "2cd9a0dbb365be6d706aefb5281a358c12f48f24629a830f4c5870dbb7b23f21",
+      "sha256Anterior": "ad166a79cc1c9afc16e40937055e21ffaa1df004c0462367a44f3f0b2cd1826c"
+    },
+    {
+      "caminho": "dist/modules/combat/spatial/spatial-scene.service.js.map",
+      "sha256": "f545c55baf9aa03280b78b48d8884b029d0bb32f22c87954f9ad8f1f0e853751",
+      "sha256Anterior": "9387be28af06b19d6cf255c5e0857fc973ec2c32c15447b0012e45ffb133039a"
+    },
+    {
+      "caminho": "dist/modules/combat/sweeping-attack.js",
+      "sha256": "c010d497858c6fc2b7a720f810aad19d7df0305ec4d4617b0f62a36155e334db",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/sweeping-attack.js.map",
+      "sha256": "cf3ff9f5b39861c9321e2a2c618cba5071ee3611155095b31d7a143838943d51",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/combat/valor-inspiration.js",
+      "sha256": "aa2a2ff5088eca1dd94cd861ec08025bb159c555e8abc893485efbb573b2c0c7",
+      "sha256Anterior": "c5914876fb79b1ed550e67a4f159ebb30bedfe4f43b6075139fcea0c9f3eeb54"
+    },
+    {
+      "caminho": "dist/modules/combat/valor-inspiration.js.map",
+      "sha256": "1036e3df763bb0a48da102078ce60c662cffbd0be83c6b99c36d37ededf4b378",
+      "sha256Anterior": "114f3103146dff1f88588a08f6c57455f18d637b6decea11a28b48cb14b85c84"
+    },
+    {
+      "caminho": "dist/modules/combat/weapon-inspiration.js",
+      "sha256": "0ce97c908360dd79489e186903f8f96bb9456ae3b6eb169d8dab900cdd11b99d",
+      "sha256Anterior": "b5b97200b75d33d1cae5ed61f2ef9b3d3a4ce0441f53ab2a9aed31a5f4ad7c33"
+    },
+    {
+      "caminho": "dist/modules/combat/weapon-inspiration.js.map",
+      "sha256": "b30deaf634cc82d12abbf8d52fad35d52ed36595db99a190e92e80474d8cf8d8",
+      "sha256Anterior": "5e53900d71e7da2b84f5a926d93b56a292a105beb236e09158d0b522d999fae5"
+    },
+    {
+      "caminho": "dist/modules/combat/weapon-inspiration.service.js",
+      "sha256": "bb98999c9102ac9c8bc107d2ff0d95924440e6063b3d41765325f732dd2b2a2e",
+      "sha256Anterior": "4b0ba5b9064731b1a186476cf503b9b4a96811e235874eae3fb3a4deb31a4975"
+    },
+    {
+      "caminho": "dist/modules/combat/weapon-inspiration.service.js.map",
+      "sha256": "53e5dcc6ef96231c605a8f264302a4535137645f09c4f6fb388c31d9cd149070",
+      "sha256Anterior": "fd51dc4f7c68329c21c5c0c67050da821ee21bebb4761e15ee757c9892d56ffb"
+    },
+    {
+      "caminho": "dist/modules/dice/bard-special-saves.js",
+      "sha256": "e2911b9a4fccd06f7f1ea24dc34fc0d88de7d1ef9cd26a891bbb953384a888ea",
+      "sha256Anterior": "06700a2a277e9f83a5857f1a873132f88a89ef829920469c9b16297b1f68a97a"
+    },
+    {
+      "caminho": "dist/modules/dice/bard-special-saves.js.map",
+      "sha256": "6d990d840c14f5786b24cdff195dd7c6db29172c2c0dc9515ae4838434f472cc",
+      "sha256Anterior": "7b51cbcb2b688e97317345f52e470f8c80f9b100f5aa3c89188295ee18aebf80"
+    },
+    {
+      "caminho": "dist/modules/dice/dice.schema.js",
+      "sha256": "5865ea2150900684785e998cb4835a7642d15831297d2870c09e675b36a1f65b",
+      "sha256Anterior": "541093f5878077b22a80ad86220c72f92a93fdd0fe6eda97dee4e33f25054303"
+    },
+    {
+      "caminho": "dist/modules/dice/dice.schema.js.map",
+      "sha256": "855143cd7cf6f576a65ba24d87effac298681d7ef49cb5c59789d726c1d2e08e",
+      "sha256Anterior": "046d65dafd65e588e79f0e55f43d52c111508329d30962f13be8a51a10635758"
+    },
+    {
+      "caminho": "dist/modules/dice/dice.service.js",
+      "sha256": "a68937aae62ce94dee2f21a89bcbbff1be8b2d7805d1d85963fdd892fbcc21b6",
+      "sha256Anterior": "190adf2a83b6bb05cb020a41ec6c14126d2357ebc494460f649f922e5a565b12"
+    },
+    {
+      "caminho": "dist/modules/dice/dice.service.js.map",
+      "sha256": "bde44950cb569fdfb25276136a81eb77a51fd45f0397485ad110e70773a2d93f",
+      "sha256Anterior": "d15b2a1869b52997889c5bb2e451dc025d394195ee03edd4952ca7f8a12d13c3"
+    },
+    {
+      "caminho": "dist/modules/dice/reserved-save.js",
+      "sha256": "61434fb3562524311832335bf37df3fff20ffb77efb05feb45e36b5505ea3645",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/dice/reserved-save.js.map",
+      "sha256": "9b564fc9fcd3e8eb071753e2a9aaff617da3dd717c597d66b905fe1d540da857",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/effects/definitions/registry.js",
+      "sha256": "cd1a3243d65ff08bcb6b193e05cc405d58c4cf8b6569b50a0aae12f4a680248f",
+      "sha256Anterior": "fd79038d4e396559a4b050d410e484cc386847103094e0628a354e6fb4f35afc"
+    },
+    {
+      "caminho": "dist/modules/effects/definitions/registry.js.map",
+      "sha256": "60dceb66a37d7822a7c15df538910977e45b74df61661fc6b347e307003675d0",
+      "sha256Anterior": "552f462c8642515523094595b4ff2b277d550ba3623ac3cf6c885e4c54bc4fd7"
+    },
+    {
+      "caminho": "dist/modules/effects/effect-lifecycle.js",
+      "sha256": "fc812acb2d93a08ab40d156e7e1441ca14376727387b6ab3379b9564a30b84d4",
+      "sha256Anterior": "415107c58dc64ce9b477601ccfa18cec6b7da6a5cd0bafdda37078e301cef32b"
+    },
+    {
+      "caminho": "dist/modules/effects/effect-lifecycle.js.map",
+      "sha256": "18eba7ac0adb75c19290581cb8fe302db6efb9b3d9a37deed900ad633c1706f2",
+      "sha256Anterior": "d321e0400869a490b819a3963088949b4974f2cd9f26fa17a2980db2aef30115"
+    },
+    {
+      "caminho": "dist/modules/effects/hold-person.service.js",
+      "sha256": "72b203456ff6dba3108937ac0ab0d70ddeeafce57d5c660608d32435befaa433",
+      "sha256Anterior": "2c9b9ebf4d0ff21fe5068c959885d7b1f0f93d3a1fcc29d60493547cd314b00e"
+    },
+    {
+      "caminho": "dist/modules/effects/hold-person.service.js.map",
+      "sha256": "655ebb306e79aa8dc0f8516d99683ef07245534ec530f6a45e1d66531c0dd4b1",
+      "sha256Anterior": "c80fb3ad870a5bc3149a7eaa598a3c8a09ee22178e1aaee98161285ecfdf489a"
+    },
+    {
+      "caminho": "dist/modules/effects/npc-save-inspiration.js",
+      "sha256": "65a83069c4ee61cc80d6aec85e332c754b047faee51ed316621ce9df4d22376a",
+      "sha256Anterior": "b64544a33b8000fe3884ed8b02692ab0d16a6c37355aebe51b74372caa479ffb"
+    },
+    {
+      "caminho": "dist/modules/effects/npc-save-inspiration.js.map",
+      "sha256": "8e898fa3a7fe3348a7f1b9fadff45eb5d5309996746ac9280994ceca0f7b09bf",
+      "sha256Anterior": "d3b3052ca0a6036d4a2b2353583e8f3132f06e42b985418487c8212fb73ca29b"
+    },
+    {
+      "caminho": "dist/modules/effects/save-inspiration.js",
+      "sha256": "b1d2f255a41b1d7f874767587725cca617ee9c010ccfdcacae09b2aac4aaef4a",
+      "sha256Anterior": "25bd1cd824b1b9a23960e5cacac0580b2edf21a5e4f830f39852e0fd1c73a240"
+    },
+    {
+      "caminho": "dist/modules/effects/save-inspiration.js.map",
+      "sha256": "0d2672f8c584d52b68af00b47935e2791a0cafee494189f5f5ed137eaab68e4e",
+      "sha256Anterior": "ca138fee6ebd29230b91bffe516dc7ee1b225d642804091d263fd6febe638634"
+    },
+    {
+      "caminho": "dist/modules/mechanical/mechanical.service.js",
+      "sha256": "acb8970208f7a74f53ee7653cb3759e906137f5a0986d7e599ff56a54673df65",
+      "sha256Anterior": "4ed0932912bd15a652dceab6cd0328fc10dce04c1652fcd5f726593425a1fcff"
+    },
+    {
+      "caminho": "dist/modules/mechanical/mechanical.service.js.map",
+      "sha256": "192bf905a37ac9593d731337cd782de3c157980c9d059d7108fc6e35bb1fb480",
+      "sha256Anterior": "15c3e74d7573a5f1f5c4e05b8239479b99c18f5599874e805f2edb4c721db31f"
+    },
+    {
+      "caminho": "dist/modules/shared/action-economy.js",
+      "sha256": "ec18d0d8b5715723e9a553b7a0b857eba3e4b82775fd6a4199b731b3de7cef1d",
+      "sha256Anterior": "413be112c7792c1fb42bd54c84848a437ef6904fb3bcb9cb4841da2e3a72d303"
+    },
+    {
+      "caminho": "dist/modules/shared/action-economy.js.map",
+      "sha256": "f89fe804bf950b5f00fcb230def43e7b4d27afc4d9f5bf1dad66a3b049e308bf",
+      "sha256Anterior": "c8c80a57be9c5dc978c1dbe5c8d2ea6f052c113e9872a2dafb2caa1ba41be6e7"
+    },
+    {
+      "caminho": "dist/modules/shared/attacks.js.map",
+      "sha256": "ba5851a675cb3f03b3be1a49b3aef37de0a9901007f0891a7e625f5489100130",
+      "sha256Anterior": "eac07057d3f3c300d85b86ee5b7772e457e266518a8df053fb9fe6ac47d8773d"
+    },
+    {
+      "caminho": "dist/modules/shared/bard-state.js",
+      "sha256": "54b26770c172f8e50196d8f9c651f727df36732d4e659c4f33d1b60d4712f3c2",
+      "sha256Anterior": "6d38d5e7dc8c11617a265cce3dc63016536adbcd62773bb774052b3c25054da1"
+    },
+    {
+      "caminho": "dist/modules/shared/bard-state.js.map",
+      "sha256": "7a7cee867fc3431638f0a4ed6cf61a8810c4e47c53d07111bd0c2b048138c3a9",
+      "sha256Anterior": "b067c24f97793750f7e66be3d3388e680f508f395856c8e115f7df79f5e4317f"
+    },
+    {
+      "caminho": "dist/modules/shared/battle-master.js",
+      "sha256": "023b7e6ef17da969311128c1e7679640228758ccfaa12df13e705e6cd7797a5b",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/shared/battle-master.js.map",
+      "sha256": "3b7754dd0a3ff2be0f40879d2c3026c47ee988e9f3d70e313702dd40a7044454",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/shared/classes/fighter.js",
+      "sha256": "b6f3af1d5f55b3c4544bd4f5739fa442f3898d112bf8b24325258bd58131af7a",
+      "sha256Anterior": "53d9c15ea0532a9da9bb6d896d338999b6b1488ecff0c086513c075aa75c1725"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/fighter.js.map",
+      "sha256": "1839913a9cc421c76221bffb73f5f88b9295e0682bd4e6ed953c0a3c0230fde7",
+      "sha256Anterior": "9777ba5115613dab97739f8ab300e3049e065ddc44943943c6c69ac16f1de231"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/fighting-styles.js",
+      "sha256": "51f2dba2c773f2fecc38c8534ab280e01d9027e711d1589be0b5f2944ccfa66a",
+      "sha256Anterior": "712dbf243ec9d3f28939d4ba493ea69e49d92aec0d3114c56e77fa00b93bc8f2"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/fighting-styles.js.map",
+      "sha256": "df443bbc8e3766b2aa503163d3fe6b7753c6e596975afefc93f894d7f17feda0",
+      "sha256Anterior": "42695de5f392981d529e4ec3279b127ac39392958ecfd083607ebe003feacb0d"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/index.js",
+      "sha256": "90a26e1a02181c38b95a366f19cbfafab04ca1b22eec55355b6bdbced587b5c6",
+      "sha256Anterior": "5dddbbdbc2c7243bc12686ff8c7eb3a26a8384269f688025972c2e8eada6ae14"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/index.js.map",
+      "sha256": "892dd75c94a27b421e81d585ae041af47a9cd2c479e6180d1d6498d40ff6ab80",
+      "sha256Anterior": "7682b6325d870ddd5c9fa8a0e7a8927ca3115d58fe46c54a1cf3284289b8451e"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/paladin.js",
+      "sha256": "304d65d46e9813ff4a5e5d1c836a4d4f46dc307faf2fd3c619b81b4019a1ec8a",
+      "sha256Anterior": "5f61dadeb801abed55fbf8ef16f64b6973faf1b5ffdaa668c7a1ab001e3da32e"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/paladin.js.map",
+      "sha256": "85e5934891d487a3d6a1184355a1f76f9330676a9e5ae191e1d064b268daf815",
+      "sha256Anterior": "205e50873dfd4a58ebd0ebd46a95684140d9b6839a4158f075db812999a258bd"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/ranger.js",
+      "sha256": "0c3d910cb179568489776969ea7db2a720f44a2057a25f87eb6473f7f3908d44",
+      "sha256Anterior": "2009dd332cd2291b825c2b72a45104074f46bceb3b55fc906e6a796dd3c4a721"
+    },
+    {
+      "caminho": "dist/modules/shared/classes/ranger.js.map",
+      "sha256": "1e8601706a769cad3a0605a32d05656585be7beab1d4dba48c5759654aeab5ae",
+      "sha256Anterior": "6acbcd3ee7fac60c056ded35b380e2d4b243e44124af74afaf7c49fac522bfc1"
+    },
+    {
+      "caminho": "dist/modules/shared/dice.js",
+      "sha256": "055dc33d22b782599e608e6c186d9bb57291cfc459eee22d828d702cbefbecea",
+      "sha256Anterior": "2b4a910e2ef52f02dd9cc8c5d60421a603b38e8e2a0af3ef0b84c5aacebbbe80"
+    },
+    {
+      "caminho": "dist/modules/shared/dice.js.map",
+      "sha256": "ea476ca530f52d09b0f6d95d55403587a20c3be259ea9dd8651f6bb44b18e888",
+      "sha256Anterior": "23ec135b254722225e0442249590a20def00c69ca031583b73260df823e25847"
+    },
+    {
+      "caminho": "dist/modules/shared/hotbar.js",
+      "sha256": "185a0b1f557e738a2535d93686b7306fd4071584e3c485e1425c87aaedc61ed9",
+      "sha256Anterior": "5c474b7d9c1f2fed2f787abffebec5820a25acad613ca6fb03f1b643e17b7c5f"
+    },
+    {
+      "caminho": "dist/modules/shared/hotbar.js.map",
+      "sha256": "40a48f8b219385d2372d7be3b40bdd89b157dc955f1d8adb41f8dc467d24b857",
+      "sha256Anterior": "579ba85abf2e79daae122dbd78b97d668e328aa3a9bab0917cbd724d8d46ea4a"
+    },
+    {
+      "caminho": "dist/modules/shared/level-history.js",
+      "sha256": "cb2b3894ed043328de642e692c96a5d3c0841c127fc2b310a51bff6de3d774ed",
+      "sha256Anterior": "9439474cec9da57b12322c33b30a9537ad0ddc3981db146b4712f40c4f70aab9"
+    },
+    {
+      "caminho": "dist/modules/shared/level-history.js.map",
+      "sha256": "b71f0226bba1162cbac44e849f8eef06c6008c31cdb96ccb56577c06820c0bce",
+      "sha256Anterior": "1594bf7c4d24ec4c7c59f2fb067c684bd8b84f9154bd0efae0eefeff2f711b4b"
+    },
+    {
+      "caminho": "dist/modules/shared/manobras-de-acerto.js",
+      "sha256": "a0eed06cd66939faa24e535abb050933cba77ba584cdac96207221733b196b5b",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/shared/manobras-de-acerto.js.map",
+      "sha256": "dc334a970fb47ed83c8f78a6c8802681265c695a7a27de823b11a4ee545f6626",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/shared/spells/class-lists.js",
+      "sha256": "14a1a5b4ed55c3f61dcfe5aa0edacc912b0049cbb37adb9d4d38f4d1a3ea639d",
+      "sha256Anterior": "115a4cf672eff355397312c32e980ed6fa170cef4eb0d047f65c861453c97908"
+    },
+    {
+      "caminho": "dist/modules/shared/spells/class-lists.js.map",
+      "sha256": "53158ac17d54cea2e7396f134732bcfce7e9de8f6ad9d6fc9228ace4c25248b5",
+      "sha256Anterior": "2765f95849138a508d5e6ca15eb6149f959d672615dc38cf75a5b5a47170d629"
+    },
+    {
+      "caminho": "dist/modules/shared/spells/eldritch-knight-repertoire.js",
+      "sha256": "5ad76929fde4dc460aa93c601e0e47a7a82e3615f0d3949b042c13b7f146b595",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/shared/spells/eldritch-knight-repertoire.js.map",
+      "sha256": "27646e324fd4f94923895ecbbde72de599c864243c05df205259c8b50e8ad32a",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/shared/spells/spellbook.js",
+      "sha256": "395908ece335bc714c30438c82be2b5ea2aedbe6a0784eea3001f4c3bb5b0b55",
+      "sha256Anterior": "3425c16b278ee1310bc4fc587ad87c3b839a814fae9538442535ae54852335dc"
+    },
+    {
+      "caminho": "dist/modules/shared/spells/spellbook.js.map",
+      "sha256": "c680db01793b86fec239ba047b64e1fe98ce39683af1ed9d3562d49edd83eff1",
+      "sha256Anterior": "6a671c130964c5e05b1c3ef101bef68727076175e038064352b80d4d21b4d408"
+    },
+    {
+      "caminho": "dist/modules/shared/weapon-attacks.js",
+      "sha256": "9280d511c7122b80fba43cf2f317b1ecf5eed07c4b0d6f7aea61cda30a2f364b",
+      "sha256Anterior": "9647c407e3061796a4933b480e61496fda92d85d5333b45055bef9783d246e76"
+    },
+    {
+      "caminho": "dist/modules/shared/weapon-attacks.js.map",
+      "sha256": "baf20506c53624604770e34cb5efc4ff5b2aff8889d1140d8221692a2f9db25c",
+      "sha256Anterior": "86da7c316a28f8bb321f7796c3f3b1ef716824f2479d8e78f3c268acfba3931c"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/attack-damage-resolution.js",
+      "sha256": "d4ddd8efbd287ded222aeb8a19d90d63b0b83f98eae7e0eae120615e76d19ea9",
+      "sha256Anterior": "3210b62bc10ad8f9f35430cabb660f1bc9b6014b625e255b2ad0b566b69fcd74"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/attack-damage-resolution.js.map",
+      "sha256": "45002dad094b2d9dca67cc75821aeeeeab21032d527d4dec7c9ab1e97e07d982",
+      "sha256Anterior": "0d6dfebf6a3b59e35acd5c0e81233546e0b3123d65f7ac43b637722b6356c73c"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/cutting-words-magic.js.map",
+      "sha256": "af6dabf8c7febf6e882bde701e2c983906cb43c4c11a331115ec1b25d341e7b4",
+      "sha256Anterior": "67a24330589d8469171155f940b012bcf7c2ddb011c98b3429acae055aa1e856"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/magic-inspiration-checkpoint.js",
+      "sha256": "a062684c80ad09a550fb7269f154573bdda951d2807c17221f5dc37201e69180",
+      "sha256Anterior": "025deb6c708b6585da3cb9840af2eb11cb6a456bb4c0a978cef4e605690aaa16"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/magic-inspiration-checkpoint.js.map",
+      "sha256": "ccb9421a303f86b2dc2e8ef4d11f4b41a1548d11bce1544a8d09530bae9b09bc",
+      "sha256Anterior": "cdd11daec13ff5c3ec139a174dfcb1a86ba15e06752561b25b35a126f1c2bae0"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/magic-inspiration.service.js",
+      "sha256": "e60c3e82cb3ed0d9afd6deb0a3fe18b71ccaee2de96fb1d3de17dc08f7dc8337",
+      "sha256Anterior": "a6956b72c712c4c5f34dd8c5fad0b100cbf7c693c12a44726c552464568d975a"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/magic-inspiration.service.js.map",
+      "sha256": "4e77b5d7b5d8f5835c17213cff7701d41361ef122fde41a3247dcfe6b024ab2b",
+      "sha256Anterior": "8c61cf8a5fc5676bd0a61c027ab98b44943c2c1fb8f60ac1abd254111c30a339"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/magic-protection.js",
+      "sha256": "8418c94a92517ca7e5dc138c952233ed9e7a7484d71bf4498739f119729b866a",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/spells/execution/magic-protection.js.map",
+      "sha256": "3aabd64ceba0f70acfb3a06676ea572afd58a817daa8e0a64b88b344660d9844",
+      "sha256Anterior": null
+    },
+    {
+      "caminho": "dist/modules/spells/execution/spell-casting-economy.js",
+      "sha256": "483bd61f9888a39a174d10ef560e71a5b18981a3fe84acdfc9c83fffc4a34c82",
+      "sha256Anterior": "bbf9d486bae2452fbecf1cf65beacce7a2c5bed946dc64840d76f1b7df4d2c6b"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/spell-casting-economy.js.map",
+      "sha256": "4e056b858aac6fbab6b6be23a350dc034685658d33d314bfdddc3ca4ed77cc16",
+      "sha256Anterior": "eba97ccf58fd6eafa7ff0a556057d186c2bda32eb56f5756a0eac53dc3c86304"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/spell-repertoire.service.js",
+      "sha256": "e4421be17b0fbcecd5d0d98fa2c190387f528c60b900be9ca4af97026c5fba51",
+      "sha256Anterior": "687327df840c0a85542c9aa29a2af07eab162b508562e479762dd79a11df1589"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/spell-repertoire.service.js.map",
+      "sha256": "058ada8b69efb87caa3d7e8ed4e36d26d8ec2245c5d5316e41a08937e38edf6d",
+      "sha256Anterior": "3fdd80f4b64403b7aaa82e8f4d644887b5cff71cba202cc7b639eec88eaed131"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/spell-resolution-snapshot.js",
+      "sha256": "d73d941048c01f57202897fada919bbba2fa496d166f1ee671ddbb93518798be",
+      "sha256Anterior": "bed8fe654cea9b574fec78b6892a47f207d2a424eaa110bdb8780c552d3e35d5"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/spell-resolution-snapshot.js.map",
+      "sha256": "19a8b83208ea18e53c75bec59a71bec60511bf60ce89636fb2e6dd0a29b9c5e0",
+      "sha256Anterior": "f6d3114e5e82335dc3a91ccf1d809e219595a01c30459f29ae36efe62cf9838d"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/valor-magic.js",
+      "sha256": "b683cd27fd7dd2d895c947ba551a7e31ae10b50133418c704c6a835022511595",
+      "sha256Anterior": "9915109c2d96a34cca342fa7ee570c86b58e9ef4386640e4bfa08690c4fd9adf"
+    },
+    {
+      "caminho": "dist/modules/spells/execution/valor-magic.js.map",
+      "sha256": "15ab5a7537fa6f66ac5cd60c84bf3941ac833eb36290f88d137f21d3969b998e",
+      "sha256Anterior": "fb249896f9af2879aadd3c7b6a9ca1f97c8f7c9f5f8a7b37db0a2a7497cd76e5"
+    }
+  ],
+  "arquivosBackend": 169,
+  "arquivosFrontend": 2,
+  "arquivosForaDoManifestoPreservados": true,
+  "backup": "A criar na janela autorizada, com validação anterior à instalação",
+  "pacote": {
+    "caminho": "/tmp/guerreiro-publicacao.Ox3v4m/artefatos-guerreiro.tar.gz",
+    "sha256": "94bb1eb010e61c366d378789f2bc60486b5024e86e4f3c30815aba6dc9b3fe04"
+  }
+}

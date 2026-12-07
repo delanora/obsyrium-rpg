@@ -1,6 +1,19 @@
-# Guerreiro PHB 2014 — classe base e Campeão
+# Guerreiro PHB 2014 — níveis 1–20
 
-## Cobertura entregue nos fontes
+## Estado da entrega
+
+A classe base e os três arquétipos do PHB 2014 estão nos fontes. A versão
+ativa ainda tem a cobertura da publicação anterior. Publicação do
+candidato e aceite manual aguardam autorização e validação operacional.
+
+| Bloco | Automatizado | Assistido pelo Mestre |
+| --- | --- | --- |
+| Classe base | Retomar o Fôlego, Surto de Ação, Ataque Extra, Indomável, os seis Estilos de Luta | Falha em salvaguarda livre, convite de Indomável reservado, visão ou alcance indeterminado para Proteção |
+| Campeão | Crítico Aprimorado e Superior, meia proficiência de Atleta Extraordinário, estilo adicional e Sobrevivente | Salto em distância com corrida |
+| Mestre da Batalha | Superioridade e descanso, nove escolhas de manobra, trocas, Estudante da Guerra, Implacável, as 16 manobras com dados e decisões do servidor | Conheça seu Inimigo, sentidos incertos, cena sem geometria suficiente, equipamento de NPC sem representação individual, PV temporários de NPC, e origens que precisam permanecer ocultas |
+| Cavaleiro Arcano | Repertório, fontes e espaços, Magia de Guerra e Aprimorada, Golpe Místico, Vínculo e invocação do item conhecido, Carga Arcana | Ritual e plano de existência, equipagem sem localização persistida, visibilidade indeterminada e magias sem executor |
+
+## Classe base e Campeão
 
 - **Classe base.** Retomar o Fôlego usa Ação Bônus e recupera o uso em descanso curto ou longo. Surto de Ação concede outra Ação, com dois usos a partir do nível 17 e limite de um por turno. Ataque Extra usa o maior limite entre classes, com 2, 3 e 4 ataques por Ação nos níveis 5, 11 e 20 de Guerreiro.
 - **Campeão.** Crítico Aprimorado e Superior preservam os limiares 19 e 18. O executor de ataques mágicos mantém seu próprio limiar. Atleta Extraordinário usa meia proficiência arredondada para cima em testes físicos elegíveis e iniciativa. Com Pau para Toda Obra, vale o maior bônus elegível. O salto em distância com corrida recebe o modificador de Força em pés e continua assistido pelo Mestre.
@@ -18,7 +31,7 @@ As suítes HTTP de Surto de Ação e Retomar o Fôlego passaram com 24 e 20
 verificações, respectivamente. Typechecks e builds integrais foram executados
 em espelho isolado.
 
-## Pendências
+### Salvaguardas e decisões
 
 - **Indomável.** A tabela de usos e a recuperação em descanso longo estão
   validadas. Concentração e Testes contra a Morte de personagens têm decisão
@@ -36,15 +49,9 @@ em espelho isolado.
   atributo, total ou origem. O resultado segue restrito ao Mestre, inclusive
   no replay. As salvaguardas especiais de personagens continuam com a
   audiência canônica pública de Concentração e morte.
-- **Proteção.** Falta pausar o ataque antes do d20, adjudicar alcance e visão
-  quando necessário, resolver a reação e aplicar a desvantagem.
-- Os controles de Indomável em Concentração, morte e cards de salvaguarda
-  passaram no Chromium com API simulada. As demais janelas aguardam integração.
+## Evidências do Bloco A
 
-## Ponto de continuidade da implementação integral
-
-O Bloco A está em andamento. Os convites reservados foram integrados no
-commit `9ada9215462afd1ed8ef328889570024b350c4b9`.
+Os convites reservados foram integrados no commit `9ada9215462afd1ed8ef328889570024b350c4b9`.
 O checkpoint de salvaguardas contra dano e
 efeitos usa a versão 2 para a decisão de Indomável, depois da versão 1 de
 Inspiração quando aplicável. O mesmo card também atende às salvaguardas
@@ -93,8 +100,9 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
 - Estudante da Guerra deriva a proficiência no catálogo de ferramentas,
   preserva as chaves legadas e aplica a proficiência no teste autoritativo.
 - O perfil calcula as faces, a CD com Força ou Destreza e o padrão sugerido
-  pelo maior modificador. A interface de escolha e o consumo pelas manobras
-  ainda dependem do executor compartilhado.
+  pelo maior modificador. A interface oferece a escolha de atributo nas
+  manobras com salvaguarda. O servidor confirma manobra conhecida, saldo e
+  elegibilidade e grava o consumo no mesmo checkpoint da decisão.
 - Implacável recupera um dado ao rolar iniciativa sem saldo, no mesmo commit
   da iniciativa. A regressão usa dois pedidos concorrentes para confirmar
   uma única recuperação.
@@ -194,9 +202,12 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   reação contra esse trajeto. Os demais inimigos podem reagir e a
   retomada conserva o saldo concedido. Trajeto com desnível ou
   cena assistida requer adjudicação. Smoke e Chromium passaram.
-- A continuidade está em `desarmarAposSalvaguarda` e no resgate
-  da arma vinculada de `executarVinculo`. Restam Desarmante,
-  Vínculo fora do inventário e o fechamento integrado.
+- Ataque Desarmante soma o dado, oferece a salvaguarda de Força e, na
+  falha, move o objeto escolhido das mãos do alvo até os pés dele. O
+  servidor mantém a identidade da peça e registra a recuperação confirmada
+  pelo Mestre. Objetos de NPC sem identificação inequívoca são resolvidos
+  na mesa. O jogador não recebe a lista privada do NPC. Vínculo com Arma
+  protege a peça, salvo se o portador estiver incapacitado.
 
 ### Cavaleiro Arcano
 
@@ -231,11 +242,18 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   gastando Ação Bônus em combate. O smoke verificou arma mágica, limite,
   permissões, custo e replay. O Chromium conferiu anúncio, confirmação
   e invocação.
-- A invocação de arma fora do inventário ainda exige recuperação pelo
-  Mestre. A proteção contra desarme deve entrar no executor de Ataque
-  Desarmante.
+- Uma arma derrubada pelo Ataque Desarmante pode ser invocada diretamente
+  do chão pelo mesmo ID, inclusive após sair da cena se o Mestre confirmar
+  que está no mesmo plano. Quando o item existe em uma posse ou local que o
+  servidor não representa, o Mestre adjudica a transferência da arma
+  original. O servidor não cria cópias para suprir ausência de registro.
 - Golpe Místico marca o alvo de um acerto de arma e impõe desvantagem à
   primeira salvaguarda contra magia do próprio Cavaleiro. A marca é
   individual, expira no fim do turno seguinte e também é encerrada ao fim
   do combate. O smoke conferiu outros conjuradores, consumo único,
   expiração e o novo d20 de Indomável com a mesma desvantagem.
+
+## Aceite manual
+
+A lista de aceite, as evidências do candidato e o procedimento operacional
+constam em [Publicação do Guerreiro](guerreiro-publicacao.md).

@@ -2,7 +2,7 @@
 
 **Objetivo:** concluir uma plataforma jogável de D&D 5e (PHB 2014), com criação e evolução de personagens, combate, exploração e ferramentas do Mestre.
 
-**Frente atual:** Fase 6.10 — conclusão do Bardo e implementação das demais classes.
+**Frente atual:** Fase 6.10 — validação e preparação da publicação do Guerreiro.
 
 **Status:** ✅ concluído no escopo indicado · 🟡 parcial/em andamento · ⬜ pendente · 🟣 publicado, aguardando aceite · ⏸️ adiado
 
@@ -52,13 +52,16 @@
 - [x] Bardo: auditoria técnica dos níveis 1–20 e dos Colégios do Conhecimento e da Bravura no escopo documentado.
 - [x] Bardo: fechamento das lacunas confirmadas no escopo da entrega.
 - [ ] **Bardo: aceite manual.**
+- [x] Guerreiro: classe base, Campeão, Mestre da Batalha e Cavaleiro Arcano nos fontes, níveis 1–20.
+- [x] Guerreiro: validação integrada e candidato isolado com [manifesto e procedimento](docs/guerreiro-publicacao.md).
+- [ ] Guerreiro: publicação integral.
+- [ ] **Guerreiro: aceite manual.**
 - [ ] Definição da sequência das classes restantes.
-- [ ] Fechamento das dez classes restantes (matriz na seção de classes; ordem ainda não definida).
+- [ ] Fechamento das nove classes restantes (matriz na seção de classes; ordem ainda não definida).
   - [ ] Bruxo.
   - [ ] Clérigo.
   - [ ] Druida.
   - [ ] Feiticeiro.
-  - [ ] Guerreiro.
   - [ ] Ladino.
   - [ ] Mago.
   - [ ] Monge.
@@ -215,7 +218,7 @@
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |
-| Guerreiro | 🟡 Retomar o Fôlego e Surto de Ação publicados. Campeão, Armas Grandes, Indomável, Proteção, Magia de Guerra, Carga Arcana, repertório do Cavaleiro Arcano, Golpe Místico, ritual de Vínculo com Arma, Conheça seu Inimigo, troca de manobras, Reunir, Ataque Estendido, Ataque Preciso, Distrativo, Ameaçador, Provocador, Derrubar, Finta, Trabalho de Pés Evasivo, Aparar, Contra-ataque, Ataque Amplo, Empurrão, Comando e Manobrado nos fontes | Demais manobras, desarme e invocação remota de armas vinculadas, validação integrada e candidato |
+| Guerreiro | 🟡 Classe base, Campeão, Mestre da Batalha e Cavaleiro Arcano implementados no escopo de `docs/guerreiro-phb2014.md` | Publicação integral e aceite manual |
 | Ladino | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Mago | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Monge | 🟡 Cobertura a auditar | Fechamento mecânico |
