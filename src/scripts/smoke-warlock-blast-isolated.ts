@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { prisma } from '../config/prisma.js';
+import { setBroadcaster } from '../realtime/hub.js';
+import { useEldritchMaster } from '../modules/characters/characters.service.js';
+import { loadEntity } from '../modules/mechanical/mechanical.service.js';
+import { getClassDefinition, pendingFeatureChoices, resolveFeatureChoices } from '../modules/shared/classes.js';
+import { resolveAttackDamageSpell } from '../modules/spells/execution/attack-damage-resolution.js';
+import { ELDRITCH_BLAST_DEFINITION } from '../modules/spells/execution/damage-cantrips.js';
+import { WARLOCK_PATRON_SPELLS, warlockSpellList } from '../modules/shared/spells/class-lists.js';
+import { getSpell } from '../modules/shared/spells/index.js';
+import { validateSpellbook } from '../modules/shared/spells/spellbook.js';
+import { castOptionsFor } from '../modules/spells/execution/spell-cast-options.service.js';
+import { castFingerprint, castProofSpell } from '../modules/spells/execution/spell-cast.service.js';
+import { spellCastProofSchema } from '../modules/spells/execution/spell-cast.schema.js';
+import { seedSpellRepertoire } from './spell-slot-fixtures.js';
+
+const url = new URL(process.env.DATABASE_URL!);
+assert.equal(url.hostname, '127.0.0.1');
+assert.equal(url.port, '55439');
+assert.equal(url.searchParams.get('schema'), 'smoke_cure_wounds');
+const [sentinela] = await prisma.$queryRaw<{ diretorio: string; esquema: string }[]>`
+  SELECT current_setting('data_directory') AS diretorio, current_schema() AS esquema
+`;
+assert.deepEqual(sentinela, { diretorio: '/tmp/obsyrium-cura-pg', esquema: 'smoke_cure_wounds' });
+assert.equal(await prisma.user.count(), 0);
+assert.equal(await prisma.combat.count(), 0);
+setBroadcaster({
+  toUser() {}, toPlayers() {}, toMasters() {}, toTable() {},
+  presence() {}, disconnectUser() {},
+});
+
+for (const [patrono, magias] of Object.entries(WARLOCK_PATRON_SPELLS)) {
+  assert.equal(magias.length, 10);
+  for (const id of magias) {
+    assert.ok(getSpell(id), id);
+    assert.ok(warlockSpellList(patrono).includes(id), id);
+    assert.ok(!warlockSpellList(null).includes(id), id);
+    assert.equal(validateSpellbook({
+      classKey: 'warlock', className: 'Bruxo', classLevel: 9, subclassId: patrono, preparedCount: null,
+    }, [{ key: id, prepared: false }]).error, null, id);
+  }
+}
+assert.match(validateSpellbook({
+  classKey: 'warlock', className: 'Bruxo', classLevel: 9, subclassId: 'archfey', preparedCount: null,
+}, [{ key: 'fireball', prepared: false }]).error ?? '', /lista de magias/);
+
+const usuarios: string[] = [];
+const fichas: string[] = [];
+try {
+  async function criar(role: 'MASTER' | 'PLAYER') {
+    const usuario = await prisma.user.create({ data: {
+      username: 'rajada_' + randomUUID(), passwordHash: 'fixture', displayName: 'Rajada teste', role,
+    } });
+    usuarios.push(usuario.id);
+    const ficha = await prisma.character.create({ data: {
+      userId: usuario.id, name: usuario.username, hpCurrent: 200, hpMax: 200, charisma: 16,
+      classes: [{ classKey: 'warlock', subclass: 'fiend', level: 1 }],
+    } });
+    fichas.push(ficha.id);
+    return {
+      ator: { userId: usuario.id, username: usuario.username, displayName: usuario.displayName, role },
+      ref: { kind: 'character' as const, id: ficha.id },
+    };
+  }
+  const mestre = await criar('MASTER');
+  const bruxo = await criar('PLAYER');
+  const primeiro = await criar('PLAYER');
+  const segundo = await criar('PLAYER');
+  const terceiro = await criar('PLAYER');
+  const alvo = [primeiro.ref, segundo.ref, terceiro.ref, primeiro.ref];
+  const classe = getClassDefinition('warlock')!;
+  const invocacoes = { 'eldritch-invocations': ['eldritch-spear', 'agonizing-blast'] };
+  const conhecido = { knownSpells: new Set(['eldritch-blast']) };
+  assert.throws(() => resolveFeatureChoices(classe, 2, invocacoes, {}, '', { knownSpells: new Set() }), /Opção inválida/);
+  assert.deepEqual(resolveFeatureChoices(classe, 2, invocacoes, {}, '', conhecido), invocacoes);
+  assert.ok(!pendingFeatureChoices(classe, 5, invocacoes, '', conhecido)
+    .some(escolha => escolha.options.some(opcao => opcao.key === 'agonizing-blast')));
+  await seedSpellRepertoire({ characterId: bruxo.ref.id, classKey: 'warlock', spellIds: ['eldritch-blast'] });
+  for (const [nivel, quantidade] of [[1, 1], [4, 1], [5, 2], [10, 2], [11, 3], [16, 3], [17, 4], [20, 4]]) {
+    const classes = [{ classKey: 'warlock', subclass: 'fiend', level: 1 }];
+    if (nivel > 1) classes.push({ classKey: 'fighter', subclass: 'champion', level: nivel - 1 });
+    await prisma.character.update({ where: { id: bruxo.ref.id }, data: { classes } });
+    const opcoes = await castOptionsFor(bruxo.ator, bruxo.ref.id, 'eldritch-blast');
+    const selecao = opcoes.targeting[0];
+    assert.ok(selecao?.kind === 'creatures');
+    assert.equal(selecao.minTargets, quantidade);
+    assert.equal(selecao.maxTargets, quantidade);
+    assert.equal(selecao.allowRepeatedTarget, true);
+    assert.equal(selecao.rangeFeet, 120);
+    assert.deepEqual(opcoes.resources, []);
+  }
+  const pedido = spellCastProofSchema.parse({
+    operationId: randomUUID(), spellId: 'eldritch-blast', caster: bruxo.ref, targets: alvo,
+    spatialConfirmation: { withinRange: true, clearPath: true },
+  });
+  await assert.rejects(castProofSpell(mestre.ator, { ...pedido, targets: [alvo[0]] }), { code: 'SPELL_ATTACK_COUNT_INVALID' });
+  assert.equal(await prisma.spellCast.count({ where: { casterEntityId: bruxo.ref.id } }), 0);
+  const semRepeticao = { ...pedido, targets: alvo.slice(0, 3) };
+  assert.notEqual(castFingerprint(mestre.ator, semRepeticao),
+    castFingerprint(mestre.ator, { ...semRepeticao, targets: [...semRepeticao.targets].reverse() }));
+  const primeira = await castProofSpell(mestre.ator, pedido);
+  const resolucao = primeira.cast.resolution;
+  assert.ok(resolucao?.kind === 'attack-damage');
+  assert.deepEqual(resolucao.attacks.map(ataque => ataque.target.id), alvo.map(item => item.id));
+  for (const ataque of resolucao.attacks) {
+    if (!ataque.attack.hit) continue;
+    assert.equal(ataque.damage?.components[0]?.type, 'Força');
+    assert.equal(ataque.damage?.components[0]?.rolls.length, ataque.attack.critical ? 2 : 1);
+  }
+  assert.equal(primeira.cast.casting?.resourceKind, null);
+  const repeticao = await castProofSpell(mestre.ator, pedido);
+  assert.equal(repeticao.replayed, true);
+  assert.deepEqual(repeticao.cast.resolution, resolucao);
+  await assert.rejects(castProofSpell(mestre.ator, { ...pedido, targets: [...alvo].reverse() }),
+    { code: 'IDEMPOTENCY_KEY_REUSED' });
+
+  await prisma.character.update({ where: { id: bruxo.ref.id }, data: {
+    classes: [{ classKey: 'warlock', subclass: 'fiend', level: 5 }],
+    classState: { choices: invocacoes },
+  } });
+  const comInvocacoes = (await castOptionsFor(bruxo.ator, bruxo.ref.id, 'eldritch-blast')).targeting[0];
+  assert.ok(comInvocacoes?.kind === 'creatures' && comInvocacoes.rangeFeet === 300);
+  const comBonus = await castProofSpell(mestre.ator, { ...pedido, operationId: randomUUID(), targets: alvo.slice(0, 2) });
+  const original = await prisma.spellCast.findUniqueOrThrow({ where: { id: comBonus.cast.id } });
+  const snapshot = original.targetingSnapshot as { rangeFeet: number; attackDamageBonus: number };
+  assert.equal(snapshot.rangeFeet, 300);
+  assert.equal(snapshot.attackDamageBonus, 3);
+  const castControlado = await prisma.spellCast.create({ data: {
+    status: 'resolving', spellId: 'eldritch-blast', casterEntityKind: 'character',
+    casterEntityId: bruxo.ref.id, operationId: randomUUID(), fingerprint: 'fixture',
+    spellAttackBonus: 30, requiresConcentration: false, createdBy: mestre.ator.userId,
+    targetingSnapshot: snapshot,
+  } });
+  await prisma.character.update({ where: { id: bruxo.ref.id }, data: { charisma: 20 } });
+  const comCritico = await prisma.$transaction(async db => resolveAttackDamageSpell(db, castControlado, {
+    caster: await loadEntity(bruxo.ref, db),
+    assignments: await Promise.all(alvo.slice(0, 2).map(ref => loadEntity(ref, db))),
+  }, ELDRITCH_BLAST_DEFINITION, { roll: lados => lados === 20 ? 20 : 4 }));
+  assert.deepEqual(comCritico.snapshot.attacks.map(ataque => ataque.damage?.components[0]?.raw), [11, 11]);
+
+  const abaixo = await prisma.character.update({ where: { id: bruxo.ref.id }, data: {
+    classes: [{ classKey: 'warlock', subclass: 'fiend', level: 19 }, { classKey: 'wizard', level: 1 }],
+  } });
+  await assert.rejects(useEldritchMaster(bruxo.ator, { expectedVersion: abaixo.version, operationId: randomUUID() }),
+    { code: 'ELDRITCH_MASTER_REQUIRES_20' });
+  const nivel20 = await prisma.character.update({ where: { id: bruxo.ref.id }, data: {
+    classes: [{ classKey: 'warlock', subclass: 'fiend', level: 20 }],
+    spells: { list: [], slotsUsed: {}, pactMagic: { used: 3 } },
+  } });
+  const uso = { expectedVersion: nivel20.version, operationId: randomUUID() };
+  const simultaneos = await Promise.all([useEldritchMaster(bruxo.ator, uso), useEldritchMaster(bruxo.ator, uso)]);
+  assert.equal(simultaneos.filter(resultado => resultado.replayed).length, 1);
+  assert.ok(simultaneos.every(resultado => resultado.restoredSlots === 3 &&
+    resultado.character.spells.pactMagic?.used === 0 && resultado.version === nivel20.version + 1));
+  assert.equal(await prisma.characterOperation.count({
+    where: { characterId: bruxo.ref.id, operationId: uso.operationId },
+  }), 1);
+  await assert.rejects(useEldritchMaster(bruxo.ator, { expectedVersion: nivel20.version + 1, operationId: randomUUID() }),
+    { code: 'ELDRITCH_MASTER_USED' });
+  console.log('Rajada Mística, invocações, listas expandidas e recibo do Mestre Místico aprovados.');
+} finally {
+  await prisma.spellCast.deleteMany({ where: { casterEntityId: { in: fichas } } });
+  await prisma.character.deleteMany({ where: { id: { in: fichas } } });
+  await prisma.user.deleteMany({ where: { id: { in: usuarios } } });
+  assert.equal(await prisma.user.count(), 0);
+  await prisma.$disconnect();
+}

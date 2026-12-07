@@ -56,6 +56,7 @@ import {
 } from '../../combat/cover.js';
 import {
   attackCountOf,
+  hasScaledAttackCount,
   type SpellExecutionDefinition,
 } from './spell-execution-definition.js';
 import {
@@ -64,6 +65,7 @@ import {
   type AttackDamageSnapshot,
   type SpellAttackOccurrenceSnapshot,
 } from './spell-resolution-snapshot.js';
+import type { TargetingSnapshot } from './spell-targeting.service.js';
 
 /**
  * FASE 6.6I.4 / 6.6J.4 — RESOLUÇÃO IMEDIATA DE ATAQUE MÁGICO (`attack-damage`).
@@ -203,7 +205,14 @@ export async function resolveAttackDamageSpell(
   // Quantidade é da DEFINIÇÃO, nunca do cliente. Divergência recusa ANTES de
   // rolar qualquer coisa (e antes de qualquer consequência): nada de "executar
   // dois raios e ignorar o terceiro".
-  const attackCount = attackCountOf(execution);
+  const assignments = (cast.targetingSnapshot as Partial<TargetingSnapshot> | null)?.attackAssignments;
+  const scaledAttacks = hasScaledAttackCount(execution);
+  const attackCount = scaledAttacks ? assignments?.length ?? 0 : attackCountOf(execution);
+  if (scaledAttacks && (!assignments?.length || assignments.some(({ index, target }, position) =>
+    index !== position || target.kind !== context.assignments[position]?.entity.kind ||
+    target.id !== context.assignments[position]?.entity.id))) {
+    throw new HttpError('O plano de raios não corresponde ao snapshot da conjuração.', 409, 'ATTACK_CONTEXT_CHANGED');
+  }
   if (context.assignments.length !== attackCount) {
     throw new HttpError(
       `Esta conjuração exige exatamente ${attackCount} jogada(s) de ataque.`,
@@ -241,8 +250,10 @@ export async function resolveAttackDamageSpell(
 
   const scalingLevel = resolution.damage.components.some(component => component.scaling)
     ? (await cantripScalingLevelOf(context.caster, db)).level : 1;
-  const damageComponents = progresso?.damageComponents ?? resolution.damage.components.map(component => ({ ...component,
+  const damageBonus = (fresh.targetingSnapshot as Partial<TargetingSnapshot> | null)?.attackDamageBonus;
+  const damageComponents = progresso?.damageComponents ?? resolution.damage.components.map((component, index) => ({ ...component,
     ...(component.dice ? { dice: scaledDice(component.dice, component.scaling, scalingLevel) } : {}),
+    ...(index === 0 && typeof damageBonus === 'number' ? { bonus: (component.bonus ?? 0) + damageBonus } : {}),
   }));
   const roll: AttackRollSource = options.roll ?? ((sides: number) => rollDie(sides));
   const publications = new Set<string>();

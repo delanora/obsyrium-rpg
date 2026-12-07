@@ -7,19 +7,16 @@ import type { CastingResource } from './casting-resource.js';
 import type { SpellTargetingDefinition } from './spell-targeting.js';
 import type { SpellTargetingSnapshot } from './spell-targeting.service.js';
 import type { SpellDurationDefinition } from './spell-duration.js';
-import type { LevelScalingDefinition } from '../../shared/spells/cantrip-scaling.js';
+import { scaledDiceCount, type LevelScalingDefinition } from '../../shared/spells/cantrip-scaling.js';
 import type { SlotDiceScalingDefinition } from '../../shared/spells/slot-scaling.js';
 import type { SaveDamageShare } from './save-damage-outcome.js';
 
 /**
  * 6.6J.4 — QUANTIDADE de jogadas de ataque produzidas por UM `SpellCast`.
  *
- * `fixed` é a única forma EXECUTÁVEL hoje (Eldritch Blast/Scorching Ray ainda
- * não estão registradas). O contrato é extensível para escalonamento por nível
- * de personagem/espaço sem mudar o consumidor — a quantidade sempre vem daqui,
- * nunca do cliente.
+ * A quantidade pode ser fixa ou crescer por nível total do conjurador.
  */
-export type AttackCountDefinition = { kind: 'fixed'; count: number };
+export type AttackCountDefinition = { kind: 'fixed'; count: number } | LevelScalingDefinition;
 
 /**
  * FASE 6.6A — SPELL EXECUTION DEFINITION.
@@ -163,14 +160,17 @@ export function spellDefinitionId(spellId: string): string {
  * Ausente/ inválido = 1. O teto de 20 é barreira técnica (um cast não vira
  * centenas de jogadas), nunca uma regra de magia.
  */
-export function attackCountOf(execution: SpellExecutionDefinition): number {
+export function hasScaledAttackCount(execution: SpellExecutionDefinition): boolean {
+  return execution.resolution.kind === 'attack-damage' &&
+    execution.resolution.attacks?.count.kind === 'character-level';
+}
+
+export function attackCountOf(execution: SpellExecutionDefinition, level = 1): number {
   const resolution = execution.resolution;
   if (resolution.kind !== 'attack-damage') return 1;
   const definition = resolution.attacks?.count;
-  if (definition && definition.kind === 'fixed') {
-    return Math.max(1, Math.min(20, Math.trunc(definition.count)));
-  }
-  return 1;
+  const count = definition?.kind === 'fixed' ? definition.count : scaledDiceCount(definition, level);
+  return Math.max(1, Math.min(20, Math.trunc(count)));
 }
 
 /** Contexto de validação (read-only) entregue ao hook da definição. */

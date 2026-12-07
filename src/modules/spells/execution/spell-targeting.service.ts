@@ -78,6 +78,8 @@ export interface TargetingSnapshot {
    * repetição. Ausente em magias de alvo explícito comum e nos casts antigos.
    */
   attackAssignments?: { index: number; target: { kind: string; id: string } }[];
+  /** Bônus fixo da conjuração, preservado mesmo se o atributo mudar entre raios. */
+  attackDamageBonus?: number;
 }
 
 /**

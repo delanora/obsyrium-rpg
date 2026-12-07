@@ -28,11 +28,13 @@ import {
 import { spellExecutionDefinition } from './spell-execution-registry.js';
 import {
   attackCountOf,
+  hasScaledAttackCount,
   spellDefinitionId,
   type SpellExecutionDefinition,
   type SpellValidationContext,
 } from './spell-execution-definition.js';
 import { cantripScalingLevelOf } from './cantrip-scaling.service.js';
+import { eldritchBlastInvocations } from './eldritch-blast-invocations.js';
 import {
   publishImmediateHealing,
   resolveImmediateHealing,
@@ -48,7 +50,7 @@ import {
   type SpellTargetingSnapshot,
 } from './spell-targeting.service.js';
 import type { AreaPlacement } from './area-targeting.js';
-import { isAreaTargeting, isExplicitTargeting } from './spell-targeting.js';
+import { isAreaTargeting, isExplicitTargeting, targetingWithAttackCount } from './spell-targeting.js';
 import { resolveAreaTargets } from './area-targeting.service.js';
 import type { AreaTargetingSnapshot } from './area-snapshot.js';
 import type { AreaSpatialProvider } from './area-spatial.js';
@@ -197,8 +199,10 @@ interface CommittedOutcome extends SpellCastResult {
  * ordem É mecânica — "duas jogadas em A, uma em B" ([A,A,B]) não pode ser
  * aceita como retry de "uma em A, duas em B" ([A,B,B]).
  */
-function fingerprintTargets(targets: SpellCastProofInput['targets']): string[] {
+function fingerprintTargets(spellId: string, targets: SpellCastProofInput['targets']): string[] {
   const keys = targets.map((target) => `${target.kind}:${target.id}`);
+  const execution = spellExecutionDefinition(spellId);
+  if (execution && (hasScaledAttackCount(execution) || attackCountOf(execution) > 1)) return keys;
   return new Set(keys).size === keys.length ? [...keys].sort() : keys;
 }
 
@@ -210,7 +214,7 @@ function fingerprintOf(actor: EffectActor, input: SpellCastProofInput): string {
         actor: actor.userId,
         spellId: input.spellId,
         caster: input.caster,
-        targets: fingerprintTargets(input.targets),
+        targets: fingerprintTargets(input.spellId, input.targets),
         spellcastingSource: input.spellcastingSource ?? null,
         castingResource: input.castingResource ?? null,
         spatialConfirmation: input.spatialConfirmation ?? null,
@@ -347,9 +351,10 @@ export async function validateSpellCast(
   const coverConfirmationFor = (entity: MechanicalEntity) =>
     coverConfirmations.find((item) => item.targetKey === `${entity.kind}:${entity.id}`)?.level;
 
-  if (execution.resolution.kind === 'attack-damage' && execution.resolution.damage.components.some(component => component.scaling)) {
-    await cantripScalingLevelOf(caster, db);
-  }
+  const scaledAttacks = hasScaledAttackCount(execution);
+  const attackScalingLevel = execution.resolution.kind === 'attack-damage' &&
+    (scaledAttacks || execution.resolution.damage.components.some(component => component.scaling))
+    ? (await cantripScalingLevelOf(caster, db)).level : 1;
 
   // Escalonamento de truques exige nível explícito; magias de nível usam o espaço.
   if (execution.resolution.kind === 'save-damage') {
@@ -377,8 +382,7 @@ export async function validateSpellCast(
   // 6.6J.4: a quantidade de jogadas vem da DEFINIÇÃO (nunca do cliente). Em
   // magias de ataque com repetição permitida a LISTA é de ASSIGNMENTS: a ordem
   // importa e o mesmo alvo pode aparecer várias vezes ([A, A, B]).
-  const attackCount =
-    execution.resolution.kind === 'attack-damage' ? attackCountOf(execution) : 1;
+  const attackCount = attackCountOf(execution, attackScalingLevel);
   const repeatedTargetsAllowed =
     attackCount > 1 &&
     isExplicitTargeting(execution.targeting) &&
@@ -409,7 +413,7 @@ export async function validateSpellCast(
   }
   // Divergência entre assignments e a quantidade da definição recusa ANTES de
   // qualquer custo — nunca "executar o que der".
-  if (attackCount > 1 && targets.length !== attackCount) {
+  if ((scaledAttacks || attackCount > 1) && targets.length !== attackCount) {
     throw new HttpError(
       `Esta conjuração exige exatamente ${attackCount} jogada(s) de ataque.`,
       400,
@@ -572,9 +576,12 @@ export async function validateSpellCast(
 
     // 6.6E: TARGETING validado com o `castAtLevel` REAL — a quantidade máxima de
     // alvos é derivada da definição + espaço escolhido, nunca do cliente.
+    const invocations = await eldritchBlastInvocations(spell.id, caster.entity, db);
+    const explicit = scaledAttacks ? targetingWithAttackCount(execution.targeting, attackCount) : execution.targeting;
     targeting = await validateTargeting({
       db,
-      targeting: execution.targeting,
+      targeting: invocations.rangeFeet !== undefined
+        ? { ...explicit, range: { kind: 'distance', feet: invocations.rangeFeet } } : explicit,
       caster,
       targets,
       castAtLevel,
@@ -597,9 +604,10 @@ export async function validateSpellCast(
     requiredConfirmations = targeting.requiredConfirmations;
     // 6.6J.4: os ASSIGNMENTS (ordem + repetição) ficam no snapshot do TARGETING;
     // o conjunto único sozinho não reconstrói "A recebeu duas jogadas".
-    if (attackCount > 1 && isExplicitTargeting(execution.targeting)) {
+    if ((scaledAttacks || attackCount > 1) && isExplicitTargeting(execution.targeting)) {
       targeting = {
         ...targeting,
+        ...(invocations.damageBonus !== undefined ? { attackDamageBonus: invocations.damageBonus } : {}),
         attackAssignments: targets.map((target, index) => ({
           index,
           target: { kind: target.entity.kind, id: target.entity.id },

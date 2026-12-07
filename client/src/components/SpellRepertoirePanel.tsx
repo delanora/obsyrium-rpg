@@ -383,6 +383,7 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
   const isArea=targeting?.kind==='area';
   const minTargets = targeting?.kind==='creatures' ? targeting.minTargets : 0;
   const maxTargets = targeting?.kind==='creatures' ? targeting.maxTargets : 0;
+  const assignAttacks = targeting?.kind === 'creatures' && targeting.allowRepeatedTarget && maxTargets > 1;
   const humanoidOnly = targeting?.kind==='creatures' && targeting.filters.includes('creature-type:humanoid');
   const targetPool = (draft?.options.targets ?? []).filter((target) =>
     humanoidOnly ? target.type === 'Humanoide' : true,
@@ -514,12 +515,41 @@ export function SpellRepertoirePanel({ characterId }: { characterId: string }) {
             <p className="muted">A área parte de você na direção escolhida e pode atingir aliados. O servidor determina os atingidos; casos incertos seguem para o Mestre.</p>
             {!draft.options.inCombat?<p role="alert">Magias de área exigem um combate ativo para identificar os atingidos.</p>:null}
           </div> : <>          <p className="muted">
-            Alvos {draft.targets.length}/{maxTargets}
+            {assignAttacks ? 'Ataques com alvo' : 'Alvos'} {draft.targets.length}/{maxTargets}
             {humanoidOnly ? ' · somente humanoides' : ''}
             {targeting?.kind==='creatures' && targeting.requiresSight ? ' · requer visão' : ''}
           </p>
           {targetPool.length === 0 ? (
             <p className="muted">Nenhum alvo disponível.</p>
+          ) : assignAttacks ? (
+            <ol>
+              {Array.from({ length: maxTargets }, (_, index) => (
+                <li key={index}>
+                  <label>Alvo do ataque {index + 1}{' '}
+                    <select
+                      value={draft.targets[index] ? targetKey(draft.targets[index]) : ''}
+                      disabled={index > draft.targets.length}
+                      onChange={(event) => {
+                        const target = targetPool.find((option) => targetKey(option) === event.target.value);
+                        setDraft((current) => {
+                          if (!current) return current;
+                          const targets = [...current.targets];
+                          if (target) targets[index] = { kind: target.kind, id: target.id, name: target.name };
+                          else targets.splice(index, 1);
+                          return { ...current, targets };
+                        });
+                        setFeedback(null);
+                      }}
+                    >
+                      <option value="">Escolha um alvo</option>
+                      {targetPool.map((target) => (
+                        <option key={targetKey(target)} value={targetKey(target)}>{target.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                </li>
+              ))}
+            </ol>
           ) : (
             <ul>
               {targetPool.map((target) => {

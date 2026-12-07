@@ -1,6 +1,6 @@
 import { bardMagicalSecrets } from './magical-secrets.js';
 import { getSpell, SPELL_SCHOOL_LABELS } from './index.js';
-import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS, thirdCasterAllowsSpell } from './class-lists.js';
+import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS, thirdCasterAllowsSpell, warlockSpellList } from './class-lists.js';
 import {
   classSpellcastingLimits,
   thirdCasterSpellcastingLimits,
@@ -73,6 +73,7 @@ function limitsFor(context: SpellbookContext): SpellcastingLimits | null {
 function classKnowsSpell(context: SpellbookContext, key: string): boolean {
   const spell = getSpell(key);
   if (!spell) return false;
+  if (context.classKey === 'warlock') return warlockSpellList(context.subclassId).includes(key);
   if (context.subclassId && context.subclassId in THIRD_CASTER_IDS) {
     return spell.classes.includes('wizard');
   }

@@ -84,6 +84,7 @@ import {
   type HitDiceDerivation,
 } from '../shared/hit-dice.js';
 import { parseJson } from '../shared/json.js';
+import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import {
   dedupeHotbarSlots,
   hotbarFingerprint,
@@ -736,6 +737,12 @@ async function applyLevelUp(
     classState.choices,
     subclass,
     {
+      ...(definition.key === 'warlock' ? {
+        knownSpells: new Set([
+          ...parseJson<SpellsStateInput>(spellsStateSchema, character.spells, emptySpellsInput()).list.map(spell => spell.id),
+          ...bardMagicalSecrets(character.classes, character.classState).map(({ spell }) => spell.id),
+        ]),
+      } : {}),
       expertise: expertiseOptionsFor(
         Object.entries(effectiveSkills)
           .filter(([, entry]) => entry.proficient)
@@ -2650,31 +2657,48 @@ export async function useEldritchMaster(
     choices: classState.choices,
   };
 
-  const written = await prisma.character.updateMany({
-    where: { id: character.id, version: input.expectedVersion },
-    data: {
-      spells: nextSpells as unknown as Prisma.InputJsonValue,
-      classState: nextClassState as unknown as Prisma.InputJsonValue,
-      version: { increment: 1 },
-    },
-  });
-  if (written.count === 0) {
-    throw new HttpError('A ficha mudou durante a ação; tente novamente.', 409);
+  let committed: { updated: Character; snapshot: EldritchMasterSnapshot };
+  try {
+    committed = await prisma.$transaction(async (tx) => {
+      const written = await tx.character.updateMany({
+        where: { id: character.id, version: input.expectedVersion },
+        data: {
+          spells: nextSpells as unknown as Prisma.InputJsonValue,
+          classState: nextClassState as unknown as Prisma.InputJsonValue,
+          version: { increment: 1 },
+        },
+      });
+      if (written.count === 0) {
+        throw new HttpError('A ficha mudou durante a ação; tente novamente.', 409);
+      }
+      const updated = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
+      const snapshot: EldritchMasterSnapshot = {
+        character: await toSheetDto(updated, actor.username),
+        restoredSlots,
+        version: updated.version,
+      };
+      await tx.characterOperation.create({ data: {
+        characterId: character.id,
+        operationId: input.operationId,
+        type: ELDRITCH_MASTER_TYPE,
+        requestFingerprint: fingerprint,
+        result: snapshot as unknown as Prisma.InputJsonValue,
+      } });
+      return { updated, snapshot };
+    });
+  } catch (error) {
+    const raced = await findOperation(character.id, input.operationId);
+    if (!raced) throw error;
+    return { ...replaySnapshot<EldritchMasterSnapshot>(raced, ELDRITCH_MASTER_TYPE, fingerprint), replayed: true };
   }
 
-  const updated = await prisma.character.findUniqueOrThrow({ where: { id: character.id } });
-  await publishChange(actor, updated, {
+  await publishChange(actor, committed.updated, {
     spells: nextSpells,
     classState: nextClassState,
     pactMagicRestored: true,
   });
 
-  return {
-    character: await toSheetDto(updated, actor.username),
-    restoredSlots,
-    version: input.expectedVersion + 1,
-    replayed: false,
-  };
+  return { ...committed.snapshot, replayed: false };
 }
 
 export async function spendHitDie(

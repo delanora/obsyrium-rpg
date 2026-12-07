@@ -24,7 +24,9 @@ export const CreationSpellSelection = forwardRef<CreationSpellSelectionHandle, {
   const [error, setError] = useState('');
   const limits = entry.spellcasting!;
   const secretIds=new Set(current.filter(s=>s.magicalSecret).map(s=>s.id));
-  const pool = allSpells.filter(spell => !secretIds.has(spell.key) && spell.classes.includes(entry.classKey) && (mode === 'cantrips' ? spell.level === 0 : spell.level === 1));
+  const pool = allSpells.filter(spell => !secretIds.has(spell.key) &&
+    (limits.learnableSpellIds?.includes(spell.key) ?? spell.classes.includes(entry.classKey)) &&
+    (mode === 'cantrips' ? spell.level === 0 : spell.level === 1));
   const byId = new Map(allSpells.map(spell => [spell.key, spell]));
   const chosen = [...selection.keys()].filter(key => pool.some(spell => spell.key === key));
   const limit = mode === 'cantrips' ? limits.cantripsKnown : limits.ordinarySpellsKnown ?? limits.spellsKnown ?? limits.grimoireSize ?? limits.preparedCount ?? 0;

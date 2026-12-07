@@ -286,7 +286,7 @@ export interface FeatureChoiceInfo {
  */
 export type FeatureChoiceOptionsOverride = Partial<
   Record<'skill' | 'expertise', FeatureChoiceOption[]>
->;
+> & { knownSpells?: ReadonlySet<string> };
 
 export function featureChoiceInfo(
   definition: ClassDefinition,
@@ -329,7 +329,7 @@ export function featureChoiceInfo(
       .filter((option) => !learnedElsewhere(features, chosen, feature).has(option.key))
       // Pré-requisitos de nível/pacto (Invocações Místicas): fora da lista
       // enquanto não forem atendidos — o servidor também recusa a escolha.
-      .filter((option) => optionMeetsPrerequisites(option, level, chosen))
+      .filter((option) => optionMeetsPrerequisites(option, level, chosen, optionsOverride.knownSpells))
       .map((option) => ({
         key: option.key,
         name: option.name,
@@ -353,6 +353,7 @@ function optionMeetsPrerequisites(
   option: FeatureChoiceOption,
   level: number | undefined,
   chosen: Record<string, string[]>,
+  knownSpells?: ReadonlySet<string>,
 ): boolean {
   if (option.requiresLevel !== undefined && level !== undefined && level < option.requiresLevel) {
     return false;
@@ -361,6 +362,7 @@ function optionMeetsPrerequisites(
     const boon = chosen['pact-boon'] ?? [];
     if (!boon.includes(option.requiresPact)) return false;
   }
+  if (option.requiresSpell && knownSpells && !knownSpells.has(option.requiresSpell)) return false;
   return true;
 }
 

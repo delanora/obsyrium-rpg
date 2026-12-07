@@ -86,6 +86,18 @@ export function isExplicitTargeting(
   return targeting.kind === 'creatures';
 }
 
+/** Um alvo por ataque, com ordem e repetição ditadas pela definição original. */
+export function targetingWithAttackCount(
+  targeting: ExplicitSpellTargetingDefinition,
+  count: number,
+): ExplicitSpellTargetingDefinition {
+  return {
+    ...targeting,
+    minTargets: count,
+    targetCount: { base: count, baseSlotLevel: 0, additionalPerSlotLevel: 0 },
+  };
+}
+
 /**
  * Quantidade MÁXIMA de alvos — DERIVADA da definição + `castAtLevel`.
  *

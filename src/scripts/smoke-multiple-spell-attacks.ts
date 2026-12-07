@@ -746,16 +746,10 @@ export async function smokeMultipleSpellAttacks(baseUrl: string, check: Check): 
     // =====================================================================
     const registrySource = sourceOf('../modules/spells/execution/spell-execution-registry.ts');
     check(
-      '84.U) a definição sintética NÃO está no catálogo/registry de produção e NENHUMA spell PHB de múltiplos raios foi registrada',
+      '84.U) a definição sintética NÃO está no catálogo ou no registry de produção',
       spellExecutionDefinition(SYNTHETIC_SPELL_ID) === null &&
         !getSpell(SYNTHETIC_SPELL_ID) &&
-        !registrySource.includes(SYNTHETIC_SPELL_ID) &&
-        spellExecutionDefinition('eldritch-blast') === null &&
-        spellExecutionDefinition('scorching-ray') === null &&
-        spellExecutionDefinition('fire-bolt') === null &&
-        spellExecutionDefinition('ray-of-frost') === null &&
-        spellExecutionDefinition('inflict-wounds') === null &&
-        spellExecutionDefinition('ice-knife') === null,
+        !registrySource.includes(SYNTHETIC_SPELL_ID),
       JSON.stringify({ syntheticRegistry: registrySource.includes(SYNTHETIC_SPELL_ID) }),
     );
     check(

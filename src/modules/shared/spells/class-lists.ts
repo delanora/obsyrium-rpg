@@ -1,5 +1,16 @@
 import { SPELL_CLASS_KEYS, type SpellClassKey, type SpellSchool } from './types.js';
 
+export const WARLOCK_PATRON_SPELLS = {
+  archfey: ['faerie-fire', 'sleep', 'calm-emotions', 'phantasmal-force', 'blink', 'plant-growth',
+    'dominate-beast', 'greater-invisibility', 'dominate-person', 'seeming'],
+  fiend: ['burning-hands', 'command', 'blindness-deafness', 'scorching-ray', 'fireball', 'stinking-cloud',
+    'fire-shield', 'wall-of-fire', 'flame-strike', 'hallow'],
+  'great-old-one': ['dissonant-whispers', 'tashas-hideous-laughter', 'detect-thoughts', 'phantasmal-force',
+    'clairvoyance', 'sending', 'dominate-beast', 'evards-black-tentacles', 'dominate-person', 'telekinesis'],
+} as const;
+
+const patronOnlySpells: ReadonlySet<string> = new Set(Object.values(WARLOCK_PATRON_SPELLS).flat());
+
 /**
  * Listas de magias das 8 classes conjuradoras "base" do PHB 2014 (cap. 11).
  *
@@ -28,8 +39,18 @@ const RAW_CLASS_LISTS: Record<SpellClassKey, string> = {
 
 /** Lista de cada classe, já como array. */
 export const CLASS_SPELL_LISTS: Record<SpellClassKey, readonly string[]> = Object.fromEntries(
-  SPELL_CLASS_KEYS.map((key) => [key, RAW_CLASS_LISTS[key].split(',')]),
+  SPELL_CLASS_KEYS.map((key) => [
+    key,
+    RAW_CLASS_LISTS[key].split(',').filter((id) => key !== 'warlock' || !patronOnlySpells.has(id)),
+  ]),
 ) as unknown as Record<SpellClassKey, readonly string[]>;
+
+/** A expansão permite aprender a magia. A posse ainda depende do repertório. */
+export function warlockSpellList(patronId: string | null | undefined): readonly string[] {
+  const expansion = patronId && Object.hasOwn(WARLOCK_PATRON_SPELLS, patronId)
+    ? WARLOCK_PATRON_SPELLS[patronId as keyof typeof WARLOCK_PATRON_SPELLS] : [];
+  return [...CLASS_SPELL_LISTS.warlock, ...expansion];
+}
 
 /** Mapa inverso: id da magia → classes que a conhecem. */
 export const SPELL_CLASSES_BY_ID: ReadonlyMap<string, readonly SpellClassKey[]> = (() => {

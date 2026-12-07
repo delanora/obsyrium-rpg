@@ -315,6 +315,8 @@ export interface FeatureChoiceOption {
    * o Pacto da Lâmina.
    */
   requiresPact?: 'blade' | 'chain' | 'tome';
+  /** Id da magia que o personagem precisa conhecer para escolher a opção. */
+  requiresSpell?: string;
 }
 
 /**

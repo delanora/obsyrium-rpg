@@ -9,6 +9,7 @@ import { abilityModifier } from '../../shared/dnd5e.js';
 import { spellsStateSchema, type SpellsStateInput } from '../../characters/characters.schema.js';
 import { getSpell } from '../../shared/spells/index.js';
 import { thirdCasterSpellcastingLimits } from '../../shared/spells/class-tables.js';
+import { warlockSpellList } from '../../shared/spells/class-lists.js';
 import {
   alwaysPreparedSpellIds,
   manualPreparationLimit,
@@ -173,6 +174,9 @@ function characterViews(row: RepertoireSnapshot['character'] & object): SourceRe
     const secrets=classKey==='bard'?bardMagicalSecrets(row.classes,row.classState):[];
     const secretIds=new Set(secrets.map(s=>s.spell.id));
     const rows: RepertoireSpellView[] = [];
+    const patronSpellIds = classKey === 'warlock'
+      ? new Set(warlockSpellList(findSubclass(getClassDefinition(classKey), entry.subclass)?.id))
+      : null;
     const limiteArcano = subclassId === 'eldritch-knight'
       ? thirdCasterSpellcastingLimits(subclassId, entry.level).spellsKnown ?? 0 : null;
     for (const spell of list) {
@@ -192,7 +196,7 @@ function characterViews(row: RepertoireSnapshot['character'] & object): SourceRe
         // (a autorização também reconfere — ver `resolveSpellAuthorization`).
         onSourceList:
           granted || secretIds.has(resolved.id) ||
-          (definition.spellListKey
+          (patronSpellIds ? patronSpellIds.has(resolved.id) : definition.spellListKey
             ? spellOnList(resolved.id, definition.spellListKey)
             : false),
         known: true,

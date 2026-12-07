@@ -65,6 +65,18 @@ const PACT_BOON_OPTIONS: FeatureChoiceOption[] = [
  */
 const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
   {
+    key: 'agonizing-blast',
+    name: 'Rajada Agonizante',
+    description: 'Some seu modificador de Carisma ao dano de cada acerto de Rajada Mística.',
+    requiresSpell: 'eldritch-blast',
+  },
+  {
+    key: 'eldritch-spear',
+    name: 'Lança Mística',
+    description: 'O alcance de Rajada Mística passa a 90 m (300 pés).',
+    requiresSpell: 'eldritch-blast',
+  },
+  {
     key: 'beguiling-influence',
     name: 'Influência Sedutora',
     description: 'Você ganha proficiência nas perícias Enganação e Persuasão.',
@@ -213,15 +225,13 @@ const WARLOCK_FEATURES: ClassFeatureDefinition[] = [
 // Patronos Extraplanares (subclasse escolhida no 1º nível)
 // ---------------------------------------------------------------------------
 
-/** Magia expandida do patrono: sempre disponível na lista do bruxo (Fase 4). */
+/** A lista expandida oferece opções de aprendizado ao Bruxo do patrono. */
 function expandedSpellsFeature(id: string, spells: string): ClassFeatureDefinition {
   return {
     id,
     name: 'Magias Expandidas',
     level: 1,
     description: spells,
-    // TODO(catálogo de magias): somar estas magias à lista do bruxo do patrono
-    // (mesma decisão das Magias de Domínio do clérigo / de Juramento do paladino).
   };
 }
 

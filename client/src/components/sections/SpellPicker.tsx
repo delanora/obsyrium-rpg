@@ -69,7 +69,7 @@ export function SpellPicker({ entry, allSpells, current, onSaved }: SpellPickerP
   const third = entry.subclass in THIRD_CASTER_SUBCLASSES;
 
   const pool = allSpells.filter((spell) => {
-    if (!spell.classes.some((key) => listKeys.includes(key))) return false;
+    if (!(limits.learnableSpellIds?.includes(spell.key) ?? spell.classes.some((key) => listKeys.includes(key)))) return false;
     if (spell.level > limits.maxSpellLevel) return false;
     if (third && !livres && spell.level > 0) {
       const schools = THIRD_CASTER_SUBCLASSES[entry.subclass].schools;

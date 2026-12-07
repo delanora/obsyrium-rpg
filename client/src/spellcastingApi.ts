@@ -99,6 +99,7 @@ export interface ExplicitCastTargetingSummary {
   castAtLevel: number;
   rangeFeet: number | null;
   allowSelf: boolean;
+  allowRepeatedTarget?: boolean;
   requiresSight: boolean;
   requiresClearPath: boolean;
   filters: string[];

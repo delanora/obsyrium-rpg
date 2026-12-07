@@ -1,7 +1,7 @@
 import { ferramentaEstudanteDaGuerra } from '../shared/battle-master.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import { SPELL_SCHOOL_LABELS } from '../shared/spells/index.js';
-import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS } from '../shared/spells/class-lists.js';
+import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS, warlockSpellList } from '../shared/spells/class-lists.js';
 import { concessoesArcanas } from '../shared/spells/eldritch-knight-repertoire.js';
 import { projectBarbarianState,barbarianWalkingSpeed,publicBarbarianState } from '../shared/barbarian.js';
 import { adjustBarbarianPassives, barbarianClassStateForArmor, barbarianProfile } from '../shared/barbarian.js';
@@ -193,6 +193,7 @@ export interface ClassEntryDto {
     spellsKnown: number | null;
     /** Teto de magias comuns, descontando os Segredos Mágicos normais. */
     ordinarySpellsKnown?: number | null;
+    learnableSpellIds?: readonly string[];
     unrestrictedSchoolChoices?: { max: number; schools: string[]; grants: number[] };
     /** Nível máximo de magia conjurável nesta classe (0 = ainda não conjura). */
     maxSpellLevel: number;
@@ -669,6 +670,10 @@ export function toCharacterDto(
   // declara a lista completa (perícias + ferramentas), usada quando não há
   // personagem em mãos (ex.: o catálogo de classes do seletor).
   const expertiseOptionsOverride: FeatureChoiceOptionsOverride = {
+    knownSpells: new Set([
+      ...spells.list.map(spell => spell.id),
+      ...bardMagicalSecrets(character.classes, character.classState).map(({ spell }) => spell.id),
+    ]),
     expertise: expertiseOptionsFor(
       Object.entries(effectiveSkills)
         .filter(([, entry]) => entry.proficient)
@@ -823,6 +828,7 @@ export function toCharacterDto(
       cantripsKnown: limits?.cantripsKnown ?? 0,
       spellsKnown: limits?.spellsKnown ?? null,
       ordinarySpellsKnown: limits?.spellsKnown==null?null:Math.max(0,limits.spellsKnown-(entry.classKey==='bard'?bardMagicalSecrets(character.classes,character.classState).filter(s=>!s.additional).length:0)),
+      ...(entry.classKey === 'warlock' ? { learnableSpellIds: warlockSpellList(subclassDefinition?.id) } : {}),
       ...(subclassDefinition?.id === 'eldritch-knight' ? {
         unrestrictedSchoolChoices: {
           max: eldritchKnightUnrestrictedLimit(entry.level),

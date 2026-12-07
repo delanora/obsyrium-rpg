@@ -15,6 +15,20 @@ export const FIRE_BOLT_DEFINITION: SpellExecutionDefinition = {
     damage: { components: [{ type: 'Fogo', dice: { count: 1, sides: 10 }, scaling: DAMAGE_CANTRIP_SCALING }] } },
 };
 
+export const ELDRITCH_BLAST_DEFINITION: SpellExecutionDefinition = {
+  spellId: 'eldritch-blast', requiresConcentration: false,
+  targeting: {
+    kind: 'creatures', minTargets: 1,
+    targetCount: { base: 1, baseSlotLevel: 0, additionalPerSlotLevel: 0 },
+    range: { kind: 'distance', feet: 120 }, allowSelf: true, allowRepeatedTarget: true,
+    requiresSight: false, requiresClearPath: true, filters: [], groupConstraints: [],
+  },
+  resolution: {
+    kind: 'attack-damage', attacks: { count: DAMAGE_CANTRIP_SCALING }, attack: { kind: 'ranged' },
+    damage: { components: [{ type: 'Força', dice: { count: 1, sides: 10 } }] },
+  },
+};
+
 export const POISON_SPRAY_DEFINITION: SpellExecutionDefinition = {
   spellId: 'poison-spray', requiresConcentration: false,
   combatPrompt: 'Uma nuvem de veneno se projeta em sua direção.',

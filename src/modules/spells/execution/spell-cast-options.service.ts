@@ -5,7 +5,10 @@ import type { EffectActor } from '../../effects/effects.service.js';
 import { evaluateSpellAvailability } from './spell-authorization.service.js';
 import { castingResourcesForEntity } from './casting-resource.service.js';
 import { spellExecutionDefinition } from './spell-execution-registry.js';
-import { spellTargetingSummary } from './spell-targeting.js';
+import { isExplicitTargeting, spellTargetingSummary, targetingWithAttackCount } from './spell-targeting.js';
+import { attackCountOf, hasScaledAttackCount } from './spell-execution-definition.js';
+import { cantripScalingLevelOf } from './cantrip-scaling.service.js';
+import { eldritchBlastInvocations } from './eldritch-blast-invocations.js';
 import {
   resolveSpellComponents,
   toComponentsSummary,
@@ -194,9 +197,17 @@ export async function castOptionsFor(
   // muda o máximo de alvos, e isso é derivado aqui — nunca no cliente.
   const levels = new Set<number>([level]);
   for (const resource of resources) levels.add(resource.level);
+  let effectiveTargeting = castable && execution && hasScaledAttackCount(execution) &&
+    isExplicitTargeting(execution.targeting)
+    ? targetingWithAttackCount(execution.targeting, attackCountOf(execution, (await cantripScalingLevelOf(caster)).level))
+    : execution?.targeting;
+  if (castable && effectiveTargeting && isExplicitTargeting(effectiveTargeting)) {
+    const { rangeFeet } = await eldritchBlastInvocations(spell.id, caster.entity);
+    if (rangeFeet !== undefined) effectiveTargeting = { ...effectiveTargeting, range: { kind: 'distance', feet: rangeFeet } };
+  }
   const targeting =
-    castable && execution
-      ? [...levels].sort((a, b) => a - b).map((at) => spellTargetingSummary(execution.targeting, at))
+    castable && effectiveTargeting
+      ? [...levels].sort((a, b) => a - b).map((at) => spellTargetingSummary(effectiveTargeting, at))
       : [];
 
   // Resumo dos componentes: derivado do inventário REAL e da fonte oferecida —
