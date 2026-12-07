@@ -2,9 +2,10 @@
 
 ## Estado da entrega
 
-A classe base e os três arquétipos do PHB 2014 estão nos fontes. A versão
-ativa ainda tem a cobertura da publicação anterior. Publicação do
-candidato e aceite manual aguardam autorização e validação operacional.
+A classe base, Campeão, Mestre da Batalha e Cavaleiro Arcano estão
+implementados e publicados desde 07/12/2026. A publicação do SHA funcional
+`8a94d4a671d143c367f7fa8862ba5ecf6717484b` passou na validação operacional
+e aguarda o aceite manual.
 
 | Bloco | Automatizado | Assistido pelo Mestre |
 | --- | --- | --- |

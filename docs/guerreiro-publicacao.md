@@ -1,9 +1,9 @@
-# Guerreiro PHB 2014 — preparação da publicação
+# Guerreiro PHB 2014 — publicação controlada
 
 O candidato cobre a classe base, Campeão, Mestre da Batalha e Cavaleiro
 Arcano. O escopo e as adjudicações por característica estão em
-[guerreiro-phb2014.md](guerreiro-phb2014.md). A publicação e o aceite manual
-estão pendentes.
+[guerreiro-phb2014.md](guerreiro-phb2014.md). A publicação foi concluída em
+07/12/2026. O aceite manual está pendente.
 
 ## Composição validada
 
@@ -29,7 +29,7 @@ estão pendentes.
 - Nenhuma alteração de schema, migration ou Prisma Client pertence à entrega.
   O schema gerado no Prisma Client isolado coincide com o ativo. As duas
   migrations locais fora do Git permanecem nas respectivas frentes.
-  O serviço ativo observado continua no PID 196603.
+  Na conferência pré-publicação, o serviço ativo estava no PID 196603.
 
 ## Evidências do candidato
 
@@ -83,6 +83,38 @@ estão pendentes.
    Se houver estado incompatível, preservar os registros e manter um
    backend capaz de interpretá-los até corrigir a falha. Usar o dump somente
    para recuperação de desastre sob autorização específica.
+
+## Ativação e validação operacional — 07/12/2026
+
+A composição do SHA funcional `8a94d4a671d143c367f7fa8862ba5ecf6717484b`
+foi publicada após confirmação de janela sem sessão. A referência
+`147a7f5a374e138a459e7ca89b5000b8ca4533e8` conferiu com `HEAD`,
+`origin/main` e a `main` remota antes da instalação.
+
+- Os 171 artefatos do manifesto conferiram por SHA-256 em disco. O bundle
+  foi instalado antes da troca atômica do HTML. HTML, bundle novo e bundle
+  anterior também conferiram por HTTP. O CSS, os demais assets e os
+  arquivos fora da entrega conferiram com a referência anterior.
+- O backup em `/opt/rpg/backups/guerreiro-20261207T162813Z` contém 1.560
+  arquivos de runtime e Prisma conferidos por hash, o manifesto, o programa
+  operacional com procedimento de rollback e os registros da validação.
+  O dump integral do PostgreSQL passou no catálogo e na leitura integral,
+  com SHA-256 `766e7cf762787b373647dc1549dce8bd1f9a3621a0c4179a2e06704fb3cf3b3c`.
+- Somente `grimorio.service` reiniciou. O PID passou de 196603 para 256217.
+  Às 13:28:51 (America/Sao_Paulo), o health retornava `ok` e PostgreSQL
+  `up`. Oito rotas privadas retornaram 401 sem token e o journal apresentou
+  inicialização normal.
+- As 52 tabelas conferiram por conteúdo antes e depois, incluindo
+  Geografia e histórico persistente de dados. A composição preservou
+  as funcionalidades publicadas do Bárbaro e do Bardo. As verificações
+  em produção foram de leitura e autorização sem token. A validação
+  jogável desses fluxos continua no aceite manual.
+- Os 30 arquivos WIP auditados, o índice Git durante a instalação, o
+  schema, as migrations e o Prisma Client permaneceram íntegros. A
+  comparação de tabelas exibiu o aviso conhecido de chaves estrangeiras
+  circulares em `narrative_placements`. O backup é um dump integral. O
+  aviso surgiu na leitura comparativa restrita a dados. As falhas
+  estruturais preexistentes `CB138` e `SC14` seguem registradas.
 
 ## Aceite manual
 

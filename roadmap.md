@@ -2,15 +2,16 @@
 
 **Objetivo:** concluir uma plataforma jogável de D&D 5e (PHB 2014), com criação e evolução de personagens, combate, exploração e ferramentas do Mestre.
 
-**Frente atual:** Fase 6.10 — validação e preparação da publicação do Guerreiro.
+**Frente atual:** Fase 6.10 — aceite manual do Guerreiro publicado.
 
 **Status:** ✅ concluído no escopo indicado · 🟡 parcial/em andamento · ⬜ pendente · 🟣 publicado, aguardando aceite · ⏸️ adiado
 
-### Verificação do estado no Git — 06/12/2026
+### Verificação do estado no Git — 07/12/2026
 
 - A referência Git da ativação das extensões do Bardo foi `5d62d38cfb2631218a21fd78e9524402c06f3b85`, confirmada na `main` remota antes da publicação.
 - A base do Bárbaro está publicada; o aceite manual continua pendente.
 - A base e as extensões do Bardo estão publicadas. O aceite manual e as adjudicações assistidas pelo Mestre seguem conforme `docs/bardo-phb2014.md`.
+- Guerreiro, Campeão, Mestre da Batalha e Cavaleiro Arcano foram publicados e validados operacionalmente. O aceite manual está pendente, conforme `docs/guerreiro-publicacao.md`.
 
 ## 1. Caminho até a conclusão
 
@@ -54,7 +55,7 @@
 - [ ] **Bardo: aceite manual.**
 - [x] Guerreiro: classe base, Campeão, Mestre da Batalha e Cavaleiro Arcano nos fontes, níveis 1–20.
 - [x] Guerreiro: validação integrada e candidato isolado com [manifesto e procedimento](docs/guerreiro-publicacao.md).
-- [ ] Guerreiro: publicação integral.
+- [x] Guerreiro: publicação integral da classe base e dos três arquétipos.
 - [ ] **Guerreiro: aceite manual.**
 - [ ] Definição da sequência das classes restantes.
 - [ ] Fechamento das nove classes restantes (matriz na seção de classes; ordem ainda não definida).
@@ -218,7 +219,7 @@
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |
-| Guerreiro | 🟡 Classe base, Campeão, Mestre da Batalha e Cavaleiro Arcano implementados no escopo de `docs/guerreiro-phb2014.md` | Publicação integral e aceite manual |
+| Guerreiro | 🟣 Classe base, Campeão, Mestre da Batalha e Cavaleiro Arcano implementados e publicados no escopo de `docs/guerreiro-phb2014.md` | Aceite manual |
 | Ladino | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Mago | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Monge | 🟡 Cobertura a auditar | Fechamento mecânico |
