@@ -119,10 +119,17 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   é persistida e respeita o limite de uma manobra por ataque. A suíte isolada
   verificou alcance, crítico, falha natural, ordem das decisões e replay.
   O Chromium conferiu o seletor contextual e o card de resolução.
-- A continuidade do Mestre da Batalha começa no checkpoint de ataque de
-  arma em `weapon-inspiration.service.ts`: oferecer as manobras de acerto
-  depois de confirmar o acerto e antes do dano, reutilizando o consumo de
-  Superioridade. Restam 13 manobras e a validação integral da classe.
+- Ataque Distrativo oferece o gasto após o acerto e antes do dano. O
+  dado integra o dano da arma e dobra no crítico. Até o início do próximo
+  turno do Guerreiro, a primeira jogada de ataque de outra criatura contra
+  o alvo recebe vantagem. A mesma marca funciona para armas e magias.
+  A suíte verificou privacidade da decisão, dano suspenso, duplo envio,
+  composição com desvantagem, consumo em uma única ocorrência e expiração.
+  O Chromium conferiu a ação do card.
+- A continuidade parte da janela de Ataque Distrativo em
+  `resolveAttack` e `decideWeaponInspiration`. Generalizar a escolha para
+  Ameaçador e Derrubar e enfileirar as salvaguardas canônicas depois do
+  dano. Restam 12 manobras e a validação integral da classe.
 
 ### Cavaleiro Arcano
 

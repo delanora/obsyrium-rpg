@@ -1,3 +1,4 @@
+import { consumirAtaqueDistrativo } from '../../combat/distracting-strike.js';
 import { frightenedVisibleSource } from '../../combat/frightened-spatial.js';
 import { economyOf } from '../../shared/action-economy.js';
 import { barbarianAttackAuras } from '../../combat/barbarian-auras.js';
@@ -321,10 +322,13 @@ export async function resolveAttackDamageSpell(
       await db.combatant.update({where:{id:unit.id},data:{turnEconomy:economy}});
     }
     const closeQuarters=resolution.attack.kind==='ranged' && !!combatContext && !!casterUnit && rangedCloseQuartersDisadvantage(combatContext,casterUnit);
+    const distracoes = !frozen && combatContext && casterUnit && targetUnit
+      ? await consumirAtaqueDistrativo(db, combatContext.id, casterUnit, targetUnit) : [];
+    affectedEffects.push(...distracoes.map(efeito => efeito.target));
     const { advantage, disadvantage } = conditionAttackMode(
       currentCaster.state,
       currentTarget.state,
-      false,
+      distracoes.length > 0,
       !!(decidiuProtecao && protecao.usou) || closeQuarters || !!combatContext&&!!casterUnit&&frightenedVisibleSource(combatContext,casterUnit),
       {
         targetDodging: defense.targetDodging,

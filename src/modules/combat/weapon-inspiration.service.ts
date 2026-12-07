@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { HttpError } from '../../lib/http-error.js';
-import { resolveAttack, runCombatOperation, hideTargetStats, loadCombatById, type AttackResolutionHooks, type CombatActor } from './combat.service.js';
+import { resolveAttack, runCombatOperation, hideTargetStats, loadCombatById, publishCharacter, type AttackResolutionHooks, type CombatActor } from './combat.service.js';
 import { hasPrivateMechanicalState, hideMasterPrivateState, toCombatDto } from './combat.dto.js';
 import { weaponCheckpoint,weaponTargetHash } from './weapon-inspiration.js';
 import { consumeEntityInspirationForRoll } from '../effects/inspiration-consumption.js';
@@ -41,6 +41,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
   const response=await resolveAttack<OpportunitySettlement>(actor,checkpoint.input,{
     operationType:'weapon-inspiration-decision',operationInput,inspirationContinuation:continuation,
     cuttingWordsReceipts: checkpoint.recibos,
+    cuttingWordsResolved: checkpoint.decisao === 'distracting-strike',
     forcedReaction:!!checkpoint.opportunityId,
     onResolved,
     beforeAttack:async({db,combat})=>{
@@ -54,13 +55,18 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
       if (sourceVersion!==input.expectedVersion) throw new HttpError('A ficha mudou; atualize a decisão.',409,'CONFLICT');
       if(live.opportunityId)await assertInspiredOpportunity(db,combat,live.opportunityId,attackOperationId,live.attackerId,live.targetId);
       if (input.useInspiration) {
-        if (live.decisao === 'precision') {
+        if (live.decisao) {
           const ficha = await db.character.findUniqueOrThrow({ where: { id: live.characterId } });
-          const gasto = await gastarDadoDeSuperioridade(db, ficha, 'precision-attack');
-          continuation.inspirationDie = { sides: gasto.faces, value: gasto.dado, sign: 1 };
-          continuation.checkpoint.manobra = { id: 'precision-attack', faces: gasto.faces, dado: gasto.dado };
-          await appendCombatJournal({ combatId, actorName: ficha.name, action: 'precision-attack',
-            message: `Ataque Preciso · +${gasto.dado} (d${gasto.faces}) à jogada de ataque.` }, db);
+          const id = live.decisao === 'precision' ? 'precision-attack' : live.decisao;
+          const gasto = await gastarDadoDeSuperioridade(db, ficha, id);
+          continuation.checkpoint.manobra = { id, faces: gasto.faces, dado: gasto.dado };
+          if (live.decisao === 'precision') {
+            continuation.inspirationDie = { sides: gasto.faces, value: gasto.dado, sign: 1 };
+          }
+          const efeito = live.decisao === 'precision' ? 'à jogada de ataque' : 'ao dano da arma';
+          const nome = live.decisao === 'precision' ? 'Ataque Preciso' : 'Ataque Distrativo';
+          await appendCombatJournal({ combatId, actorName: ficha.name, action: id,
+            message: `${nome} · +${gasto.dado} (d${gasto.faces}) ${efeito}.` }, db);
           return;
         }
         const originalRoll: DiceRollDto={id:attackOperationId,actorUserId:actor.userId,clientId:null,actorName:live.attackerName,kind:'free',label:live.attackName,dice:[],bonus:0,total:live.attackTotal,advantage:false,disadvantage:false,isPrivate:false,crit:false,lucky:false,at:new Date().toISOString()};
@@ -70,6 +76,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
     },
   });
   if(movementVisual)await publishContinuationVisual(combatId,movementVisual,input.operationId);
+  if (checkpoint.decisao && input.useInspiration) await publishCharacter(checkpoint.characterId);
   await publishEffects([checkpoint.entity??{kind:'character',id:checkpoint.characterId}]);
   return response;
 }

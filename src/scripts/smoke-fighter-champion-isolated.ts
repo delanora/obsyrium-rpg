@@ -40,6 +40,7 @@ import { resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-
 import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
 import { useLegendaryAction } from '../modules/combat/legendary.service.js';
 import { decideWeaponInspiration } from '../modules/combat/weapon-inspiration.service.js';
+import { resolutionRequestsForCombat } from '../modules/combat/resolution-requests.js';
 import { pendingWeaponOperation, weaponCheckpoint } from '../modules/combat/weapon-inspiration.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
@@ -735,6 +736,76 @@ try {
   assert.equal((await resolveAttack(jogador, testeManobra)).result?.attackTotal, astuto.result!.attackTotal);
   assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 3);
   console.log('Ataque Estendido e Preciso: alcance, crítico, natural, Inspiração e recibo aprovados.');
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    inventory: [{ ...espada, quantity: 1 }], classState: { choices: { maneuvers: ['distracting-strike'] } },
+  } });
+  await prisma.character.update({ where: { id: protetor.ficha.id }, data: { classState: {} } });
+  await prisma.character.update({ where: { id: outro.ficha.id }, data: { hpCurrent: 100, hpMax: 100 } });
+  const distrair = async () => {
+    await rearmarAtaque();
+    const pedido = { ...await atacando(), attackId: 'weapon:lanca' };
+    const hpAntes = (await prisma.character.findUniqueOrThrow({ where: { id: outro.ficha.id } })).hpCurrent;
+    const preparo = await resolveAttack(jogador, pedido, { roll: () => 20 });
+    assert.equal(preparo.inspirationPending, true);
+    assert.equal((await prisma.character.findUniqueOrThrow({ where: { id: outro.ficha.id } })).hpCurrent, hpAntes);
+    const privada = await resolutionRequestsForCombat(defensorAtor, tabuleiro.id);
+    assert.ok(!privada.requests.some(card => card.inspirationDecision?.distractingStrike));
+    const dono = await resolutionRequestsForCombat(jogador, tabuleiro.id);
+    assert.ok(dono.requests.some(card => card.inspirationDecision?.distractingStrike && card.inspirationDecision.canDecide));
+    const resposta = {
+      expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
+      expectedTestVersion: 1 as const, operationId: randomUUID(), useInspiration: true,
+    };
+    await assert.rejects(decideWeaponInspiration(defensorAtor, tabuleiro.id, pedido.operationId, resposta), /Somente o dono/);
+    const [resolvido, repetido] = await Promise.all([
+      decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, resposta),
+      decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, resposta),
+    ]);
+    assert.equal(resolvido.result?.damageRolled, repetido.result?.damageRolled);
+    assert.equal(resolvido.result?.components[0]?.breakdown.parts.find(parte => parte.label === 'Ataque Distrativo')?.rolls.length, 2);
+    const marca = await prisma.effectInstance.findFirstOrThrow({ where: { sourceId: pedido.operationId, definitionId: 'feature.distracting-strike' } });
+    outrosEfeitos.push(marca.id);
+    return marca;
+  };
+  const primeiraDistracao = await distrair();
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 1);
+  await rearmarAtaque();
+  assert.equal((await resolveAttack(jogador, await atacando(), { roll: () => 1 })).result?.advantage, false);
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: primeiraDistracao.id } })).status, 'active');
+  const fonteDaDistracao = { kind: 'character' as const, id: protetor.ficha.id };
+  const raios = await prisma.spellCast.create({ data: {
+    spellId: magiaDeFixture, casterEntityKind: 'character', casterEntityId: protetor.ficha.id,
+    targets: [alvoMagico, alvoMagico, alvoMagico], combatId: tabuleiro.id, combatantId: defensor.id,
+    spellAttackBonus: 5, spellLevel: 2, castAtLevel: 2, castingTimeKind: 'action',
+    fingerprint: fixture, operationId: randomUUID(), status: 'resolving',
+  } });
+  conjuracoes.push(raios.id);
+  const sequencia = await prisma.$transaction(async db => {
+    const fonte = await loadEntity(fonteDaDistracao, db);
+    const alvo = await loadEntity(alvoMagico, db);
+    return resolveAttackDamageSpell(db, raios, { caster: fonte, assignments: [alvo, alvo, alvo] },
+      definicaoDeFixture, { roll: () => 1 });
+  });
+  assert.deepEqual(sequencia.snapshot.attacks.map(ocorrencia => ocorrencia.attack.mode), ['advantage', 'normal', 'normal']);
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: primeiraDistracao.id } })).endReason, 'consumed');
+  const segundaDistracao = await distrair();
+  await passarTurno();
+  await passarTurno();
+  await prisma.combatant.update({ where: { id: defensor.id }, data: { turnEconomy: onTurnStart(9) } });
+  const entradaAliado = {
+    ...await atacando(), attackerCombatantId: defensor.id, disadvantage: true,
+  };
+  const aliadoAtaca = await resolveAttack(defensorAtor, entradaAliado, { roll: () => 1 });
+  assert.ok(aliadoAtaca.result && !aliadoAtaca.result.advantage && !aliadoAtaca.result.disadvantage);
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: segundaDistracao.id } })).endReason, 'consumed');
+  await passarTurno();
+  const terceiraDistracao = await distrair();
+  await passarTurno();
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: terceiraDistracao.id } })).status, 'active');
+  await passarTurno();
+  await passarTurno();
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: terceiraDistracao.id } })).endReason, 'duration-expired');
+  console.log('Ataque Distrativo: decisão privada, gasto único, crítico, próximo raio e expiração aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

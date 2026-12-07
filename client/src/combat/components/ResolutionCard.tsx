@@ -214,7 +214,7 @@ export function ResolutionCard({
           : <p>D20: {decision.natural} · Total provisório: {decision.total}</p>}
         {decision.canCancel ? <button className="btn btn-small" title="Cancela sem devolver os custos já gastos." disabled={decisionBusy || busy} onClick={() => void cancelAttack()}>Cancelar ataque</button> : null}
         {decision.canDecide ? <>
-          <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(true)}>{decision.indomitable ? 'Usar Indomável' : `${decision.precision ? 'Usar Ataque Preciso' : decision.peerless ? 'Usar Perícia Inigualável' : 'Usar Inspiração'} d${decision.sides}`}</button>{' '}
+          <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(true)}>{decision.indomitable ? 'Usar Indomável' : `${decision.distractingStrike ? 'Usar Ataque Distrativo' : decision.precision ? 'Usar Ataque Preciso' : decision.peerless ? 'Usar Perícia Inigualável' : 'Usar Inspiração'} d${decision.sides}`}</button>{' '}
           <button className="btn btn-small" disabled={decisionBusy || busy} onClick={() => void decide(false)}>Continuar sem usar</button>
         </> : <p>Aguardando o jogador decidir.</p>}
         {decisionError ? <p role="alert">{decisionError}</p> : null}
