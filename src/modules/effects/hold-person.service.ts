@@ -1,3 +1,6 @@
+import { aplicarEmpurraoDaManobra } from '../combat/spatial/pushing-attack.js';
+import { CONDITION_LABELS } from '../shared/conditions.js';
+import { ABILITY_LABELS } from '../shared/dnd5e.js';
 import { conditionBlockedReason } from '../mechanical/condition-instances.js';
 import { deriveConditionEffects } from '../shared/conditions.js';
 import { barbarianProfile } from '../shared/barbarian.js';
@@ -56,6 +59,7 @@ export interface HoldPersonResult {
 
 export interface HoldPersonResolution {
   pending: PendingEffectSaveDto;
+  empurrao?: NonNullable<Awaited<ReturnType<typeof aplicarEmpurraoDaManobra>>>;
   success: boolean;
   replayed: boolean;
   target: MechanicalEntity | null;
@@ -328,6 +332,10 @@ export async function resolvePendingEffectSave(
 
   try {
     const apply = async (db: Prisma.TransactionClient) => {
+      if (initial.definitionId === 'feature.pushing-attack' && initial.groupId?.startsWith('fighter-maneuver:')) {
+        const combateId = initial.groupId.slice('fighter-maneuver:'.length);
+        await db.$queryRaw`SELECT id FROM combats WHERE id = ${combateId} FOR UPDATE`;
+      }
       await db.$queryRaw`SELECT id FROM pending_effect_saves WHERE id = ${pendingId} FOR UPDATE`;
       const row = await db.pendingEffectSave.findUnique({ where: { id: pendingId } });
       if (!row) throw new HttpError('Aplicação pendente não encontrada.', 404);
@@ -356,6 +364,7 @@ export async function resolvePendingEffectSave(
         return replayedResolution(later);
       }
 
+      let empurrao: HoldPersonResolution['empurrao'];
       let effect: EffectDto | null = null;
       let failedTargets: MechanicalEntity[] = [];
       let affectedTargets: MechanicalEntity[] = [target.entity];
@@ -386,6 +395,9 @@ export async function resolvePendingEffectSave(
         effect = own ? toEffectDto(own) : null;
       } else if(row.definitionId===PRESENCE_ID&&success){
         await presenceSaveSucceeded(db,row);
+      } else if (!success && row.definitionId === 'feature.pushing-attack') {
+        empurrao = (await aplicarEmpurraoDaManobra(db, row)) ?? undefined;
+        failedTargets = [target.entity];
       } else if (!success) {
         await finalizeStandalonePending(db, row, caster, target.entity);
         failedTargets = [target.entity];
@@ -400,6 +412,7 @@ export async function resolvePendingEffectSave(
       return {
         pending: toPendingEffectSaveDto(fresh),
         success,
+        ...(empurrao ? { empurrao } : {}),
         replayed: false,
         target: target.entity,
         caster: caster.entity,
@@ -464,7 +477,11 @@ export async function publishHoldPersonResult(
     await appendEffectLog(
       failed,
       actorName,
-      (name) => `${name} falhou na salvaguarda e ficou Paralisado — ${resolution.label}.`,
+      (name) => {
+        const condicoes = resolution.effect?.conditions.map(condicao => CONDITION_LABELS[condicao]) ?? [];
+        return name + ' falhou na salvaguarda contra ' + resolution.label +
+          (condicoes.length ? ' e recebeu ' + condicoes.join(', ') + '.' : '.');
+      },
       reservada || !!privadaNoLote,
     );
   }
@@ -472,9 +489,15 @@ export async function publishHoldPersonResult(
     await appendEffectLog(
       resolution.target,
       actorName,
-      (name) => `${name} resistiu a ${resolution.label} (salvaguarda de Sabedoria).`,
+      (name) => name + ' resistiu a ' + resolution.label + ' (salvaguarda de ' + ABILITY_LABELS[resolution.pending.ability] + ').',
       reservada,
     );
+  }
+  if (resolution.empurrao) {
+    const { publishContinuationVisual } = await import('../combat/spatial/opportunity-attack.service.js');
+    const { refreshCombatForEffects } = await import('../combat/combat.service.js');
+    await publishContinuationVisual(resolution.empurrao.combateId, resolution.empurrao.trecho, resolution.pending.id);
+    await refreshCombatForEffects();
   }
   // As pendências de TODOS os alvos mudaram (uma resolveu), então a lista é
   // republicada para cada um — sem vazar pendências privadas de NPC.

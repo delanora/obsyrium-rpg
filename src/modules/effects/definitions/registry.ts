@@ -48,6 +48,8 @@ export const EFFECT_DEFINITIONS: Record<string, EffectDefinition> = {
     requiresConcentration: false, maxTargets: 1, modifiers: () => [], conditions: () => [], turnTriggers: () => [] },
   'feature.menacing-attack': { definitionId: 'feature.menacing-attack', label: 'Ataque Ameaçador',
     requiresConcentration: false, maxTargets: 1, modifiers: () => [], conditions: () => ['frightened'], turnTriggers: () => [] },
+  'feature.pushing-attack': { definitionId: 'feature.pushing-attack', label: 'Ataque de Empurrão',
+    requiresConcentration: false, maxTargets: 1, modifiers: () => [], conditions: () => [], turnTriggers: () => [] },
   'feature.trip-attack': { definitionId: 'feature.trip-attack', label: 'Ataque de Derrubar',
     requiresConcentration: false, maxTargets: 1, modifiers: () => [], conditions: () => ['prone'], turnTriggers: () => [] },
   'feature.bard.countercharm':{definitionId:'feature.bard.countercharm',label:'Contra-encanto',requiresConcentration:false,maxTargets:1,modifiers:()=>[],conditions:()=>[],turnTriggers:()=>[]},

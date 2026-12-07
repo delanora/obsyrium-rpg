@@ -64,6 +64,7 @@ export function ResolutionCard({
   const decisionIds = useRef({ use: createOperationId(), skip: createOperationId() });
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
+  const [empurrarPes, definirEmpurrarPes] = useState(15);
   const [alvosAdicionais, definirAlvosAdicionais] = useState<Record<string, string>>({});
   const [atributoDaCd, definirAtributoDaCd] = useState<'' | 'strength' | 'dexterity'>('');
   const decision = card.inspirationDecision;
@@ -99,7 +100,7 @@ export function ResolutionCard({
     try {
       const path = decision.magicCastId ? `/api/combat/magic-inspiration/${decision.combatId}/${decision.magicCastId}/decide` : decision.weaponOperationId ? `/api/combat/weapon-inspiration/${decision.combatId}/${decision.weaponOperationId}/decide` : decision.saveId ? `/api/combat/effect-saves/${decision.saveId}/inspiration` : `/api/combat/${decision.combatId}/tests/${card.requestedTest!.id}/${decision.peerless?'peerless':'inspiration'}`;
       const ids = decision.indomitable ? idsIndomavel.current : decisionIds.current;
-      await api(path, { method: 'POST', body: { useInspiration, ...(manobra ? { manobra, ...(atributoDaCd ? { atributoDaCd } : {}), ...(alvosAdicionais[manobra] ? { alvoSecundarioId: alvosAdicionais[manobra] } : {}) } : {}), expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId||decision.npc) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? ids.use : ids.skip } });
+      await api(path, { method: 'POST', body: { useInspiration, ...(manobra ? { manobra, ...(manobra === 'pushing-attack' ? { empurrarPes } : {}), ...(atributoDaCd ? { atributoDaCd } : {}), ...(alvosAdicionais[manobra] ? { alvoSecundarioId: alvosAdicionais[manobra] } : {}) } : {}), expectedTestVersion: decision.version ?? card.requestedTest!.version, expectedVersion: decision.characterVersion, ...((decision.weaponOperationId || decision.magicCastId||decision.npc) ? {expectedCombatVersion:decision.combatVersion} : {}), operationId: useInspiration ? ids.use : ids.skip } });
       notifyResolutionRequestsChanged();
     } catch (error) { setDecisionError(error instanceof Error ? error.message : 'Não foi possível concluir.'); notifyResolutionRequestsChanged(); }
     finally { decisionFlight.current = false; setDecisionBusy(false); }
@@ -232,6 +233,15 @@ export function ResolutionCard({
                   onChange={evento => definirAlvosAdicionais(prev => ({ ...prev, [opcao.id]: evento.target.value }))}>
                   <option value="">Escolha uma criatura</option>
                   {opcao.alvos.map(alvo => <option key={alvo.id} value={alvo.id}>{alvo.nome}</option>)}
+                </select>
+              </label>}
+              {opcao.id === 'pushing-attack' && <label>Distância do empurrão{' '}
+                <select aria-label="Distância do empurrão" value={empurrarPes} disabled={decisionBusy || busy}
+                  onChange={evento => definirEmpurrarPes(Number(evento.target.value))}>
+                  <option value={15}>4,5 m</option>
+                  <option value={10}>3 m</option>
+                  <option value={5}>1,5 m</option>
+                  <option value={0}>Só o dano</option>
                 </select>
               </label>}
               <button className="btn btn-small" disabled={decisionBusy || busy || Boolean(opcao.alvos && !alvosAdicionais[opcao.id])}

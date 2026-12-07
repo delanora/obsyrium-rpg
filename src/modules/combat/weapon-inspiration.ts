@@ -1,5 +1,5 @@
 import { REACOES_DE_RESPOSTA } from './reaction-kinds.js';
-import { manobraDeAcertoSchema, type ManobraDeAcerto } from '../shared/manobras-de-acerto.js';
+import { alcanceDoEmpurraoSchema, manobraDeAcertoSchema, type ManobraDeAcerto } from '../shared/manobras-de-acerto.js';
 import {entitySchema,type MechanicalEntity} from '../shared/conditions.js';
 import {pendingSharedWords} from '../spells/execution/shared-damage-words.js';
 import {pendingWordsOperation,pendingWordsTest} from './cutting-words-checkpoint.js';
@@ -32,7 +32,7 @@ export interface WeaponInspirationCheckpoint {
   effectDice: { sides: number; value: number; sign: 1 | -1 }[]; effectBonusTotal: number;
   ammoBonus: { attackBonus: number; damageBonus: number }; targetArmorClass: number; critThreshold: number;
   attackTotal: number;
-  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'feinting-attack' | 'riposte' | ManobraDeAcerto; faces: number; dado: number; cd?: number; alvoSecundarioId?: string };
+  manobra?: { id: 'lunging-attack' | 'precision-attack' | 'feinting-attack' | 'riposte' | ManobraDeAcerto; faces: number; dado: number; cd?: number; alvoSecundarioId?: string; empurrarPes?: number };
   decisao?: 'precision' | 'distracting-strike' | 'on-hit';
   manobrasDeAcerto?: ManobraDeAcerto[];
   alvosDeAtaqueAmplo?: { id: string; nome: string }[];
@@ -40,7 +40,7 @@ export interface WeaponInspirationCheckpoint {
   recibos?: string[];
 }
 const checkpointSchema=z.object({
-  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack','feinting-attack','riposte']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional(),alvoSecundarioId:z.string().min(1).optional()}).optional(),
+  manobra:z.object({id:z.union([z.enum(['lunging-attack','precision-attack','feinting-attack','riposte']),manobraDeAcertoSchema]),faces:z.number().int(),dado:z.number().int(),cd:z.number().int().optional(),alvoSecundarioId:z.string().min(1).optional(),empurrarPes:alcanceDoEmpurraoSchema.optional()}).optional(),
   decisao:z.enum(['precision','distracting-strike','on-hit']).optional(),
   manobrasDeAcerto: z.array(manobraDeAcertoSchema).optional(),
   alvosDeAtaqueAmplo: z.array(z.object({ id: z.string(), nome: z.string() })).optional(),

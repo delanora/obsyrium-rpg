@@ -1,3 +1,4 @@
+import { origemDoEmpurrao } from './spatial/pushing-attack.js';
 import type { Prisma } from '@prisma/client';
 import { endEffectInstances } from '../effects/effect-lifecycle.js';
 import { MANOBRAS_DE_ACERTO, type ManobraDeAcerto } from '../shared/manobras-de-acerto.js';
@@ -13,12 +14,13 @@ const entidadeDoAlvo = (alvo: CombatantSourced) => alvo.characterId
 
 export async function abrirSalvaguardaDeManobra(
   db: Prisma.TransactionClient, combate: CombatSourced, fonte: CombatantSourced, alvo: CombatantSourced,
-  manobra: ManobraDeAcerto, cd: number, operationId: string, autorId: string,
+  manobra: ManobraDeAcerto, cd: number, operationId: string, autorId: string, empurrarPes = 15,
 ) {
   const habilidade = MANOBRAS_DE_ACERTO[manobra];
   if (!fonte.characterId || !habilidade.salvaguarda) return null;
   const tamanho = effectiveSizeOf(alvo.baseSize ?? 'medium');
-  if (manobra === 'trip-attack' && (tamanho === 'huge' || tamanho === 'gargantuan')) return null;
+  if ((manobra === 'trip-attack' || manobra === 'pushing-attack') && (tamanho === 'huge' || tamanho === 'gargantuan')) return null;
+  if (manobra === 'pushing-attack' && empurrarPes === 0) return null;
   const entidade = entidadeDoAlvo(alvo);
   await db.pendingEffectSave.create({ data: {
     definitionId: `feature.${manobra}`, groupId: grupo(combate.id),
@@ -26,7 +28,9 @@ export async function abrirSalvaguardaDeManobra(
     targetEntityKind: entidade.kind, targetEntityId: entidade.id, ability: habilidade.salvaguarda, dc: cd,
     operationId: `maneuver:${operationId}`, fingerprint: operationId, createdBy: autorId,
     visibility: entidade.kind === 'character' ? 'public' : 'private',
-    resolutionSnapshot: { turnoDaManobra: combate.turnSequence ?? 0 },
+    resolutionSnapshot: { turnoDaManobra: combate.turnSequence ?? 0,
+      ...(manobra === 'pushing-attack' ? { empurrao: { pes: empurrarPes, origem: origemDoEmpurrao(fonte, alvo) } } : {}),
+    },
   } });
   return entidade;
 }

@@ -238,6 +238,7 @@ export function evaluateMovementForState(
   combatant: CombatantSourced,
   path: readonly SpatialPosition2D[],
   revealBlockers: boolean,
+  opcoes: { forcado?: true } = {},
 ): MovementPathEvaluation {
   const participants = participantsOf(combat);
   const mover =
@@ -255,17 +256,17 @@ export function evaluateMovementForState(
     mover,
     others: participants.filter((item) => item.combatantId !== combatant.id),
     path,
-    prone: deriveConditionEffects(combatantMechanicalState(combatant)).prone,
-    movementRemainingFeet: remainingMovementFeet(
+    prone: !opcoes.forcado && deriveConditionEffects(combatantMechanicalState(combatant)).prone,
+    movementRemainingFeet: opcoes.forcado ? Number.MAX_SAFE_INTEGER : remainingMovementFeet(
       economy.movementBudget,
       economy.movementUsed,
     ),
-    speedZero: effectiveSpeedOf(combatant) <= 0,
-    terrain: sceneMovementTerrain(effectiveSceneConfigOf(combat).difficultTerrainCells),
+    speedZero: !opcoes.forcado && effectiveSpeedOf(combatant) <= 0,
+    terrain: sceneMovementTerrain(opcoes.forcado ? [] : effectiveSceneConfigOf(combat).difficultTerrainCells),
     obstacles: (combat.scene?.obstacles ?? []).map(obstacleDtoOf),
     revealBlockers,
   });
-  const fearStep=evaluation.legal?frightenedApproachStep(combat,combatant,path):null;
+  const fearStep=!opcoes.forcado&&evaluation.legal?frightenedApproachStep(combat,combatant,path):null;
   if(fearStep!==null)return {...evaluation,status:'blocked',legal:false,affordable:false,reason:'Amedrontado: aproximação voluntária da fonte.',blocker:{code:'MOVEMENT_FRIGHTENED_APPROACH',stepIndex:fearStep,combatantId:null,combatantName:null}};
   return evaluation;
 }

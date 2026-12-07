@@ -1139,6 +1139,38 @@ try {
   assert.equal(await amplo(50), 0);
   assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 2);
   console.log('Ataque Amplo: seleção espacial, CA secundária, dano isolado, privacidade e replay aprovados.');
+  await prisma.character.update({ where: { id: ficha.id }, data: { classState: { choices: { maneuvers: ['pushing-attack'] } } } });
+  const empurrar = async (pes: 0 | 5 | 10 | 15, total: number) => {
+    await prisma.combatant.update({ where: { id: aliado.id }, data: {
+      spatialPosition: { xFeet: 10, yFeet: 5 }, turnEconomy: { ...onTurnStart(9), movementUsed: 3 },
+    } });
+    await rearmarAtaque();
+    const pedido = { ...await atacando(), attackId: 'weapon:lanca' };
+    assert.equal((await resolveAttack(jogador, pedido, { roll: () => 20 })).inspirationPending, true);
+    const d = await decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, {
+      expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
+      expectedTestVersion: 1, operationId: randomUUID(), useInspiration: true,
+      manobra: 'pushing-attack', empurrarPes: pes,
+    });
+    assert.ok(d.result?.components[0]?.breakdown.parts.some(parte => parte.label === 'Ataque de Empurrão'));
+    const pendencia = await prisma.pendingEffectSave.findUnique({ where: { operationId: `maneuver:${pedido.operationId}` } });
+    if (!pes) { assert.equal(pendencia, null); return null; }
+    assert.equal(pendencia?.ability, 'strength');
+    const resolucao = await resolvePendingEffectSave(pendencia!.id, total);
+    assert.equal((await resolvePendingEffectSave(pendencia!.id, total)).replayed, true);
+    return resolucao;
+  };
+  const antesEmpurrao = await prisma.reactionOpportunity.count({ where: { combatId: tabuleiro.id } });
+  assert.equal((await empurrar(15, 30))?.empurrao, undefined);
+  const forcado = await empurrar(15, 0);
+  assert.deepEqual(forcado?.empurrao?.trecho.to, { xFeet: 25, yFeet: 5 });
+  assert.deepEqual((await prisma.combatant.findUniqueOrThrow({ where: { id: aliado.id } })).spatialPosition, { xFeet: 25, yFeet: 5 });
+  await prisma.combatant.update({ where: { id: defensor.id }, data: { spatialPosition: { xFeet: 20, yFeet: 5 } } });
+  assert.deepEqual((await empurrar(15, 0))?.empurrao?.trecho.to, { xFeet: 15, yFeet: 5 });
+  assert.equal(await empurrar(0, 0), null);
+  assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: aliado.id } })).turnEconomy).movementUsed, 3);
+  assert.equal(await prisma.reactionOpportunity.count({ where: { combatId: tabuleiro.id } }), antesEmpurrao);
+  console.log('Ataque de Empurrão: distância escolhida, salvaguarda, obstrução, zero gasto e ausência de reação aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

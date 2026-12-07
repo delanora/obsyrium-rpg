@@ -2536,6 +2536,7 @@ export async function resolveAttack<TReaction = never>(
     if (hit && manobraResolvida.success && manobra && 'cd' in manobra && manobra.cd !== undefined) {
       const alvoDaManobra = await abrirSalvaguardaDeManobra(
         db, combat, attacker, target, manobraResolvida.data, manobra.cd, input.operationId, actor.userId,
+        'empurrarPes' in manobra ? manobra.empurrarPes : undefined,
       );
       if (alvoDaManobra) salvaguardasDeManobras.push(alvoDaManobra);
     }

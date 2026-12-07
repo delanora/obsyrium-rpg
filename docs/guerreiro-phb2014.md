@@ -175,9 +175,16 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
   criaturas ocultas. Cenas sem distâncias confirmadas pelo grid exigem
   resolução do Mestre na mesa. O smoke e o Chromium verificaram a escolha,
   o dano isolado, a comparação da CA e o replay.
-- Próximo ponto de continuidade: integrar Ataque de Empurrão a
-  `abrirSalvaguardaDeManobra` e ao resolvedor espacial de trajetória.
-  Restam quatro manobras, o desarme com Vínculo e a validação integral.
+- Ataque de Empurrão soma o dado ao acerto e abre salvaguarda de
+  Força para alvos Grandes ou menores. O Guerreiro escolhe o deslocamento
+  em metros, até 4,5 m. Na falha o servidor usa o mesmo motor de geometria
+  para deslocar o alvo, preservando seu saldo de Movimento e sem provocar
+  ataques de oportunidade. O Mestre adjudica cena sem grid ou quando a
+  posição mudou durante a salvaguarda. Desníveis interrompem o trajeto
+  automático no último ponto seguro. Smoke e Chromium passaram.
+- Próximo ponto de continuidade: ligar `comandar` à abertura e resolução
+  de ataque na fila de Reações. Restam Ataque de Comando, Ataque Manobrado
+  e Ataque Desarmante, incluindo Vínculo com Arma, além da validação integral.
 
 ### Cavaleiro Arcano
 
