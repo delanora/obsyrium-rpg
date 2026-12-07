@@ -35,6 +35,9 @@ import { FIRE_BOLT_DEFINITION } from '../modules/spells/execution/damage-cantrip
 import { magicProtectionCheckpoint } from '../modules/spells/execution/magic-inspiration-checkpoint.js';
 import { loadEntity } from '../modules/mechanical/mechanical.service.js';
 import { parseSpellResolutionSnapshot } from '../modules/spells/execution/spell-resolution-snapshot.js';
+import { resolveOpportunityAttack } from '../modules/combat/spatial/opportunity-attack.service.js';
+import { legendaryUseSchema } from '../modules/combat/combat.schema.js';
+import { useLegendaryAction } from '../modules/combat/legendary.service.js';
 
 const repertorioArcano = (classLevel: number, magias: string[]) => validateSpellbook({
   classKey: 'fighter',
@@ -632,6 +635,59 @@ try {
   assert.equal(resMagico.attacks[1].attack.mode, 'disadvantage');
   assert.equal(resMagico.attacks[2].attack.mode, 'normal');
   console.log('Proteção mágica: três raios, decisão anterior ao d20, continuação e replay aprovados.');
+  await prisma.combatant.update({ where: { id: defensor.id }, data: { turnEconomy: onTurnStart(9) } });
+  await prisma.combatant.update({ where: { id: npcAliado.id }, data: {
+    spatialVisibility: 'public', sideKey: 'inimigos', turnEconomy: onTurnStart(9),
+  } });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { sideKey: 'mesa', turnEconomy: onTurnStart(9) } });
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 2 } });
+  const movimento = await prisma.movementIntent.create({ data: {
+    combatId: tabuleiro.id, combatantId: aliado.id, checkpoint: { xFeet: 10, yFeet: 5 },
+    remainingPath: [{ xFeet: 5, yFeet: 10 }], operationId: randomUUID(), fingerprint: fixture,
+  } });
+  const oa = await prisma.reactionOpportunity.create({ data: {
+    combatId: tabuleiro.id, movementIntentId: movimento.id, moverCombatantId: aliado.id, reactorCombatantId: npcAliado.id,
+    reachFeet: 5, options: [{ id: 'unarmed', attackId: 'unarmed', label: 'Desarmado', description: '', reachFeet: 5 }],
+    visibilityStatus: 'known-visible',
+  } });
+  const entradaOA = { expectedVersion: await versaoMagica(), operationId: randomUUID(), attackId: 'unarmed' };
+  assert.equal((await resolveOpportunityAttack(ator, tabuleiro.id, oa.id, entradaOA)).protectionPending, true);
+  assert.equal((await prisma.movementIntent.findUniqueOrThrow({ where: { id: movimento.id } })).status, 'pending-reaction');
+  const [oitava] = await cardsProtecao(defensorAtor, tabuleiro.id, await versaoMagica());
+  await decidirProtecao(defensorAtor, { ...respostaProtecao, opportunityId: oitava.id,
+    expectedVersion: await versaoMagica(), operationId: randomUUID() });
+  const resultadoOA = await resolveOpportunityAttack(ator, tabuleiro.id, oa.id, entradaOA);
+  assert.equal(resultadoOA.result?.disadvantage, true);
+  assert.equal(resultadoOA.reaction?.opportunityId, oa.id);
+  assert.equal((await prisma.movementIntent.findUniqueOrThrow({ where: { id: movimento.id } })).status, 'committed');
+
+  await prisma.creature.update({ where: { id: npc.id }, data: {
+    legendaryActionsMax: 2, abilities: [{ id: 'golpe-lendario', name: 'Golpe lendário',
+      cost: 'legendary', execution: 'legendary-attack', legendaryCost: 1, legendaryAttackId: 'golpe' }],
+    attacks: [{ id: 'golpe', name: 'Golpe NPC', attackBonus: 5, reachFeet: 10,
+      damage: { count: 1, sides: 4, bonus: 0, type: 'Concussão' } }],
+  } });
+  await prisma.combatant.update({ where: { id: defensor.id }, data: { turnEconomy: onTurnStart(9) } });
+  const janelaId = randomUUID();
+  const ultimoTabuleiro = await prisma.combat.findUniqueOrThrow({ where: { id: tabuleiro.id } });
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { legendaryWindow: {
+    id: janelaId, turnSequence: ultimoTabuleiro.turnSequence, outgoingId: aliado.id,
+    candidateIds: [npcAliado.id], decidedIds: [],
+  } } });
+  const ataqueLendario = legendaryUseSchema.parse({ combatId: tabuleiro.id, expectedVersion: await versaoMagica(),
+    operationId: randomUUID(), windowId: janelaId, combatantId: npcAliado.id, abilityId: 'golpe-lendario',
+    targetCombatantId: aliado.id });
+  const pendenteLendario = await useLegendaryAction(ator, ataqueLendario);
+  assert.ok('protectionPending' in pendenteLendario && pendenteLendario.protectionPending);
+  const gastoLendario = async () => ((await prisma.combatant.findUniqueOrThrow({ where: { id: npcAliado.id } }))
+    .legendaryState as { used?: number }).used ?? 0;
+  assert.equal(await gastoLendario(), 0);
+  const [cardLendario] = await cardsProtecao(defensorAtor, tabuleiro.id, await versaoMagica());
+  await decidirProtecao(defensorAtor, { ...respostaProtecao, opportunityId: cardLendario.id,
+    expectedVersion: await versaoMagica(), operationId: randomUUID() });
+  assert.equal(await gastoLendario(), 1);
+  assert.ok('result' in (await useLegendaryAction(ator, ataqueLendario)));
+  console.log('Proteção especial: retomada de movimento e custo de ataque lendário aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   delete SPELL_EXECUTION_DEFINITIONS[magiaDeFixture];

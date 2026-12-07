@@ -20,7 +20,9 @@ import {
   emitMovementVisual,
   loadCombatById,
   resolveAttack,
+  type ProtectionAttackContinuation,
 } from '../combat.service.js';
+import { aguardarProtecao } from '../protection.service.js';
 import {
   combatantDeathState,
   combatantMechanicalState,
@@ -649,6 +651,7 @@ export interface OpportunityResolutionResult {
   result: Awaited<ReturnType<typeof resolveAttack>>['result'];
   reaction?: OpportunitySettlement;
   inspirationPending?: boolean;
+  protectionPending?: boolean;
 }
 
 /**
@@ -819,7 +822,7 @@ export async function resolveOpportunityAttack(
   combatId: string,
   opportunityId: string,
   input: OpportunityResolutionInput,
-  options:{roll?:AttackRollSource}={},
+  options: { roll?: AttackRollSource; protection?: ProtectionAttackContinuation } = {},
 ): Promise<OpportunityResolutionResult> {
   const row = await prisma.reactionOpportunity.findUnique({ where: { id: opportunityId } });
   if (!row || row.combatId !== combatId) {
@@ -839,12 +842,15 @@ export async function resolveOpportunityAttack(
       attackId: input.attackId,
     },
     {
-      operationType: row.kind === 'barbarian-retaliation' ? 'barbarian-retaliation' : 'opportunity-attack',
+      ...options.protection,
+      operationType: options.protection ? 'protection-resume'
+        : row.kind === 'barbarian-retaliation' ? 'barbarian-retaliation' : 'opportunity-attack',
+      protectionSpecial: { kind: 'opportunity', opportunityId },
       roll:options.roll,
       // Consome a REAÇÃO, nunca Ação/Ação Bônus; fora do próprio turno é válido.
       forcedReaction: true,
       inspirationOpportunityId:opportunityId,
-      onInspirationPending:async db=>{await db.reactionOpportunity.update({where:{id:opportunityId},data:{resolution:{kind:'attack-inspiration',operationId:input.operationId,attackId:input.attackId}}});},
+      onInspirationPending:async db=>{await db.reactionOpportunity.update({where:{id:opportunityId},data:{resolution:{kind:'attack-inspiration',operationId:options.protection?.operationInput.operationId??input.operationId,attackId:input.attackId}}});},
       beforeAttack: async ({ db, combat }) => {
         await assertOpportunityActionable(db, combat, actor, opportunityId, input.attackId);
       },
@@ -861,6 +867,7 @@ export async function resolveOpportunityAttack(
     result: response.result,
     ...(response.reaction ? {reaction:response.reaction} : {}),
     ...(response.inspirationPending ? {inspirationPending:true} : {}),
+    ...(response.protectionPending ? {protectionPending:true} : {}),
   };
 }
 
@@ -948,6 +955,7 @@ async function runOpportunityOperation(
         }
         const combat = await loadCombatById(input.combatId, db);
         await assertNoPendingWeapon(db,combat.id);
+        await aguardarProtecao(db, combat.id);
         const window = await db.reactionOpportunity.findUnique({where: {id: input.opportunityId}});
         if (window?.spellCastId) throw new HttpError('Resolva a magia antes de encerrar esta Reação.', 409, 'OPPORTUNITY_SPELL_RESOLVING');
         const response = await apply(db, combat, (segment) => {

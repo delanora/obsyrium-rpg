@@ -26,7 +26,7 @@ import { validateParticipantPositions } from './participants-position.js';
 import { deriveConditionEffects, effectiveSpeed, effectiveMaxHp, conditionAttackMode, mechanicalStateOf } from '../shared/conditions.js';
 import { publishEffects } from '../effects/effects.service.js';
 import { expirarGolpesMisticos, registrarGolpeMistico } from './eldritch-strike.js';
-import { abrirProtecao, aguardarProtecao, operacaoPermitidaDuranteProtecao } from './protection.service.js';
+import { abrirProtecao, aguardarProtecao, operacaoPermitidaDuranteProtecao, type AtaqueEspecialProtegido } from './protection.service.js';
 import { rollSelectedOptional } from '../dice/effect-optional.js';
 import {
   effectArmorClassBonuses,
@@ -565,8 +565,8 @@ export async function runCombatOperation<T extends { combat: CombatDto }>(
       const combat = await loadCombatById(input.combatId, db);
       if (!operacaoPermitidaDuranteProtecao(type)) await aguardarProtecao(db, combat.id);
       if (!['weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) await assertNoPendingWeapon(db,combat.id);
-      if(!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
-      if (!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
+      if(!operacaoPermitidaDuranteProtecao(type)&&!['opportunity-attack','barbarian-retaliation','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)&&await db.reactionOpportunity.count({where:{combatId:combat.id,kind:'barbarian-retaliation',status:'pending'}}))throw new HttpError('Aguarde a decisão de Retaliação.',409,'BARBARIAN_REACTION_PENDING');
+      if (!operacaoPermitidaDuranteProtecao(type)&&!['next-turn','legendary-use','legendary-pass','legendary-config','hostility-decision','duel-decision','weapon-inspiration-decision','magic-inspiration-decision','cutting-words-decision','cutting-words-test-decision','cutting-words-magic-decision','combat-inspiration-decision','npc-inspiration-test-decision'].includes(type)) assertLegendaryTurnOpen(combat.legendaryWindow);
       const response = await apply(db, combat);
       await db.combatOperation.create({ data: {
         combatId: combat.id, operationId: input.operationId, fingerprint,
@@ -1657,9 +1657,13 @@ export interface AttackResolutionOptions<TReaction>
   legendaryAction?: boolean;
   operationInput?: CombatOperationInput;
   protectionChoice?: (input: { db: Prisma.TransactionClient; combat: CombatSourced }) => Promise<boolean>;
+  protectionSpecial?: AtaqueEspecialProtegido;
+  commitBeforeD20?: AttackResolutionHooks<TReaction>['beforeAttack'];
   /** Continuação interna; nunca aceita pelo schema HTTP. */
   inspirationContinuation?: { operationId: string; checkpoint: WeaponInspirationCheckpoint; inspirationDie?: { sides: number; value: number; sign: 1 | -1 } };
 }
+export type ProtectionAttackContinuation = Required<Pick<AttackResolutionOptions<never>,
+  'operationInput' | 'cuttingWordsReceipts' | 'protectionChoice'>>;
 
 export async function resolveAttack<TReaction = never>(
   actor: CombatActor,
@@ -1842,12 +1846,14 @@ export async function resolveAttack<TReaction = never>(
         }
       }
     }
-    if (!continuation && !options.protectionChoice && !options.forcedReaction && !options.legendaryAction &&
-        !options.onResolved && await abrirProtecao(db, combat,
-          { kind: 'weapon', parentId: input.operationId, autor: actor, ataque: input }, attacker, target)) {
+    if (!continuation && !options.protectionChoice &&
+        (options.protectionSpecial || (!options.forcedReaction && !options.legendaryAction && !options.onResolved)) &&
+        await abrirProtecao(db, combat, { kind: 'weapon', parentId: input.operationId, autor: actor, ataque: input,
+          ...(options.protectionSpecial ? { especial: options.protectionSpecial } : {}) }, attacker, target)) {
       return { combat: toCombatDto(combat, actor.role), result: null, protectionPending: true };
     }
     const protegida = options.protectionChoice ? await options.protectionChoice({ db, combat }) : false;
+    if (options.commitBeforeD20) await options.commitBeforeD20({ db, combat });
     if (!continuation && input.prepared)
       await appendEconomyLog(db, combat, attacker, 'Executou ataque preparado usando Reação; gatilho confirmado manualmente.', 'prepared-attack');
     if (!continuation) economy.attacksAttempted++;
@@ -2407,7 +2413,7 @@ export async function resolveAttack<TReaction = never>(
     };
 
     if (continuation) await db.combatOperation.update({where:{combatId_operationId:{combatId:combat.id,operationId:continuation.operationId}},data:{snapshot:{combat:actor.role==='MASTER'?dto:hideMasterPrivateState(dto),result,weaponTargetId:target.id,...(reaction===undefined?{}:{reaction})} as unknown as Prisma.InputJsonValue}});
-    for(const id of options.cuttingWordsReceipts??[])if(id!==continuation?.operationId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId:id},data:{snapshot:{combat:hideMasterPrivateState(dto),result,weaponTargetId:target.id} as unknown as Prisma.InputJsonValue}});
+    for(const id of options.cuttingWordsReceipts??[])if(id!==continuation?.operationId)await db.combatOperation.updateMany({where:{combatId:combat.id,operationId:id},data:{snapshot:{combat:hideMasterPrivateState(dto),result,weaponTargetId:target.id,...(reaction===undefined?{}:{reaction})} as unknown as Prisma.InputJsonValue}});
     return {
       combat: actor.role === 'MASTER' ? dto : hideMasterPrivateState(dto),
       result,

@@ -11,6 +11,7 @@ import { combatantCanReact, combatantMechanicalState, hideMasterPrivateState, to
 import { loadCombatById } from './combat-load.js';
 import { replayCombatOperation, resolveAttack, runCombatOperation, type CombatActor } from './combat.service.js';
 import { combatOperationSchema, type AttackInput } from './combat.schema.js';
+import type { legendaryUseSchema } from './combat.schema.js';
 import { parseStoredPosition } from './spatial/occupied-space.js';
 import { reactionVisibilityAt } from './spatial/opportunity-openers.js';
 import { evaluateEntityDistance, combatSpatialIndex } from './spatial/spatial-distance.service.js';
@@ -25,8 +26,12 @@ export const protectionDecisionSchema = combatOperationSchema.extend({
   action: z.enum(['use', 'decline', 'confirm', 'cancel']),
 });
 
+export type AtaqueEspecialProtegido =
+  | { kind: 'opportunity'; opportunityId: string }
+  | { kind: 'legendary'; input: z.infer<typeof legendaryUseSchema> };
+
 type Pendencia = { parentId: string; alvoId: string; turno: number } & (
-  { kind: 'weapon'; ataque: AttackInput; autor: CombatActor } |
+  { kind: 'weapon'; ataque: AttackInput; autor: CombatActor; especial?: AtaqueEspecialProtegido } |
   { kind: 'magic'; castId: string; indice: number }
 );
 function detalhes(row: ReactionOpportunity): Pendencia {
@@ -172,11 +177,21 @@ export async function decidirProtecao(actor: CombatActor, input: z.infer<typeof 
   const ultimaRecusa = input.action === 'decline' && await prisma.reactionOpportunity.count({ where: grupoDeReacoes }) === 1;
   const continuar = input.action === 'use' || ultimaRecusa;
   if (continuar && pendencia.kind === 'weapon') {
-    await resolveAttack(pendencia.autor, pendencia.ataque, {
-      operationType: retomada, operationInput: operaRetomada,
+    const continuacao = {
+      operationInput: operaRetomada,
       cuttingWordsReceipts: [parentId],
-      protectionChoice: ({ db, combat }) => atualizar(db, combat, true),
-    });
+      protectionChoice: ({ db, combat }: { db: Prisma.TransactionClient; combat: CombatSourced }) => atualizar(db, combat, true),
+    };
+    if (pendencia.especial?.kind === 'opportunity') {
+      const { resolveOpportunityAttack } = await import('./spatial/opportunity-attack.service.js');
+      await resolveOpportunityAttack(pendencia.autor, input.combatId, pendencia.especial.opportunityId,
+        pendencia.ataque, { protection: continuacao });
+    } else if (pendencia.especial?.kind === 'legendary') {
+      const { useLegendaryAction } = await import('./legendary.service.js');
+      await useLegendaryAction(pendencia.autor, pendencia.especial.input, { protection: continuacao });
+    } else {
+      await resolveAttack(pendencia.autor, pendencia.ataque, { operationType: retomada, ...continuacao });
+    }
     return dtoAtual();
   }
   const magia = pendencia.kind === 'magic' && continuar ? await import('../spells/execution/magic-protection.js') : null;

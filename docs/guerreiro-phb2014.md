@@ -71,7 +71,8 @@ O convite reservado para efeitos e solicitações passou nas regressões HTTP
 de efeito (48), teste solicitado (39), dano (39) e Inspiração de NPC (50).
 Chromium conferiu o card redigido, a recusa e o layout móvel.
 
-Proteção em ataques comuns com arma, ataques preparados e ataques mágicos abre um card
+Proteção em ataques com arma, ataques preparados, ataques de oportunidade,
+Retaliação, ataques lendários e ataques mágicos abre um card
 persistido antes do d20. O servidor verifica o estilo adquirido, escudo,
 Reação, visão e os 5 pés até a criatura protegida. O Mestre adjudica os
 fatos incertos. A aceitação gasta uma Reação e a recusa preserva o saldo.
@@ -80,8 +81,8 @@ oculta de NPC, replay, Paladino e Chromium. Em magia com vários raios, a
 decisão pertence a uma ocorrência. A recusa permite reagir a um raio
 seguinte e uma ocorrência concluída conserva seus dados após a retomada.
 As regressões de múltiplos ataques e de conjuradores NPC do Bardo somaram
-55 verificações. O próximo ponto para ataques de arma com continuação
-especial é `resolveOpportunityAttack` e `useLegendaryAction`.
+55 verificações. O smoke de ataques especiais também conferiu a retomada
+do movimento e a cobrança de Ação Lendária somente após a decisão.
 
 ### Fundamentos do Mestre da Batalha
 

@@ -7,7 +7,7 @@ import { legendaryStateOf, legendaryWindowOf } from '../shared/legendary-actions
 import { deathBlocksActions } from '../shared/death.js';
 import { deriveConditionEffects, mechanicalStateOf } from '../shared/conditions.js';
 import { combatantDeathState, combatantMechanicalState, toCombatDto, type CombatSourced, type CombatantSourced } from './combat.dto.js';
-import { appendEconomyLog, loadCombatById, resolveAttack, runCombatOperation, replayCombatOperation, type CombatActor } from './combat.service.js';
+import { appendEconomyLog, loadCombatById, resolveAttack, runCombatOperation, replayCombatOperation, type CombatActor, type ProtectionAttackContinuation } from './combat.service.js';
 import type { legendaryUseSchema, legendaryPassSchema, legendarySurpriseSchema } from './combat.schema.js';
 
 export function canUseLegendary(unit:CombatantSourced):boolean {
@@ -23,13 +23,14 @@ function requireWindow(combat:CombatSourced,id:string,unitId:string) {
  if(!window||window.id!==id||window.turnSequence!==combat.turnSequence||!window.candidateIds.includes(unitId)||window.decidedIds.includes(unitId))throw new HttpError('Esta janela lendária já foi decidida ou não está disponível.',409,'LEGENDARY_WINDOW_INVALID');
  return window;
 }
-async function chargeLegendary(db:Prisma.TransactionClient,combat:CombatSourced,input:z.infer<typeof legendaryUseSchema>) {
+async function chargeLegendary(db:Prisma.TransactionClient,combat:CombatSourced,input:z.infer<typeof legendaryUseSchema>, confirmarCusto = true) {
  const window=requireWindow(combat,input.windowId,input.combatantId);
  const unit=combat.combatants.find(c=>c.id===input.combatantId);
  const ability=creatureAbilitiesOf(unit?.creature?.abilities).find(a=>a.id===input.abilityId&&a.cost==='legendary');
  if(!unit||!ability||unit.id===window.outgoingId||!canUseLegendary(unit))throw new HttpError('A criatura não pode usar esta Ação Lendária.',409,'LEGENDARY_UNAVAILABLE');
  const state=legendaryStateOf(unit.legendaryState),cost=ability.legendaryCost!;
  if(state.used+cost>unit.creature!.legendaryActionsMax)throw new HttpError('Saldo de Ações Lendárias insuficiente.',409,'LEGENDARY_BUDGET_EXHAUSTED');
+ if (!confirmarCusto) return ability;
  state.used+=cost;window.decidedIds.push(unit.id);
  await db.combatant.update({where:{id:unit.id},data:{legendaryState:state}});
  await db.combat.update({where:{id:combat.id},data:{legendaryWindow:window}});
@@ -37,19 +38,22 @@ async function chargeLegendary(db:Prisma.TransactionClient,combat:CombatSourced,
  await appendEconomyLog(db,combat,unit,ability.description?`${ability.name}: ${ability.description}`:ability.name,'legendary-action',{private:unit.spatialVisibility==='master-only'});
  return ability;
 }
-export async function useLegendaryAction(actor:CombatActor,input:z.infer<typeof legendaryUseSchema>,options:{roll?:import('./attack-resolution.js').AttackRollSource}={}) {
+export async function useLegendaryAction(actor:CombatActor,input:z.infer<typeof legendaryUseSchema>,options:{roll?:import('./attack-resolution.js').AttackRollSource; protection?: ProtectionAttackContinuation}={}) {
  requireMaster(actor);
- const replay=await replayCombatOperation(actor,input,'legendary-use');if(replay)return replay;
+ if (!options.protection) {
+  const replay=await replayCombatOperation(actor,input,'legendary-use');if(replay)return replay;
+ }
  const current=await loadCombatById(input.combatId);
  const unit=current.combatants.find(c=>c.id===input.combatantId);
  const definition=creatureAbilitiesOf(unit?.creature?.abilities).find(a=>a.id===input.abilityId&&a.cost==='legendary');
  if(definition?.execution==='legendary-attack') {
   if(!input.targetCombatantId)throw new HttpError('Escolha o alvo do ataque lendário.',400,'LEGENDARY_TARGET_REQUIRED');
   const attackId=definition.legendaryAttackId!;
-  return resolveAttack(actor,{...input,attackerCombatantId:input.combatantId,attackId,targetCombatantId:input.targetCombatantId},{roll:options.roll,operationType:'legendary-use',operationInput:input,legendaryAction:true,beforeAttack:async({db,combat})=>{
-   const ability=await chargeLegendary(db,combat,input);
+  return resolveAttack(actor,{...input,attackerCombatantId:input.combatantId,attackId,targetCombatantId:input.targetCombatantId},{roll:options.roll,operationType:options.protection?'protection-resume':'legendary-use',operationInput:input,...options.protection,legendaryAction:true,
+   protectionSpecial:{kind:'legendary',input},beforeAttack:async({db,combat})=>{
+   const ability=await chargeLegendary(db,combat,input,false);
    if(ability.execution!=='legendary-attack'||ability.legendaryAttackId!==attackId)throw new HttpError('O cadastro mudou. Atualize a janela lendária.',409,'CONFLICT');
-  }});
+  },commitBeforeD20:async({db,combat})=>{await chargeLegendary(db,combat,input);}});
  }
  if(definition?.execution==='area-save-damage') {
   const result=await runCombatOperation(actor,input,'legendary-use',async(db,combat)=>{
