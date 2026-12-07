@@ -168,7 +168,7 @@ export function LevelUpDialog({
   const restrictExpertise = useCallback(
     (item: FeatureChoiceInfo): FeatureChoiceInfo => {
       if (item.apply !== 'expertise') return item;
-      const proficient = Object.entries(character.skills)
+      const proficient = Object.entries(character.derived.skills)
         .filter(([, skill]) => skill.proficient)
         .map(([key]) => key);
       const allowed = new Set(
@@ -178,7 +178,7 @@ export function LevelUpDialog({
       );
       return { ...item, options: item.options.filter((option) => allowed.has(option.key)) };
     },
-    [character.skills, character.proficiencies.tools],
+    [character.derived.skills, character.proficiencies.tools],
   );
 
   const pendingChoices = useMemo(() => {

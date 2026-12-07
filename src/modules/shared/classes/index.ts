@@ -4,6 +4,7 @@ import {
   SKILL_KEYS,
   SKILL_LABELS,
   type AbilityKey,
+  type SkillsState,
 } from '../dnd5e.js';
 import { getFeat } from '../feats/index.js';
 import { barbarian } from './barbarian.js';
@@ -572,6 +573,32 @@ export function expertiseOptionsFor(
   }
 
   return options;
+}
+
+/** Projeta proficiências concedidas sem sobrescrever as escolhas da ficha. */
+export function applyClassSkillProficiencies(
+  skills: SkillsState,
+  features: readonly ActiveClassFeature[],
+  choices: ClassState['choices'],
+): SkillsState {
+  const effective = { ...skills };
+  for (const feature of features) {
+    const selected = choices[feature.id] ?? [];
+    const effects = [
+      ...featureEffectsOf(feature),
+      ...(feature.choice?.options.flatMap((option) =>
+        option.effect && selected.includes(option.key) ? [option.effect] : []) ?? []),
+    ];
+    for (const effect of effects) {
+      if (effect.type !== 'skillProficiency') continue;
+      for (const key of effect.targets ?? (effect.target ? [effect.target] : [])) {
+        if (SKILL_KEYS.includes(key)) {
+          effective[key] = { proficient: true, expertise: skills[key]?.expertise ?? false };
+        }
+      }
+    }
+  }
+  return effective;
 }
 
 /**

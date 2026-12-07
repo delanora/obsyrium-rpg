@@ -35,6 +35,7 @@ import {
   type LevelHistoryRecord,
 } from '../shared/level-history.js';
 import {
+  applyClassSkillProficiencies,
   applySaveProficiencies,
   asiLevelsFor,
   bardLevel,
@@ -581,6 +582,7 @@ export function toCharacterDto(
   // Cada classe é avaliada no PRÓPRIO nível: um Bárbaro 3/Ladino 2 tem as
   // features de bárbaro até o 3 e as de ladino até o 2, ao mesmo tempo.
   const activeFeatures = getMulticlassFeatures(classEntries);
+  const effectiveSkills = applyClassSkillProficiencies(skills, activeFeatures, classState.choices);
   // As features GRAVADAS na ficha (JSONB) incluem os talentos escolhidos no
   // Level Up (`source: 'feat'`), que o pipeline das classes não vê.
   const features = parseJson<FeatureDto[]>(featureListSchema, character.features, []);
@@ -668,7 +670,7 @@ export function toCharacterDto(
   // personagem em mãos (ex.: o catálogo de classes do seletor).
   const expertiseOptionsOverride: FeatureChoiceOptionsOverride = {
     expertise: expertiseOptionsFor(
-      Object.entries(skills)
+      Object.entries(effectiveSkills)
         .filter(([, entry]) => entry.proficient)
         .map(([key]) => key),
       proficiencies.tools,
@@ -882,7 +884,7 @@ export function toCharacterDto(
   const derived = deriveStats({
     level,
     abilities: effectiveAbilities,
-    skills,
+    skills: effectiveSkills,
     saves,
     initiativeBonus: character.initiativeBonus,
     className,

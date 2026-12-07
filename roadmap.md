@@ -2,7 +2,7 @@
 
 **Objetivo:** concluir uma plataforma jogável de D&D 5e (PHB 2014), com criação e evolução de personagens, combate, exploração e ferramentas do Mestre.
 
-**Frente atual:** Fase 6.10 — aceite manual do Guerreiro publicado.
+**Frente atual:** Fase 6.10 — implementação do Bruxo e aceite manual do Guerreiro publicado.
 
 **Status:** ✅ concluído no escopo indicado · 🟡 parcial/em andamento · ⬜ pendente · 🟣 publicado, aguardando aceite · ⏸️ adiado
 
@@ -215,7 +215,7 @@
 |---|---|---|
 | Bárbaro | 🟣 Níveis 1–20 e subclasses publicados | Aceite manual |
 | **Bardo** | 🟣 Base e extensões publicadas no escopo funcional validado | **Aceite manual** |
-| Bruxo | 🟡 Cobertura a auditar | Fechamento mecânico |
+| Bruxo | 🟡 Magia de Pacto e Mestre Místico existentes. Influência Sedutora integrada à ficha e às rolagens | Executor de Rajada Mística, demais invocações, dádivas, Arcanum Místico e patronos |
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |

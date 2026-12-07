@@ -349,16 +349,17 @@ export function AbilityCardsSection({ character, update, onRoll }: AbilityCardsS
                   const detail = derived.skills[skill.key];
                   // Expertise: a proficiência é pré-requisito, então a caixa fica
                   // sempre marcada e travada (o servidor também recusa tirar).
-                  const isExpertise = expertisedSkills.has(skill.key);
+                  const isExpertise = detail?.proficient === true && expertisedSkills.has(skill.key);
+                  const granted = !entry.proficient && detail?.proficient === true;
 
                   return (
                     <li className="ability-line" key={skill.key}>
                       <input
                         type="checkbox"
-                        className={isExpertise ? 'prof-locked' : undefined}
-                        checked={isExpertise ? true : entry.proficient}
-                        disabled={lockedConstruction || isExpertise}
-                        title={isExpertise ? EXPERTISE_TOOLTIP : undefined}
+                        className={isExpertise || granted ? 'prof-locked' : undefined}
+                        checked={isExpertise || granted || entry.proficient}
+                        disabled={lockedConstruction || isExpertise || granted}
+                        title={isExpertise ? EXPERTISE_TOOLTIP : granted ? 'Concedida por característica de classe.' : undefined}
                         aria-label={`Proficiência em ${skill.label}`}
                         onChange={(event) =>
                           setSkill(skill.key, { proficient: event.target.checked })

@@ -144,8 +144,7 @@ export interface ClassFeatureResource {
     | 'critThreshold'
     /**
      * PERÍCIA concedida pela característica (ex.: Sentidos Aguçados do Elfo dá
-     * Percepção). A chave da perícia vem em `target` (ver SKILLS em dnd5e.ts).
-     * Hoje só a raça usa; quem resolve é o motor de raça (futuro).
+     * Percepção). A chave vem em `target`, ou em `targets` para várias perícias.
      */
     | 'skillProficiency'
     /**
@@ -227,8 +226,8 @@ export interface ClassFeatureResource {
    */
   target?: string;
   /**
-   * Ids canônicos concedidos em `type: 'weaponProficiency'` (ver o catálogo
-   * `shared/weapons` — ex.: ['battleaxe', 'handaxe']).
+   * Ids canônicos de proficiências concedidas em `weaponProficiency` ou
+   * `skillProficiency`.
    */
   targets?: string[];
   /** Valor fixo (ou espaços, em `type: 'expertise'`). */

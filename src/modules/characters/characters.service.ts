@@ -113,6 +113,8 @@ import {
   getActiveClassFeatures,
   getClassDefinition,
   isAsiLevel,
+  applyClassSkillProficiencies,
+  getMulticlassFeatures,
   mergeProficiencies,
   multiclassPrerequisiteLabel,
   multiclassProficiencyGrant,
@@ -723,6 +725,7 @@ async function applyLevelUp(
   // serviço valida quantidade, opções e o nível em que cada escolha é feita.
   const classState = normalizeClassState(character.classState);
   const skillsNow = normalizeSkills(data.skills ?? character.skills);
+  const effectiveSkills = applyClassSkillProficiencies(skillsNow, getMulticlassFeatures(entries), classState.choices);
   // A Expertise só aceita o que o personagem JÁ domina: as opções da escolha
   // saem das perícias marcadas na ficha e das ferramentas dela — o servidor
   // recusa qualquer coisa fora dessa lista.
@@ -734,7 +737,7 @@ async function applyLevelUp(
     subclass,
     {
       expertise: expertiseOptionsFor(
-        Object.entries(skillsNow)
+        Object.entries(effectiveSkills)
           .filter(([, entry]) => entry.proficient)
           .map(([key]) => key),
         normalizeProficiencies(data.proficiencies ?? character.proficiencies).tools,
@@ -3867,6 +3870,9 @@ async function applyCharacterPatch(
   if (patch.skills !== undefined) {
     const nextSkills = normalizeSkills(patch.skills);
     const storedSkills = normalizeSkills(existing.skills);
+    const effectiveSkills = applyClassSkillProficiencies(
+      nextSkills, getMulticlassFeatures(classes), normalizeClassState(existing.classState).choices,
+    );
     // Perícias em Expertise: o que está gravado na ficha E o que as escolhas de
     // classe concedem. A proficiência delas é pré-requisito da Expertise, então
     // não pode ser desmarcada enquanto a perícia estiver dobrando o bônus.
@@ -3883,7 +3889,7 @@ async function applyCharacterPatch(
       }
     }
     const unchecking = [...expertised].filter(
-      (key) => nextSkills[key] !== undefined && !nextSkills[key].proficient,
+      (key) => effectiveSkills[key] !== undefined && !effectiveSkills[key].proficient,
     );
     if (unchecking.length > 0) {
       throw new HttpError(

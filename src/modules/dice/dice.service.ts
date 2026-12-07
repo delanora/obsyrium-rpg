@@ -2,7 +2,7 @@ import {countercharmSaveAdvantage} from '../characters/bard-performance.service.
 import { frightenedVisibleSource } from '../combat/frightened-spatial.js';
 import { indomitableMightTotal, barbarianProfile } from '../shared/barbarian.js';
 import { rollInspiredEffectSave } from '../effects/save-inspiration.js';
-import { describeRollModifiers } from './roll-modifier-view.js';
+import { characterSkillBonus, describeRollModifiers } from './roll-modifier-view.js';
 import { dodgeBenefitForSave, tableRollMode } from './roll-mode.js';
 import { resolveCombatTest } from '../combat/requested-tests.service.js';
 import { PublicRollBoards } from './public-roll-boards.js';
@@ -842,6 +842,8 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
   const entity = input.entity ?? (ownCharacter ? { kind: 'character' as const, id: ownCharacter.id } : null);
   const mechanical = entity && (kind === 'skill' || kind === 'save')
     ? await getMechanicalState({ userId: actor.userId, username: actor.displayName, role: actor.role }, entity) : null;
+  const baseBonus = kind === 'skill' && !deferPublication
+    ? await characterSkillBonus(mechanical?.entity ?? entity, input) : (input.bonus ?? 0);
   const state = mechanical?.state ?? {};
   // EFEITOS ATIVOS (6.5B): o servidor resolve os modificadores da entidade.
   // Só salvaguarda e teste de habilidade têm escopo aqui (rolagem livre não).
@@ -894,7 +896,7 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
   const effectDiceTotal = effectDice.reduce((sum, die) => sum + die.value * die.sign, 0);
   const effectBonus = mode.autoFail ? 0 : effectMods.bonus + optionalEffects.bonus;
 
-  const bonus = (input.bonus ?? 0) + effectBonus;
+  const bonus = baseBonus + effectBonus;
   const diceTotal = dice.reduce((sum, die) => (die.dropped ? sum : sum + die.value), 0);
 
   // O nome de quem rolou vem da ficha do usuário (cai no nome de exibição
@@ -910,7 +912,7 @@ export async function rollTableDice(actor: DiceActor, input: TableRollInput, def
     resolvedTotal = indomitableMightTotal(barbarian, resolvedTotal);
   }
   const roll: DiceRollDto = {
-    modifierView: await describeRollModifiers({ entity, ability: input.ability, kind, baseBonus: input.bonus ?? 0, mods: effectMods, mode, state, selected: input.selectedEffectModifiers, skillKey: input.skillKey, toolKey: input.toolKey, dodge, manualAdvantage: input.advantage, manualDisadvantage: input.disadvantage }),
+    modifierView: await describeRollModifiers({ entity, ability: input.ability, kind, baseBonus, mods: effectMods, mode, state, selected: input.selectedEffectModifiers, skillKey: input.skillKey, toolKey: input.toolKey, dodge, manualAdvantage: input.advantage, manualDisadvantage: input.disadvantage }),
     id: randomUUID(),
     actorUserId: actor.userId,
     clientId: input.clientId ?? null,

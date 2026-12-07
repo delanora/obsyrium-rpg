@@ -68,6 +68,7 @@ const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
     key: 'beguiling-influence',
     name: 'Influência Sedutora',
     description: 'Você ganha proficiência nas perícias Enganação e Persuasão.',
+    effect: { type: 'skillProficiency', targets: ['deception', 'persuasion'] },
   },
   {
     key: 'devils-sight',

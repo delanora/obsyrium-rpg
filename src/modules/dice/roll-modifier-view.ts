@@ -24,6 +24,19 @@ interface ExplanationContext {
   includeOptions?: boolean; countercharm?: boolean;
 }
 
+/** Perícias identificadas de personagens usam a ficha atual, inclusive na exploração. */
+export async function characterSkillBonus(
+  entity: MechanicalEntity | null | undefined,
+  input: Pick<TableRollInput, 'skillKey' | 'ability' | 'bonus'>,
+): Promise<number> {
+  const skill = SKILLS.find((entry) => entry.key === input.skillKey && entry.ability === input.ability);
+  if (!skill || !entity || entity.kind === 'creature') return input.bonus ?? 0;
+  const character = entity.kind === 'character'
+    ? await prisma.character.findUnique({ where: { id: entity.id } })
+    : (await prisma.combatant.findUnique({ where: { id: entity.id }, include: { character: true } }))?.character;
+  return character ? toCharacterDto(character).derived.skills[skill.key].total : input.bonus ?? 0;
+}
+
 /** Decompõe somente um total que confere com a ficha; nunca inventa a origem de um ajuste manual. */
 async function baseCards(input: ExplanationContext): Promise<Omit<RollModifierCard, 'id'>[]> {
   const { entity, ability, baseBonus } = input;
@@ -146,6 +159,9 @@ export async function previewRollModifiers(actor: DiceActor, input: TableRollInp
   }
   const mechanical = entity ? await getMechanicalState(actor, entity) : null;
   entity = mechanical?.entity ?? entity;
+  if (kind === 'skill' && !input.pendingCombatTestId) {
+    baseBonus = await characterSkillBonus(entity, input);
+  }
   const state = mechanical?.state ?? {};
   const set = entity && (kind === 'skill' || kind === 'save' || kind === 'concentration') ? await effectModifierSetFor(entity) : null;
   const mods = set ? rollModifiersFor(set, kind === 'skill' ? 'check' : 'save', ability) : emptyRollModifiers();
