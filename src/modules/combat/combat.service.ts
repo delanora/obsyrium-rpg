@@ -1,3 +1,4 @@
+import { alvosDeAtaqueAmplo } from './sweeping-attack.js';
 import { REACOES_DE_RESPOSTA } from './reaction-kinds.js';
 import { abrirContraAtaque, contraAtaqueDisponivel } from './fighter-riposte.js';
 import { bonusCaPassosEvasivos } from './spatial/evasive-footwork.js';
@@ -1943,7 +1944,12 @@ export async function resolveAttack<TReaction = never>(
       'attack',
     );
     const targetEffectMods = target.effectModifiers ?? emptyEffectModifierSet();
-    const targetEffectArmor = effectArmorClassBonuses(targetEffectMods);
+    const caDoAlvo = (destino: CombatantSourced) => {
+      const bonusDeEfeito = effectArmorClassBonuses(destino.effectModifiers ?? emptyEffectModifierSet());
+      if (destino.character) return characterArmorClass(destino.character, bonusDeEfeito).value;
+      if (destino.creature?.kind === 'NPC') return npcEffectiveArmorClass(destino.creature, bonusDeEfeito);
+      return (destino.armorClass ?? destino.creature?.armorClass ?? 10) + bonusDeEfeito.reduce((sum, parte) => sum + parte.value, 0);
+    };
     // OPCIONAIS (6.5G): o servidor valida os IDs escolhidos e rola os dados
     // aqui — nunca no cliente. Efeito encerrado entre render e clique → 400.
     const optionalEffectRoll = continuation ? { dice: [], bonus: 0 } : rollSelectedOptional(
@@ -1958,13 +1964,7 @@ export async function resolveAttack<TReaction = never>(
     // no valor gravado da ficha/combatente.
     const bonusEvasivo = !continuation && target.characterId
       ? await bonusCaPassosEvasivos(db, combat.id, target.id) : 0;
-    const targetArmorClass = continuation?.checkpoint.targetArmorClass ??
-      (target.character !== null
-        ? characterArmorClass(target.character, targetEffectArmor).value
-        : target.creature?.kind === 'NPC'
-          ? npcEffectiveArmorClass(target.creature, targetEffectArmor)
-          : (target.armorClass ?? target.creature?.armorClass ?? 10) +
-            targetEffectArmor.reduce((sum, piece) => sum + piece.value, 0)) + cover.acBonus + bonusEvasivo;
+    const targetArmorClass = continuation?.checkpoint.targetArmorClass ?? caDoAlvo(target) + cover.acBonus + bonusEvasivo;
 
     // Vantagem e desvantagem são mutuamente exclusivas (se vierem as duas, nenhuma
     // vale) — mesmo critério da janela de dados.
@@ -2106,17 +2106,25 @@ export async function resolveAttack<TReaction = never>(
       critThreshold,
     });
 
+    let alvosParaAtaqueAmplo: { id: string; nome: string }[] = [];
+    if (hit && !attack.ranged && rangeInfo.reachFeet && attacker.character &&
+        conheceManobra(attacker.character, 'sweeping-attack')) {
+      alvosParaAtaqueAmplo = alvosDeAtaqueAmplo(combat, attacker.id, target.id, rangeInfo.reachFeet)
+        .map(item => ({ id: item.id, nome: item.name }));
+    }
     const manobrasDeAcerto = hit && !manobra && !['distracting-strike', 'on-hit'].includes(continuation?.checkpoint.decisao ?? '') &&
       !options.cuttingWordsDamage && bardWindowSupported && attack.id !== 'unarmed' && attacker.character &&
       target.spatialVisibility !== 'master-only' &&
       characterAdjustments(attacker.character).resources.some(recurso => recurso.id === 'superiority-dice' && recurso.remaining > 0)
-      ? manobraDeAcertoSchema.options.filter(id => conheceManobra(attacker.character!, id)) : [];
+      ? manobraDeAcertoSchema.options.filter(id => conheceManobra(attacker.character!, id) &&
+          (id !== 'sweeping-attack' || alvosParaAtaqueAmplo.length > 0)) : [];
     if (manobrasDeAcerto.length) {
       const { live, base } = await checkpointDoAtaque();
       const pai = (options.operationInput ?? input).operationId;
       const recibos = [...new Set([...(options.cuttingWordsReceipts ?? []), ...(continuation ? [continuation.operationId] : [])])];
       const pendingWeapon: WeaponInspirationCheckpoint = {
         ...base, decisao: 'on-hit', manobrasDeAcerto,
+        ...(manobrasDeAcerto.includes('sweeping-attack') ? { alvosDeAtaqueAmplo: alvosParaAtaqueAmplo } : {}),
         effectId: 'on-hit-maneuver', recibos, precisaoEncerrada: true, valorArmorHandled: true,
         sides: dadoDeSuperioridade(attacker.character!, manobrasDeAcerto[0]!).perfil.faces,
       };
@@ -2144,6 +2152,24 @@ export async function resolveAttack<TReaction = never>(
       crit: critical,
       at: new Date().toISOString(),
     });
+
+    const nomeDaFonte = attacker.kind !== 'CHARACTER' && attacker.spatialVisibility === 'master-only' ? 'Fonte oculta' : attacker.name;
+    async function aplicarConsequenciasDoDano(
+      dano: Awaited<ReturnType<typeof resolveDamage>>, destino: CombatantSourced, critico: boolean,
+    ) {
+      if (dano.finalDamage <= 0 || dano.hpAfter === null) return;
+      const entidade = deathEntityOf(destino);
+      const morte = await applyDamageConsequences(entidade, {
+        damage: dano.finalDamage, hpBefore: dano.hpBefore ?? 0, hpTempBefore: dano.hpTempBefore,
+        critical: critico, sourceName: nomeDaFonte,
+      }, db, nomeDaFonte);
+      if (morte.changed) deathTargets.push(entidade);
+      const concentracao = await noteDamageConcentration(entidade, dano.finalDamage, db, {
+        eventId: dano.eventId, sourceName: nomeDaFonte,
+      });
+      if (concentracao.changed) concentrationTargets.push(entidade);
+      effectTargets.push(...concentracao.endedEffectTargets);
+    }
 
     let damageRolled = 0;
     let sneakAttackResult: { expression: string; total: number; reason: string } | null = null;
@@ -2185,7 +2211,7 @@ export async function resolveAttack<TReaction = never>(
       const sneakRoll = sneak && sneak.total > 0 ? sneak : null;
 
       const idDaManobra = manobra?.id;
-      const manobraDeDano = manobra && idDaManobra !== 'precision-attack' ? manobra : undefined;
+      const manobraDeDano = manobra && idDaManobra !== 'precision-attack' && idDaManobra !== 'sweeping-attack' ? manobra : undefined;
       const specs = attackDamages(attack);
       // A Fúria entra UMA vez, na primeira parcela FÍSICA. O Ataque Furtivo
       // acompanha o dano da ARMA, então entra UMA vez na primeira parcela — sem
@@ -2219,7 +2245,7 @@ export async function resolveAttack<TReaction = never>(
         // outro tipo (ex.: fogo). O rótulo é montado aqui, não no frontend.
         const isPrimary = index === 0;
         const breakdownParts: DamagePartPayload[] = [];
-        if (isPrimary && manobraDeDano && idDaManobra && idDaManobra !== 'precision-attack') {
+        if (isPrimary && manobraDeDano && idDaManobra && idDaManobra !== 'precision-attack' && idDaManobra !== 'sweeping-attack') {
           const dados = critical ? [manobraDeDano.dado, rollDie(manobraDeDano.faces)] : [manobraDeDano.dado];
           const total = dados.reduce((soma, dado) => soma + dado, 0);
           componentTotal += total;
@@ -2462,41 +2488,34 @@ export async function resolveAttack<TReaction = never>(
       }
 
       damageRolled = total;
-      // Nada a debitar (tudo imune, por exemplo) — não escreve no HP à toa.
-      if (total > 0) {
-        const applied = damage;
-        // Fase 6.3: o dano que chega a 0 PV dispara o ciclo de morte (morte
-        // instantânea → decisão do Mestre; queda normal → Testes contra a
-        // Morte/Resistência Implacável; dano já a 0 PV → falhas).
-        if (damage.hpAfter !== null) {
-          const entity = deathEntityOf(target);
-          const death = await applyDamageConsequences(
-            entity,
-            {
-              damage: total,
-              hpBefore: damage.hpBefore ?? 0,
-              hpTempBefore: damage.hpTempBefore,
-              critical,
-              sourceName: attacker.kind !== 'CHARACTER' && attacker.spatialVisibility === 'master-only' ? 'Fonte oculta' : attacker.name,
-            },
-            db,
-            attacker.kind !== 'CHARACTER' && attacker.spatialVisibility === 'master-only' ? 'Fonte oculta' : attacker.name,
-          );
-          if (death.changed) deathTargets.push(entity);
-          // CONCENTRAÇÃO (PHB 2014): UM teste por evento de dano, com o dano
-          // FINAL de todos os componentes. Se o dano já deixou a criatura
-          // Inconsciente/Incapacitada, a concentração termina sem teste.
-          // O evento de dano É a operação de ataque (uma resolução, um hit):
-          // usar o `operationId` dela mantém a identidade real do evento, e o
-          // retry idempotente devolve o snapshot sem gerar outro teste.
-          const concentration = await noteDamageConcentration(entity, total, db, {
-            eventId: input.operationId,
-            sourceName: attacker.kind !== 'CHARACTER' && attacker.spatialVisibility === 'master-only' ? 'Fonte oculta' : attacker.name,
+      await aplicarConsequenciasDoDano(damage, target, critical);
+      if (manobra?.id === 'sweeping-attack' && 'alvoSecundarioId' in manobra && manobra.alvoSecundarioId && rangeInfo.reachFeet) {
+        const atual = await loadCombatById(combat.id, db);
+        const secundario = alvosDeAtaqueAmplo(atual, attacker.id, target.id, rangeInfo.reachFeet)
+          .find(item => item.id === manobra.alvoSecundarioId);
+        if (!secundario) throw new HttpError('O segundo alvo saiu do alcance do Ataque Amplo.', 409, 'ATTACK_CONTEXT_CHANGED');
+        const cobertura = await coverFor({
+          origin: { kind: 'combatant', id: attacker.id }, target: { kind: 'combatant', id: secundario.id },
+          interaction: 'attack',
+        }, options.coverProvider ?? obstacleCoverProvider(combatSpatialIndex(atual)));
+        const ac = caDoAlvo(secundario) + coverSnapshotOf(cobertura).acBonus +
+          (secundario.characterId ? await bonusCaPassosEvasivos(db, combat.id, secundario.id) : 0);
+        let totalNoSegundoAlvo = 0;
+        if (attackTotal >= ac) {
+          const danoSecundario = await resolveDamage(db, {
+            eventId: input.operationId + ':sweeping-attack',
+            source: { kind: 'weapon-attack', entity: { kind: 'character', id: attacker.characterId! } },
+            target: secundario,
+            components: [{ type: attack.damage.type ?? null, rawAmount: manobra.dado }],
+            publications,
           });
-          if (concentration.changed) concentrationTargets.push(entity);
-          effectTargets.push(...concentration.endedEffectTargets);
+          await aplicarConsequenciasDoDano(danoSecundario, secundario, false);
+          totalNoSegundoAlvo = danoSecundario.finalDamage;
         }
+        await appendEconomyLog(db, combat, attacker, 'Ataque Amplo · ' + secundario.name +
+          (attackTotal < ac ? ' escapou do golpe.' : ' recebeu ' + totalNoSegundoAlvo + ' de dano.'), 'sweeping-attack');
       }
+
     }
 
     if(hit&&!attack.ranged&&attacker.character){

@@ -88,7 +88,7 @@ export interface CombatResolutionCardDto {
   protection?: Awaited<ReturnType<typeof cardsProtecao>>[number];
   cuttingWords?: import('./cutting-words.service.js').CuttingWordsCardDto;
   combatInspiration?:NonNullable<Awaited<ReturnType<typeof import('./valor-inspiration.js').valorCard>>>;
-  inspirationDecision?: { manobras?: { id: string; nome: string; salvaguarda: boolean }[]; distractingStrike?: boolean; precision?: boolean; indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
+  inspirationDecision?: { manobras?: { id: string; nome: string; salvaguarda: boolean; alvos?: { id: string; nome: string }[] }[]; distractingStrike?: boolean; precision?: boolean; indomitable?: boolean; reserved?: boolean; npc?:boolean;peerless?:boolean;magicCastId?: string; weaponOperationId?: string; combatVersion?: number; canCancel?: boolean; saveId?: string; version?: number; combatId: string; total: number; natural: number; sides: number; characterVersion: number; canDecide: boolean };
   requestedTest?: { id: string; version: number; kind: RequestedTestKind; key: string; dc: number | null };
   /** Id determinístico do card (nunca aleatório: o mesmo pedido tem o mesmo id). */
   id: string;
@@ -409,6 +409,7 @@ export async function resolutionRequestsForCombat(
       reference:{pendingId:null,entity:weapon.entity??{kind:'character',id:weapon.characterId}},createdAt:at,
       inspirationDecision:{...(weapon.manobrasDeAcerto ? { manobras: weapon.manobrasDeAcerto.map(id => ({
         id, nome: MANOBRAS_DE_ACERTO[id].nome, salvaguarda: MANOBRAS_DE_ACERTO[id].salvaguarda !== null,
+        ...(id === 'sweeping-attack' && weapon.alvosDeAtaqueAmplo ? { alvos: weapon.alvosDeAtaqueAmplo } : {}),
       })) } : {}),distractingStrike:weapon.decisao === 'distracting-strike',precision:weapon.decisao === 'precision',weaponOperationId:pendingAttack.operationId,combatId,combatVersion:combat.version,version:1,total:weapon.attackTotal,natural:weapon.selection.naturalRoll,sides:weapon.sides,characterVersion:sourceVersion,canDecide:weapon.entity?actor.role==='MASTER':weapon.ownerUserId===actor.userId,canCancel:actor.role==='MASTER'}});
   }
   const magicCast=await pendingMagicAttack(prisma,combatId);

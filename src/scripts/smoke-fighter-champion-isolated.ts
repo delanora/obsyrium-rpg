@@ -1102,6 +1102,43 @@ try {
   await declineOpportunity(jogador, tabuleiro.id, magicoErrado.id,
     { expectedVersion: await versaoMagica(), operationId: randomUUID() });
   console.log('Contra-ataque: erro de arma ou magia corpo a corpo, privacidade, recusa, gasto único e dano de arma aprovados.');
+  await prisma.combatant.update({ where: { id: npcAliado.id }, data: {
+    initiative: null, spatialVisibility: 'master-only', spatialPosition: { xFeet: 10, yFeet: 0 },
+  } });
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { currentIndex: 0, legendaryWindow: Prisma.DbNull } });
+  await prisma.character.update({ where: { id: ficha.id }, data: { classState: { choices: { maneuvers: ['sweeping-attack'] } } } });
+  await prisma.combatant.update({ where: { id: corpo.id }, data: { spatialPosition: { xFeet: 5, yFeet: 5 } } });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { spatialPosition: { xFeet: 10, yFeet: 5 } } });
+  await prisma.combatant.update({ where: { id: defensor.id }, data: { spatialPosition: { xFeet: 10, yFeet: 10 } } });
+  const amplo = async (ca: number) => {
+    await prisma.character.update({ where: { id: protetor.ficha.id }, data: { hpCurrent: 100, hpMax: 100, armorClass: ca } });
+    await rearmarAtaque();
+    const pedido = { ...await atacando(), attackId: 'weapon:lanca' };
+    let d20s = 0;
+    assert.equal((await resolveAttack(jogador, pedido, { roll: () => { d20s++; return 20; } })).inspirationPending, true);
+    assert.equal(d20s, 1);
+    const janela = (await resolutionRequestsForCombat(jogador, tabuleiro.id)).requests
+      .flatMap(card => card.inspirationDecision?.manobras ?? []).find(opcao => opcao.id === 'sweeping-attack');
+    assert.deepEqual(janela?.alvos?.map(alvo => alvo.id), [defensor.id]);
+    const decisao = {
+      expectedCombatVersion: await versaoMagica(), expectedVersion: (await atual()).version,
+      expectedTestVersion: 1 as const, operationId: randomUUID(), useInspiration: true,
+      manobra: 'sweeping-attack' as const,
+    };
+    await assert.rejects(decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, { ...decisao, alvoSecundarioId: npcAliado.id }), /segundo alvo/);
+    const executado = await decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, { ...decisao, alvoSecundarioId: defensor.id });
+    const habilidade = await prisma.character.findUniqueOrThrow({ where: { id: protetor.ficha.id } });
+    assert.equal(executado.result?.attackRoll, 20);
+    assert.ok(!executado.result?.components.some(parcela => parcela.breakdown.parts.some(parte => parte.label === 'Ataque Amplo')));
+    await decideWeaponInspiration(jogador, tabuleiro.id, pedido.operationId, { ...decisao, alvoSecundarioId: defensor.id });
+    assert.equal((await prisma.character.findUniqueOrThrow({ where: { id: protetor.ficha.id } })).hpCurrent, habilidade.hpCurrent);
+    return 100 - habilidade.hpCurrent;
+  };
+  const danoAmplo = await amplo(10);
+  assert.ok(danoAmplo >= 1 && danoAmplo <= 8);
+  assert.equal(await amplo(50), 0);
+  assert.equal(normalizeClassState((await atual()).classState).used['superiority-dice'], 2);
+  console.log('Ataque Amplo: seleção espacial, CA secundária, dano isolado, privacidade e replay aprovados.');
   console.log('Regressões da classe base, Campeão, Armas Grandes e início de turno aprovadas.');
 } finally {
   await prisma.effectInstance.deleteMany({ where: { id: { in: outrosEfeitos } } });

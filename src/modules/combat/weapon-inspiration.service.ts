@@ -13,7 +13,7 @@ import { appendCombatJournal } from './combat-journal.js';
 import { publishEffects } from '../effects/effects.service.js';
 import { gastarDadoDeSuperioridade } from '../characters/combat-superiority.service.js';
 
-export const weaponInspirationDecisionSchema=z.object({useInspiration:z.boolean(),manobra:manobraDeAcertoSchema.optional(),atributoDaCd:z.enum(['strength','dexterity']).optional(),expectedVersion:z.number().int().nonnegative(),expectedTestVersion:z.literal(1),expectedCombatVersion:z.number().int().nonnegative(),operationId:z.string().uuid()}).strict();
+export const weaponInspirationDecisionSchema=z.object({useInspiration:z.boolean(),manobra:manobraDeAcertoSchema.optional(),alvoSecundarioId:z.string().min(1).max(128).optional(),atributoDaCd:z.enum(['strength','dexterity']).optional(),expectedVersion:z.number().int().nonnegative(),expectedTestVersion:z.literal(1),expectedCombatVersion:z.number().int().nonnegative(),operationId:z.string().uuid()}).strict();
 export const weaponInspirationCancelSchema=weaponInspirationDecisionSchema.pick({expectedCombatVersion:true,operationId:true});
 
 export async function decideWeaponInspiration(actor: CombatActor, combatId: string, attackOperationId: string, input: z.infer<typeof weaponInspirationDecisionSchema>) {
@@ -24,6 +24,7 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
   if (!checkpoint && !prior) throw new HttpError('Ataque não aguarda Inspiração.',409,'CONFLICT');
   const operationInput={combatId,expectedVersion:input.expectedCombatVersion,operationId:input.operationId,attackOperationId,useInspiration:input.useInspiration,expectedCharacterVersion:input.expectedVersion,
     ...(input.manobra ? { manobra: input.manobra } : {}),
+    ...(input.alvoSecundarioId ? { alvoSecundarioId: input.alvoSecundarioId } : {}),
     ...(input.atributoDaCd ? { atributoDaCd: input.atributoDaCd } : {}),
   };
   if (!checkpoint) {
@@ -60,6 +61,8 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
       if(live.opportunityId)await assertInspiredOpportunity(db,combat,live.opportunityId,attackOperationId,live.attackerId,live.targetId);
       if ((input.manobra || input.atributoDaCd) && (live.decisao !== 'on-hit' || !input.useInspiration))
         throw new HttpError('Escolha de manobra incompatível com esta decisão.', 400, 'MANEUVER_INVALID_CONTEXT');
+      if (input.alvoSecundarioId && (live.decisao !== 'on-hit' || input.manobra !== 'sweeping-attack' || !input.useInspiration))
+        throw new HttpError('Só Ataque Amplo utiliza um segundo alvo.', 400, 'MANEUVER_INVALID_CONTEXT');
       if (input.useInspiration) {
         if (live.decisao) {
           const ficha = await db.character.findUniqueOrThrow({ where: { id: live.characterId } });
@@ -68,12 +71,14 @@ export async function decideWeaponInspiration(actor: CombatActor, combatId: stri
           if (!id || (live.decisao === 'on-hit' && (!input.manobra || !live.manobrasDeAcerto?.includes(input.manobra)))) {
             throw new HttpError('Escolha uma das manobras desta decisão.', 400, 'MANEUVER_INVALID_CONTEXT');
           }
+          if (id === 'sweeping-attack' && !live.alvosDeAtaqueAmplo?.some(alvo => alvo.id === input.alvoSecundarioId))
+            throw new HttpError('Escolha um segundo alvo ao alcance do Ataque Amplo.', 400, 'MANEUVER_INVALID_CONTEXT');
           const gasto = await gastarDadoDeSuperioridade(db, ficha, id, input.atributoDaCd);
-          continuation.checkpoint.manobra = { id, faces: gasto.faces, dado: gasto.dado, cd: gasto.cd };
+          continuation.checkpoint.manobra = { id, faces: gasto.faces, dado: gasto.dado, cd: gasto.cd, ...(input.alvoSecundarioId ? { alvoSecundarioId: input.alvoSecundarioId } : {}) };
           if (live.decisao === 'precision') {
             continuation.inspirationDie = { sides: gasto.faces, value: gasto.dado, sign: 1 };
           }
-          const efeito = live.decisao === 'precision' ? 'à jogada de ataque' : 'ao dano da arma';
+          const efeito = id === 'precision-attack' ? 'à jogada de ataque' : id === 'sweeping-attack' ? 'ao dano do segundo alvo se acertar' : 'ao dano da arma';
           const nome = id === 'precision-attack' ? 'Ataque Preciso' : MANOBRAS_DE_ACERTO[id].nome;
           await appendCombatJournal({ combatId, actorName: ficha.name, action: id,
             message: `${nome} · +${gasto.dado} (d${gasto.faces}) ${efeito}.` }, db);

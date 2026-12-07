@@ -168,10 +168,16 @@ do movimento e a cobrança de Ação Lendária somente após a decisão.
 - O smoke conferiu erro de arma e magia, recusa, gasto, replay e economia.
   O Chromium conferiu a escolha e a confirmação de alcance. Passaram
   53 verificações de regressão de ataques especiais e oportunidade do Bardo.
-- Próximo ponto de continuidade: usar `alvosDeAtaqueAmplo` com
-  `decideWeaponInspiration` e o resolvedor de dano para a segunda
-  criatura. Restam cinco manobras, o desarme com Vínculo e a validação
-  integral.
+- Ataque Amplo usa o card de acerto para escolher uma segunda criatura
+  a até 5 pés do alvo original e dentro do alcance da arma. Compara o
+  total original com a CA do segundo alvo e, se acertar, aplica só o
+  dado de superioridade com o tipo de dano da arma. O seletor filtra
+  criaturas ocultas. Cenas sem distâncias confirmadas pelo grid exigem
+  resolução do Mestre na mesa. O smoke e o Chromium verificaram a escolha,
+  o dano isolado, a comparação da CA e o replay.
+- Próximo ponto de continuidade: integrar Ataque de Empurrão a
+  `abrirSalvaguardaDeManobra` e ao resolvedor espacial de trajetória.
+  Restam quatro manobras, o desarme com Vínculo e a validação integral.
 
 ### Cavaleiro Arcano
 
