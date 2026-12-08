@@ -19,6 +19,7 @@ import type { SheetSectionProps } from './common';
 import { SpellPicker } from './SpellPicker';
 import { SpellRepertoirePanel } from '../SpellRepertoirePanel';
 import { WarlockArcanumPanel } from './WarlockArcanumPanel';
+import { WarlockInvocationSpellsPanel } from './WarlockInvocationSpellsPanel';
 import { WarlockTomePanel } from './WarlockTomePanel';
 import { WarlockFamiliarPanel } from './WarlockFamiliarPanel';
 
@@ -467,6 +468,8 @@ export function SpellsSection({
 
       <EldritchMasterAction character={character} onUse={onEldritchMaster} />
       <WarlockArcanumPanel character={character} />
+      {character.classes.some(entrada => entrada.classKey === 'warlock' && entrada.level >= 2) &&
+        <WarlockInvocationSpellsPanel character={character} />}
       {character.classes.some(entrada => entrada.classKey === 'warlock' && entrada.level >= 3) &&
         character.classState.choices['pact-boon']?.includes('tome') && <WarlockTomePanel character={character} />}
       {character.classes.some(item => item.classKey === 'warlock' && item.level >= 3) &&

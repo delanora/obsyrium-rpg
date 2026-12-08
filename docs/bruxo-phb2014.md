@@ -95,6 +95,18 @@ O Mestre adjudica os efeitos específicos da magia. Ações e Ações Bônus
 são validadas no turno atual. A conclusão de conjurações longas fica
 disponível fora de combate, mediante confirmação do tempo pelo Mestre.
 
+## Magias de Invocações Místicas
+
+A aba **Magias** lista 18 conjurações concedidas por invocações conhecidas.
+O Mestre confirma tempo, alvos e requisitos narrativos, e resolve os efeitos.
+O servidor registra a conjuração, valida componentes e Concentração e gasta
+a Ação em combate quando aplicável. As exceções de componentes das
+invocações são respeitadas. Sussurros Enfeitiçantes, Palavra Terrível,
+Lacaios do Caos, Atoleiro da Mente, Escultor de Carne, Sinal de Mau Agouro
+e Ladrão dos Cinco Destinos gastam um espaço de Pacto e o uso próprio
+da invocação, recuperado no descanso longo. O controle por alvo de
+Correntes de Cárcere aguarda integração.
+
 ## Livro das Sombras
 
 O jogador escolhe três truques distintos na aba Magias. Eles usam Carisma e

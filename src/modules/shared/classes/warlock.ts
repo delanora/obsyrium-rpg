@@ -5,6 +5,7 @@ import type {
   SubclassDefinition,
 } from './types.js';
 import { allSpells } from '../spells/index.js';
+import { MAGIAS_DE_INVOCACAO } from '../warlock-invocation-spells.js';
 
 /**
  * Bruxo (Warlock) — PHB 2014.
@@ -55,7 +56,11 @@ const PACT_BOON_OPTIONS: FeatureChoiceOption[] = [
 // ---------------------------------------------------------------------------
 
 function conjuracaoPorInvocacao(key: string, name: string, description: string, requiresLevel?: number): FeatureChoiceOption {
-  return { key, name, description, requiresLevel };
+  return { key, name, description, requiresLevel,
+    ...(MAGIAS_DE_INVOCACAO[key]?.espacoDePacto ? {
+      effect: { type: 'resource', id: key, name, resource: { name, max: 1, recharge: 'long' } },
+    } : {}),
+  };
 }
 
 const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [

@@ -8,6 +8,7 @@ import { secondWindSchema, useSecondWind } from './second-wind.service.js';
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from './know-your-enemy.service.js';
 import { executarVinculo, opcoesVinculo, weaponBondSchema } from './weapon-bond.service.js';
 import { executarLamina, opcoesLamina, pactoLaminaSchema } from './warlock-blade.service.js';
+import { conjuracaoDeInvocacaoSchema, executarConjuracaoDeInvocacao, opcoesConjuracaoDeInvocacao } from './warlock-invocation-spells.service.js';
 import { executarArcanum, warlockArcanumSchema } from './warlock-arcanum.service.js';
 import { opcoesGrimorio, prepararGrimorio, warlockTomeSchema } from './warlock-tome.service.js';
 import { Router, type Request, type Response } from 'express';
@@ -838,6 +839,21 @@ async function alterarArcanum(req: Request, res: Response) {
 }
 charactersRouter.post('/me/features/mystic-arcanum', authenticate, alterarArcanum);
 charactersRouter.post('/:id/features/mystic-arcanum', authenticate, requireRole('MASTER'), alterarArcanum);
+
+charactersRouter.get('/me/features/warlock/invocation-spells', authenticate, async (req, res) => {
+  res.json(await opcoesConjuracaoDeInvocacao({ ...actorFrom(req), role: req.user!.role }));
+});
+charactersRouter.get('/:id/features/warlock/invocation-spells', authenticate, requireRole('MASTER'), async (req, res) => {
+  res.json(await opcoesConjuracaoDeInvocacao({ ...actorFrom(req), role: req.user!.role }, String(req.params.id)));
+});
+charactersRouter.post('/:id/features/warlock/invocation-spells', authenticate, requireRole('MASTER'), async (req, res) => {
+  const pedido = conjuracaoDeInvocacaoSchema.safeParse(req.body);
+  if (!pedido.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: pedido.error.flatten() });
+    return;
+  }
+  res.json(await executarConjuracaoDeInvocacao({ ...actorFrom(req), role: req.user!.role }, pedido.data, String(req.params.id)));
+});
 
 async function verGrimorio(req: Request, res: Response) {
   res.json(await opcoesGrimorio({ userId: req.user!.sub, role: req.user!.role },

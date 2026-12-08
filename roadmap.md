@@ -215,7 +215,7 @@
 |---|---|---|
 | Bárbaro | 🟣 Níveis 1–20 e subclasses publicados | Aceite manual |
 | **Bardo** | 🟣 Base e extensões publicadas no escopo funcional validado | **Aceite manual** |
-| Bruxo | 🟡 Magia de Pacto, Mestre Místico, Influência Sedutora, Rajada Mística e três invocações, catálogo e troca de invocações no Level Up, listas expandidas, Arcanum Místico assistido, Livro das Sombras, Pacto da Corrente com familiar no grid, conjuração com espaço e toque com Curar Ferimentos, manifestação e dispensa da arma do Pacto da Lâmina, Lâmina Sedenta e Sorvedouro de Vida | Vínculo da Lâmina com arma mágica, separação física, defesa contra dano não mágico, ampliação do toque pelo familiar, demais invocações e características dos patronos |
+| Bruxo | 🟡 Magia de Pacto, Arcanum e 18 magias de invocação assistidas, invocações de Rajada e da Lâmina, catálogo e troca no Level Up, Livro das Sombras, Pacto da Corrente com familiar no grid, conjuração com espaço e toque com Curar Ferimentos, manifestação e dispensa do Pacto da Lâmina. Patronos com listas expandidas, Bênção do Corruptor, imunidade a encanto da Arquifada e resistência psíquica do Grande Antigo | Vínculo e separação da Lâmina, defesa contra dano não mágico, ampliação do toque, demais invocações e características dos patronos |
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |
