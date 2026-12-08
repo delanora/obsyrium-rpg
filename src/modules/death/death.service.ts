@@ -2,8 +2,9 @@ import { barbarianProfile, barbarianStateOf } from '../shared/barbarian.js';
 import { finishBarbarianRage } from '../characters/barbarian.service.js';
 import { normalizeClassState } from '../shared/classes.js';
 import { TOME_DESTROYED_ID, warlockTome } from '../shared/warlock-tome.js';
+import { registrarPvDoFamiliar } from '../combat/warlock-familiar-combatant.js';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Character, Prisma } from '@prisma/client';
+import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { HttpError } from '../../lib/http-error.js';
 import { getBroadcaster } from '../../realtime/hub.js';
@@ -94,6 +95,7 @@ interface TargetPatch {
   death?: DeathState;
   mechanical?: MechanicalState;
   hpCurrent?: number;
+  retirarToken?: true;
   racialState?: Prisma.InputJsonValue;
 }
 
@@ -291,6 +293,7 @@ async function writeTarget(
   if (patch.mechanical) data.mechanicalState = patch.mechanical as unknown as Prisma.InputJsonValue;
   if (patch.hpCurrent !== undefined) data.hpCurrent = Math.max(0, patch.hpCurrent);
   if (patch.racialState) data.racialState = patch.racialState;
+  if (patch.retirarToken && target.kind === 'creature') data.spatialPosition = Prisma.DbNull;
   if (Object.keys(data).length === 0) return true;
 
   if (target.kind === 'character') {
@@ -502,6 +505,16 @@ export async function applyDamageConsequences(
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const target = await loadTarget(entity, db);
     const death = target.death;
+    const familiar = target.mechanical.familiarNoCombate;
+    if (familiar && target.hpCurrent <= 0 && !death.dead) {
+      death.dead = true;
+      death.pending = null;
+      death.deathSaves = false;
+      logDeath(death, actorName, `${target.name} desapareceu ao chegar a 0 PV.`);
+      if (!(await writeTarget(db, target, { death, retirarToken: true }))) continue;
+      await registrarPvDoFamiliar(db, familiar, 0);
+      return { changed: true, pending: null, relentlessOffer: false, dead: true, log: 'familiar desapareceu' };
+    }
     if (death.dead || death.pending) {
       return { changed: false, pending: death.pending, relentlessOffer: false, dead: death.dead, log: null };
     }
@@ -920,6 +933,9 @@ export async function publishDeathUpdated(entity: MechanicalEntity): Promise<voi
     // A ficha também é dona do ciclo: sem `sheet:updated`, o painel dela ficaria
     // com o estado antigo depois de uma estabilização vinda do combate.
     if (target.kind === 'character') await publishSheet(target.entity.id);
+    else if (target.death.dead && target.mechanical.familiarNoCombate) {
+      await publishSheet(target.mechanical.familiarNoCombate.fichaId);
+    }
   } catch (error) {
     console.error('[death] falha ao publicar o ciclo de morte após o dano:', error);
   }

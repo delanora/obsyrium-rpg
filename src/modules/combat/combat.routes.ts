@@ -582,6 +582,21 @@ combatRouter.post('/attack', authenticate, async (req, res) => {
   res.json(await resolveAttack(actorFrom(req), parsed.data));
 });
 
+combatRouter.post('/familiar/attack', authenticate, async (req, res) => {
+  const { ataqueFamiliarSchema, ataqueDoFamiliar } = await import('./warlock-familiar-attack.js');
+  const parsed = ataqueFamiliarSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten().fieldErrors });
+    return;
+  }
+  res.json(await ataqueDoFamiliar(actorFrom(req), parsed.data));
+});
+
+combatRouter.post('/familiar/:combatantId/initiative', authenticate, async (req, res) => {
+  const combate = await rollInitiative(actorFrom(req), String(req.params.combatantId), true);
+  res.json({ combat: combate });
+});
+
 combatRouter.post('/arcane-charge', authenticate, async (req, res) => {
   const parsed = arcaneChargeSchema.safeParse(req.body);
   if (!parsed.success) {

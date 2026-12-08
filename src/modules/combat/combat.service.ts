@@ -147,6 +147,7 @@ import {
   combatantDeathState,
   combatantMechanicalState,
   combatantEffectiveSpeed,
+  combatantBaseSpeed,
   combatantMovementEconomy,
   hideMasterPrivateState,
   hasPrivateMechanicalState,
@@ -404,7 +405,7 @@ export async function restoreTurnEconomyAfterRevival(entity: MechanicalEntity): 
 
 /** A unidade canônica já exposta pela ficha e pelas criaturas é metros. */
 function combatantSpeed(combatant: CombatantSourced): number {
-  return Math.max(0, combatant.character?.speed ?? combatant.creature?.speed ?? 0);
+  return Math.max(0, combatantBaseSpeed(combatant));
 }
 
 /** PV do combatente: personagem lê ao vivo da ficha; instância usa o snapshot. */
@@ -1113,7 +1114,7 @@ function initiativeDice(disadvantage: boolean, advantage = false) {
   return { first, second, roll: second === null ? first : advantage ? Math.max(first, second) : Math.min(first, second) };
 }
 
-export async function rollInitiative(actor: CombatActor, combatantId?: string): Promise<CombatDto> {
+export async function rollInitiative(actor: CombatActor, combatantId?: string, somenteFamiliar = false): Promise<CombatDto> {
   const selectedCombat = await requireActiveCombat();
   const updatedCharacters: string[] = [];
   const payload = await prisma.$transaction(async db => {
@@ -1123,9 +1124,12 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
     if (!locked.count) throw new HttpError('O combate já foi encerrado.', 409);
     const combat = await loadCombatById(selectedCombat.id, db);
     assertLegendaryTurnOpen(combat.legendaryWindow);
-    const combatant = combatantId ? combat.combatants.find(item => item.id === combatantId) : combat.combatants.find(item => item.ownerUserId === actor.userId);
+    const combatant = combatantId ? combat.combatants.find(item => item.id === combatantId) :
+      combat.combatants.find(item => item.characterId && item.ownerUserId === actor.userId);
     if (!combatant) throw new HttpError('Combatente não encontrado.', combatantId ? 404 : 403);
     if (actor.role !== 'MASTER' && combatant.ownerUserId !== actor.userId) throw new HttpError('Você só pode rolar a sua própria iniciativa.', 403);
+    if (somenteFamiliar && !mechanicalStateOf(combatant.mechanicalState).familiarNoCombate)
+      throw new HttpError('Esta rota aceita apenas um familiar vinculado.', 403, 'FORBIDDEN');
     if(combatant.character&&(await import('../shared/bard-state.js')).bardStateOf(mechanicalStateOf(combatant.character.mechanicalState).bard).pendingRoll)throw new HttpError('Conclua sua decisão na Arte do Bardo.',409,'BARD_ROLL_PENDING');
     if (combatant.initiative !== null) throw new HttpError(`${combatant.name} já rolou a iniciativa.`, 409);
     const disadvantage = deriveConditionEffects(combatantMechanicalState(combatant)).checkDisadvantage;
@@ -1166,7 +1170,8 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string): 
   });
   for (const id of updatedCharacters) await publishCharacter(id);
   const initiativeCombat = await loadCombatById(selectedCombat.id);
-  const rolledUnit = combatantId ? initiativeCombat.combatants.find(c=>c.id===combatantId) : initiativeCombat.combatants.find(c=>c.ownerUserId===actor.userId);
+  const rolledUnit = combatantId ? initiativeCombat.combatants.find(c=>c.id===combatantId) :
+    initiativeCombat.combatants.find(c=>c.characterId&&c.ownerUserId===actor.userId);
   if(!payload)return finalizeInitiative(selectedCombat.id,actor.role);
   if (rolledUnit?.kind !== 'CHARACTER' && rolledUnit?.spatialVisibility === 'master-only') {
     try { getBroadcaster().toMasters(ServerEvents.DICE_ROLLED, payload); } catch(error) { console.error('[combat] falha ao publicar iniciativa oculta:',error); }
@@ -1674,6 +1679,7 @@ export interface AttackResolutionOptions<TReaction>
    * próprio turno. Autoridade INTERNA do domínio — jamais campo do cliente.
    */
   forcedReaction?: boolean;
+  ataqueFamiliar?: boolean;
   /** Janela canônica da oportunidade; somente o serviço de Reações fornece. */
   cuttingWordsResolved?: boolean;
   valorResolved?:boolean;
@@ -1740,13 +1746,15 @@ export async function resolveAttack<TReaction = never>(
 
     const target = combat.combatants.find((item) => item.id === input.targetCombatantId);
     if (!target) throw new HttpError('Alvo não encontrado neste combate.', 404);
+    if (mechanicalStateOf(target.mechanicalState).familiarNoCombate && combatantDeathState(target).dead)
+      throw new HttpError('O familiar desapareceu do encontro.', 409, 'CHAIN_FAMILIAR_UNAVAILABLE');
     if(actor.role!=='MASTER' && target.kind!=='CHARACTER' && target.spatialVisibility==='master-only')throw new HttpError('Alvo indisponível.',404,'NOT_FOUND');
     if (target.id === attacker.id) throw new HttpError('Escolha outro alvo.', 400);
 
     const continuation = options.inspirationContinuation;
     const bardOpportunity=options.inspirationOpportunityId??continuation?.checkpoint.opportunityId;
     const bardWindowSupported=(!options.forcedReaction||!!bardOpportunity)&&(!options.onResolved||!!bardOpportunity);
-    const attack = continuation?.checkpoint.attack ?? combatantAttacks(attacker).find((item) => item.id === input.attackId);
+    const attack = continuation?.checkpoint.attack ?? combatantAttacks(attacker, options.ataqueFamiliar).find((item) => item.id === input.attackId);
     if(continuation && weaponTargetHash(target)!==continuation.checkpoint.targetRecordHash)throw new HttpError('O estado do alvo mudou durante a espera; o Mestre deve cancelar o ataque.',409,'ATTACK_CONTEXT_CHANGED');
     if (!attack) {
       throw new HttpError('Ataque não encontrado nesta ficha ou criatura.', 404);
@@ -2451,6 +2459,11 @@ export async function resolveAttack<TReaction = never>(
         publications,
       });
       const total = damage.finalDamage;
+      if (options.ataqueFamiliar && attack.notes) {
+        await appendEconomyLog(db, combat, attacker,
+          `${attack.name} em ${target.name} · resolução do Mestre: ${attack.notes}`,
+          'chain-familiar-hit', { private: true });
+      }
       for (const [index, component] of damage.components.entries()) {
         components.push({
           type: component.type ?? '',
@@ -3110,7 +3123,7 @@ export async function addCombatParticipants(
     input,
     'add-participants',
     async (db, combat) => {
-      if (!input.entries.length && !input.characterIds.length)
+      if (!input.entries.length && !input.characterIds.length && !input.familiar)
         throw new HttpError('Selecione pelo menos um participante.', 400);
       if (
         await db.movementIntent.count({
@@ -3193,6 +3206,10 @@ export async function addCombatParticipants(
           ...(input.characterPositions.find(p => p.characterId === character.id)
             ? { spatialPosition: input.characterPositions.find(p => p.characterId === character.id)!.position } : {}),
         } });
+      }
+      if (input.familiar) {
+        const { adicionarFamiliar } = await import('./warlock-familiar-combatant.js');
+        await adicionarFamiliar(db, combat, input.familiar);
       }
       const loaded = await loadCombatById(combat.id, db);
       const newIds = loaded.combatants

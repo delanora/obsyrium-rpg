@@ -55,7 +55,15 @@ export function CombatReinforcements({
     };
   }, []);
   const available =
-    kind === 'CHARACTER'
+    kind === 'FAMILIAR'
+      ? characters.filter(c => {
+          const familiar = c.mechanicalState.familiarDoBruxo;
+          return familiar && !familiar.perdido && c.classState.choices['pact-boon']?.includes('chain') &&
+            c.name.toLowerCase().includes(query.toLowerCase()) &&
+            combat.combatants.some(p => p.characterId === c.id) &&
+            !combat.combatants.some(p => p.familiar?.fichaId === c.id && !p.tokenDimmed);
+        })
+      : kind === 'CHARACTER'
       ? characters.filter(
           (c) =>
             c.name.toLowerCase().includes(query.toLowerCase()) &&
@@ -77,7 +85,7 @@ export function CombatReinforcements({
       onAdded(
         await addCombatParticipants(
           combat,
-          kind === 'CHARACTER'
+          kind === 'CHARACTER' || kind === 'FAMILIAR'
             ? []
             : [
                 {
@@ -92,6 +100,7 @@ export function CombatReinforcements({
           kind === 'CHARACTER' && position
             ? [{ characterId: selected, position }]
             : [],
+          kind === 'FAMILIAR' ? { fichaId: selected, ...(position ? { position } : {}) } : undefined,
         ),
       );
     } catch (e) {
@@ -138,6 +147,12 @@ export function CombatReinforcements({
         >
           NPCs
         </button>
+        <button className="btn btn-small" aria-pressed={kind === 'FAMILIAR'} onClick={() => {
+          setKind('FAMILIAR');
+          setSelected('');
+        }}>
+          Familiares
+        </button>
       </div>
       <input
         aria-label="Buscar reforço"
@@ -171,7 +186,7 @@ export function CombatReinforcements({
           Nenhum participante disponível para este filtro.
         </p>
       ) : null}
-      {kind !== 'CHARACTER' ? (
+      {kind === 'CREATURE' || kind === 'NPC' ? (
         <>
           <label>
             Relação

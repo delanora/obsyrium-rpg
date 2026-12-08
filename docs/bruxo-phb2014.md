@@ -7,7 +7,7 @@
 | Invocações com executor | Influência Sedutora, Rajada Agonizante, Lança Mística e Rajada Repulsiva. As três invocações de Rajada exigem o truque no aprendizado |
 | Catálogo e substituição de invocações | Opções do PHB 2014 e troca opcional ao subir um nível de Bruxo. O servidor valida os pré-requisitos do novo nível e grava a troca para reversão. Opções sem executor estão identificadas para adjudicação pelo Mestre |
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
-| Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido na aba Magias. Controle em combate e Pacto da Lâmina pendentes |
+| Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido, com entrada no grid, turno próprio e ataque concedido. Pacto da Lâmina pendente |
 | Arcanum Místico | Escolha nos níveis 11/13/15/17, com seleção única para fichas legadas. O Mestre confirma a conjuração assistida. O servidor valida componentes, registra Concentração e consome o uso separado de cada círculo, sem gastar espaços |
 | Características dos patronos | Escudo Mental já oferece resistência psíquica. Os gatilhos e demais execuções continuam pendentes |
 
@@ -19,11 +19,21 @@ verifica Concentração, tempo, componentes de 10 PO e, em combate, o gasto de
 uma Ação por turno durante o ritual. A conclusão consome os componentes sem
 gastar espaço de magia. Conjurar novamente conserva a identidade do familiar.
 
-O jogador comandará o familiar do Pacto da Corrente, com direito de intervenção
-do Mestre. O familiar terá iniciativa própria. A exceção de ataque dependerá
-da renúncia a um ataque da Ação de Ataque do Bruxo e do gasto da Reação do
-familiar. Estão pendentes a entrada do familiar no grid, a conjuração sem
-ritual, o ciclo de presença e as demais interações do familiar.
+Em combate, o Mestre coloca o familiar em **Reforços → Familiares**, após
+incluir o Bruxo. As 19 formas disponíveis têm CA, PV, Destreza, tamanho e
+ataques básicos derivados do catálogo de 2014. O jogador rola a iniciativa
+do familiar, move o token e comanda suas ações do turno. O Mestre pode intervir.
+
+Para atacar, no turno do Bruxo, abra **Ataque do familiar**, escolha o ataque
+e o alvo. O servidor troca um ataque da Ação de Ataque do Bruxo pelo uso da
+Reação do familiar. A rolagem usa o resolvedor de ataques do combate. Os efeitos
+adicionais dos ataques, como veneno ou agarrão, entram no registro privado
+para resolução do Mestre. O familiar desaparece automaticamente a 0 PV e
+volta a ficar disponível após novo ritual. Os PV sobrevivem à troca de encontro.
+
+Voo, natação, escalada, sentidos e demais traços das formas ficam assistidos.
+Ainda faltam a conjuração comum, a dispensa temporária, o retorno da dimensão
+de bolso e a entrega de magias de toque pelo familiar.
 
 ## Limites do Arcanum Místico
 
@@ -88,5 +98,11 @@ Foram aprovadas 28 verificações da API real de rituais do Bardo e do Bruxo em
 servidor descartável, cobrindo permissões, pausa e Concentração, 70 minutos,
 confirmação espacial, consumo, repetição e identidade. Chromium com API
 simulada conferiu a escolha da forma e da natureza e a conclusão pelo Mestre.
+
+O smoke do familiar em combate verificou as 19 formas, inclusão pelo Mestre,
+posição ocupada, iniciativa por unidade, autorização do dono, movimento,
+custo do ataque concedido, replay, persistência de PV e desaparecimento. A rota
+de iniciativa do familiar recusou ficha comum e unidade de outro jogador.
+Chromium com API simulada conferiu o menu de reforços e o seletor de ataque.
 
 Publicação e aceite manual pendentes.

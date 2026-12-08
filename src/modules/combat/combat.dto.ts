@@ -29,6 +29,8 @@ import { npcAttacks, npcEffectiveArmorClass } from '../creatures/npc-sheet.js';
 import type { ArmorProficiencyState } from '../shared/armor-class.js';
 import { characterDerivedAttacks, characterMaxHp } from '../characters/characters.dto.js';
 import { attackSchema, type Attack, type CombatAttack } from '../shared/attacks.js';
+import { formaEmCombate } from './familiar-statblocks.js';
+import { feetToMeters } from './spatial/spatial-movement.js';
 import { parseJson } from '../shared/json.js';
 import { occupiedSpaceOf, parseStoredPosition } from './spatial/occupied-space.js';
 import { effectiveSizeOf } from './spatial/spatial-size.js';
@@ -130,6 +132,7 @@ export interface CombatDto {
 }
 
 export interface CombatantDto {
+  familiar?: { fichaId: string; forma: string; ataques: { id: string; name: string }[] };
   /** Sinal público sem dados privados da ficha. */
   raging:boolean;
   hostileToIds?: string[];
@@ -320,7 +323,9 @@ export function orderCombatants(combatants: CombatantSourced[]): CombatantSource
  * ganham os ataques DERIVADOS das armas equipadas (e o golpe desarmado), com os
  * mesmos ids que a ficha exibe — sem isso o ataque da arma não resolveria.
  */
-export function combatantAttacks(combatant: CombatantSourced): CombatAttack[] {
+export function combatantAttacks(combatant: CombatantSourced, ataqueFamiliar = false): CombatAttack[] {
+  const forma = formaEmCombate(combatant.mechanicalState);
+  if (forma) return ataqueFamiliar ? forma.ataques : [];
   if (combatant.character) {
     return [
       ...parseJson<Attack[]>(attackListSchema, combatant.character.attacks, []),
@@ -344,7 +349,7 @@ export function combatantReceivesTurn(combatant: CombatantSourced): boolean {
   if (combatant.initiative === null) return false;
   const death = combatantDeathState(combatant);
   const hp = combatant.character?.hpCurrent ?? combatant.hpCurrent ?? combatant.creature?.hpCurrent ?? 0;
-  return !death.dead && !(hp <= 0 && death.stabilized && !death.pending);
+  return !death.dead && !(hp <= 0 && (mechanicalStateOf(combatant.mechanicalState).familiarNoCombate || (death.stabilized && !death.pending)));
 }
 
 /** A mesma elegibilidade serve a previews e à resolução real da Reação. */
@@ -363,9 +368,14 @@ export function combatantDeathState(combatant: CombatantSourced): DeathState {
 }
 
 /** Mesma fonte de velocidade para DTO, ações, Disparada e movimento espacial. */
+export function combatantBaseSpeed(combatant: Pick<CombatantSourced, 'character' | 'creature' | 'mechanicalState'>): number {
+  const forma = formaEmCombate(combatant.mechanicalState);
+  return combatant.character?.speed ?? combatant.creature?.speed ?? (forma ? feetToMeters(forma.caminhada) : 0);
+}
+
 export function combatantEffectiveSpeed(combatant: CombatantSourced): number {
   return effectiveSpeed(
-    combatant.character ? barbarianWalkingSpeed(combatant.character) : combatant.creature?.speed ?? 0,
+    combatant.character ? barbarianWalkingSpeed(combatant.character) : combatantBaseSpeed(combatant),
     combatantMechanicalState(combatant),
     combatant.effectModifiers?.speedBonus ?? 0,
   );
@@ -375,7 +385,7 @@ export function combatantEffectiveSpeed(combatant: CombatantSourced): number {
 export function combatantMovementEconomy(combatant: CombatantSourced): TurnEconomy {
   return reconcileMovement(
     economyOf(combatant.turnEconomy),
-    combatant.character?.speed ?? combatant.creature?.speed ?? 0,
+    combatantBaseSpeed(combatant),
     combatantEffectiveSpeed(combatant),
   );
 }
@@ -418,7 +428,11 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
   const effectiveSize = effectiveSizeOf(baseSize);
   const spatialPosition = parseStoredPosition(combatant.spatialPosition);
   const spatialVisibility = spatialVisibilityOf(combatant.spatialVisibility);
+  const familiar = mechanicalStateOf(combatant.mechanicalState).familiarNoCombate;
   return {
+    ...(familiar ? { familiar: { fichaId: familiar.fichaId, forma: familiar.forma,
+      ataques: combatantAttacks(combatant, true).map(({ id, name }) => ({ id, name })),
+    } } : {}),
     raging:!!combatant.character&&barbarianProfile(combatant.character).rage,
     hostileToIds: [...new Set([...(combatant.hostileToIds ?? []), ...(combatant.duelOpponentIds ?? [])])],
     legendary: combatant.creature ? {...legendaryStateOf(combatant.legendaryState),max:combatant.creature.legendaryActionsMax} : null,
@@ -477,7 +491,7 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
     sideKey: combatant.sideKey ?? null,
     relation: combatant.kind === 'CHARACTER' ? 'allied' : !relationSide ? 'unknown' : relationSide === 'neutral' ? 'neutral' : relationSide === 'players' ? 'allied' : 'hostile',
     statsHidden: false,
-    missing: source === null,
+    missing: source === null && !familiar,
     firstTurnPending: combatant.firstTurnPending,
     rolled: combatant.initiative !== null,
   };
@@ -657,7 +671,7 @@ export function hideCombatantMechanicalState(combatant: CombatantDto): Combatant
     // Death Saves de NPC/criatura são PRIVADOS do Mestre: o servidor não envia
     // contador, resultado nem a existência da rolagem.
     deathState: null,
-    deathBlocksActions: false,
+    deathBlocksActions: combatant.familiar ? combatant.deathBlocksActions : false,
     statsHidden: true,
     mechanicalState: privateState,
     conditionEffects: deriveConditionEffects(privateState),

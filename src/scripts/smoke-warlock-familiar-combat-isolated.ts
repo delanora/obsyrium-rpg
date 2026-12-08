@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { prisma } from '../config/prisma.js';
+import { signToken } from '../lib/jwt.js';
+import { economyOf, onTurnStart } from '../modules/shared/action-economy.js';
+import { mechanicalStateOf } from '../modules/shared/conditions.js';
+import { deathStateOf } from '../modules/shared/death.js';
+import { FORMAS_NO_COMBATE } from '../modules/combat/familiar-statblocks.js';
+import { FORMAS_FAMILIAR } from '../modules/shared/warlock-familiar.js';
+
+const url = new URL(process.env.DATABASE_URL!);
+assert.deepEqual([url.hostname, url.port, url.searchParams.get('schema')], ['127.0.0.1', '55439', 'smoke_cure_wounds']);
+const [sentinela] = await prisma.$queryRaw<{ diretorio: string; esquema: string }[]>`
+  SELECT current_setting('data_directory') AS diretorio, current_schema() AS esquema
+`;
+assert.deepEqual(sentinela, { diretorio: '/tmp/obsyrium-cura-pg', esquema: 'smoke_cure_wounds' });
+assert.equal(await prisma.user.count(), 0);
+assert.equal(await prisma.combat.count(), 0);
+assert.deepEqual(Object.keys(FORMAS_NO_COMBATE).sort(), Object.keys(FORMAS_FAMILIAR).sort());
+
+const usuarios: string[] = [];
+const fichas: string[] = [];
+let combateId: string | undefined;
+
+try {
+  async function conta(role: 'PLAYER' | 'MASTER', displayName: string) {
+    const usuario = await prisma.user.create({ data: {
+      username: 'familiar_' + randomUUID(), passwordHash: 'fixture', displayName, role,
+    } });
+    usuarios.push(usuario.id);
+    return { usuario, token: signToken({ sub: usuario.id, username: usuario.username, displayName, role }) };
+  }
+  const bruxo = await conta('PLAYER', 'Bruxo');
+  const outro = await conta('PLAYER', 'Outro jogador');
+  const mestre = await conta('MASTER', 'Mestre');
+  const vinculo = { id: randomUUID(), manifestacao: randomUUID(), forma: 'pseudodragon', natureza: 'fey' };
+  const ficha = await prisma.character.create({ data: {
+    userId: bruxo.usuario.id, name: 'Bruxo teste', hpCurrent: 25, hpMax: 25, charisma: 18,
+    classes: [{ classKey: 'warlock', level: 3, subclass: 'archfey' }],
+    classState: { choices: { 'pact-boon': ['chain'] } },
+    mechanicalState: { familiarDoBruxo: vinculo },
+  } });
+  fichas.push(ficha.id);
+  const alvo = await prisma.character.create({ data: {
+    userId: outro.usuario.id, name: 'Alvo teste', hpCurrent: 50, hpMax: 50,
+  } });
+  fichas.push(alvo.id);
+  const combate = await prisma.combat.create({ data: {
+    status: 'ACTIVE', turnSequence: 1, currentIndex: 0,
+    spatialConfig: { mode: 'grid-2d', widthFeet: 35, heightFeet: 35, cellSizeFeet: 5 },
+    combatants: { create: [
+      { kind: 'CHARACTER', name: ficha.name, characterId: ficha.id, ownerUserId: bruxo.usuario.id,
+        initiative: 30, spatialPosition: { xFeet: 5, yFeet: 5 }, turnEconomy: onTurnStart(9) },
+      { kind: 'CHARACTER', name: alvo.name, characterId: alvo.id, ownerUserId: outro.usuario.id,
+        initiative: 1, spatialPosition: { xFeet: 15, yFeet: 5 }, turnEconomy: onTurnStart(9) },
+    ] },
+  }, include: { combatants: true } });
+  combateId = combate.id;
+  const unidadeBruxo = combate.combatants.find(unidade => unidade.characterId === ficha.id)!;
+  const unidadeAlvo = combate.combatants.find(unidade => unidade.characterId === alvo.id)!;
+  const baseline = () => prisma.combat.findUniqueOrThrow({ where: { id: combate.id } });
+  const operacao = async () => ({ combatId: combate.id, expectedVersion: (await baseline()).version, operationId: randomUUID() });
+  const http = async (token: string, path: string, body: unknown = {}) => {
+    const resposta = await fetch('http://127.0.0.1:3309/api/combat' + path, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return { status: resposta.status, data: await resposta.json() as Record<string, unknown> };
+  };
+  const entrada = { ...await operacao(), familiar: { fichaId: ficha.id, position: { xFeet: 10, yFeet: 5 } } };
+  assert.equal((await http(bruxo.token, '/participants/add', entrada)).status, 403);
+  const bloqueado = await http(mestre.token, '/participants/add', {
+    ...entrada, familiar: { fichaId: ficha.id, position: { xFeet: 5, yFeet: 5 } },
+  });
+  assert.equal(bloqueado.data.error, 'SPATIAL_POSITION_OCCUPIED');
+  const adicionado = await http(mestre.token, '/participants/add', entrada);
+  assert.equal(adicionado.status, 200, JSON.stringify(adicionado.data));
+  assert.equal((await http(mestre.token, '/participants/add', entrada)).status, 200);
+  assert.equal((await http(mestre.token, '/participants/add', { ...entrada, ...await operacao() })).status, 409);
+  const familiar = await prisma.combatant.findFirstOrThrow({
+    where: { combatId: combate.id, ownerUserId: bruxo.usuario.id, kind: 'CREATURE' },
+  });
+  assert.equal(familiar.hpMax, 7);
+  assert.equal(familiar.armorClass, 13);
+  assert.equal(familiar.initiative, null);
+  assert.equal((await http(outro.token, `/familiar/${familiar.id}/initiative`)).status, 403);
+  assert.equal((await http(bruxo.token, `/familiar/${unidadeBruxo.id}/initiative`)).status, 403);
+  assert.equal((await http(bruxo.token, `/initiative/${familiar.id}`)).status, 403);
+  assert.equal((await http(bruxo.token, `/familiar/${familiar.id}/initiative`)).status, 200);
+  assert.equal((await http(bruxo.token, `/familiar/${familiar.id}/initiative`)).status, 409);
+
+  const ataque = { ...await operacao(), attackId: 'bite', targetCombatantId: unidadeAlvo.id };
+  const ler = (id: string) => prisma.combatant.findUniqueOrThrow({ where: { id } });
+  assert.equal((await http(bruxo.token, '/attack', { ...ataque, attackerCombatantId: familiar.id })).status, 404);
+  const concedido = { ...ataque, familiarId: familiar.id, bruxoId: unidadeBruxo.id };
+  assert.equal((await http(outro.token, '/familiar/attack', concedido)).status, 403);
+  assert.equal((await http(bruxo.token, '/familiar/attack', { ...concedido, attackId: 'desconhecido' })).status, 404);
+  assert.equal(economyOf((await ler(unidadeBruxo.id)).turnEconomy).actionsUsed, 0);
+  const rolagem = await http(bruxo.token, '/familiar/attack', concedido);
+  assert.equal(rolagem.status, 200, JSON.stringify(rolagem.data));
+  const replay = await http(bruxo.token, '/familiar/attack', concedido);
+  assert.equal(replay.data.replayed, true);
+  assert.deepEqual(replay.data.result, rolagem.data.result);
+  const economia = economyOf((await ler(unidadeBruxo.id)).turnEconomy);
+  assert.equal(economia.actionsUsed, 1);
+  assert.equal(economia.bonusActionUsed, false);
+  assert.equal(economia.attackAction?.attacksMade, 1);
+  assert.equal(economyOf((await ler(familiar.id)).turnEconomy).reactionAvailable, false);
+  assert.equal((await http(mestre.token, '/familiar/attack', { ...concedido, ...await operacao() })).status, 409);
+  assert.equal((await http(bruxo.token, '/next-turn', await operacao())).status, 200);
+  const { combatId: _combatId, ...chaveMovimento } = await operacao();
+  const mover = { ...chaveMovimento, combatantId: familiar.id, path: [{ xFeet: 10, yFeet: 7.5 }] };
+  assert.equal((await http(outro.token, `/${combate.id}/spatial/movement`, mover)).status, 403);
+  const movimento = await http(bruxo.token, `/${combate.id}/spatial/movement`, mover);
+  assert.equal(movimento.status, 200, JSON.stringify(movimento.data));
+  assert.deepEqual((await ler(familiar.id)).spatialPosition, { xFeet: 10, yFeet: 7.5 });
+  assert.equal((await http(mestre.token, '/hp', { combatantId: familiar.id, mode: 'damage', amount: 2 })).status, 200);
+  const vinculoAtual = async () => mechanicalStateOf((await prisma.character.findUniqueOrThrow({ where: { id: ficha.id } })).mechanicalState).familiarDoBruxo;
+  assert.equal((await vinculoAtual())?.pv, 5);
+  assert.equal((await http(mestre.token, '/hp', { combatantId: familiar.id, mode: 'damage', amount: 5 })).status, 200);
+  const dissipado = await ler(familiar.id);
+  assert.equal(deathStateOf(dissipado.deathState).dead, true);
+  assert.equal(dissipado.spatialPosition, null);
+  assert.equal((await vinculoAtual())?.perdido, true);
+  assert.equal((await http(mestre.token, '/participants/add', { ...entrada, ...await operacao() })).status, 409);
+  console.log('Familiar da Corrente: formas, entrada, iniciativa, controle, movimento, Reação, replay, PV e desaparecimento aprovados.');
+} finally {
+  if (combateId) await prisma.combat.delete({ where: { id: combateId } });
+  await prisma.character.deleteMany({ where: { id: { in: fichas } } });
+  await prisma.user.deleteMany({ where: { id: { in: usuarios } } });
+  assert.equal(await prisma.user.count(), 0);
+  assert.equal(await prisma.combat.count(), 0);
+  await prisma.$disconnect();
+}

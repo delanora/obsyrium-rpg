@@ -116,7 +116,7 @@ async function targetRoster(characterId: string, actor:EffectActor): Promise<{ t
           type: 'Humanoide',
           isSelf: combatant.characterId === characterId,
         });
-      } else if (combatant.creatureId) {
+      } else if (combatant.creatureId || combatant.ownerUserId && (combatant.hpCurrent ?? 0) > 0) {
         options.set(`combatant:${combatant.id}`, {
           kind: 'combatant',
           id: combatant.id,

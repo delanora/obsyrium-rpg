@@ -1,6 +1,7 @@
 import { noteBarbarianDamage } from '../characters/barbarian.service.js';
 import { characterClassAdjustments } from '../characters/characters.dto.js';
 import { adjustBarbarianPassives, barbarianClassStateForArmor,projectBarbarianState } from '../shared/barbarian.js';
+import { registrarPvDoFamiliar } from './warlock-familiar-combatant.js';
 import type { Prisma } from '@prisma/client';
 import {
   deriveConditionEffects,
@@ -325,6 +326,11 @@ export async function applyHpMutation(
   if (affected === 0) return null;
 
   const stored = await db.combatant.findUniqueOrThrow({ where: { id: target.id } });
+  const familiar = mechanicalStateOf(stored.mechanicalState).familiarNoCombate;
+  if (familiar && stored.hpCurrent !== null && stored.hpCurrent > 0 && stored.hpCurrent !== before.hpCurrent) {
+    const fichaId = await registrarPvDoFamiliar(db, familiar, stored.hpCurrent);
+    if (fichaId) publications?.add(fichaId);
+  }
   return {
     hpCurrent: stored.hpCurrent ?? 0,
     hpMax: ceiling,

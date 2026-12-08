@@ -188,8 +188,21 @@ export function setCombatantSide(combat: CombatDto, combatantId: string, sideKey
   }).then(result => result.combat);
 }
 
-export function addCombatParticipants(combat: CombatDto, entries: CombatCreatureEntry[], characterIds: string[] = [], characterPositions: {characterId: string; position: SpatialPosition}[] = []): Promise<CombatDto> {
- return api<{combat: CombatDto}>('/api/combat/participants/add', {method:'POST', body:{...operationFor(combat),entries,characterIds,characterPositions}}).then(r=>r.combat);
+export function addCombatParticipants(combat: CombatDto, entries: CombatCreatureEntry[], characterIds: string[] = [],
+  characterPositions: {characterId: string; position: SpatialPosition}[] = [], familiar?: { fichaId: string; position?: SpatialPosition }): Promise<CombatDto> {
+ return api<{combat: CombatDto}>('/api/combat/participants/add', {method:'POST', body:{...operationFor(combat),entries,characterIds,characterPositions,...(familiar ? { familiar } : {})}}).then(r=>r.combat);
+}
+export function atacarComFamiliar(combat: CombatDto, input: {
+  bruxoId: string; familiarId: string; attackId: string; targetCombatantId: string;
+}): Promise<CombatDto> {
+  return api<{ combat: CombatDto }>('/api/combat/familiar/attack', {
+    method: 'POST', body: { ...operationFor(combat), ...input },
+  }).then(result => result.combat);
+}
+export function rolarIniciativaDoFamiliar(combatantId: string): Promise<CombatDto> {
+  return api<{ combat: CombatDto }>(`/api/combat/familiar/${encodeURIComponent(combatantId)}/initiative`, {
+    method: 'POST',
+  }).then(result => result.combat);
 }
 export function removeCombatParticipant(combat: CombatDto, combatantId: string): Promise<CombatDto> {
  return api<{combat: CombatDto}>('/api/combat/participants/remove', {method:'POST', body:{...operationFor(combat),combatantId}}).then(r=>r.combat);

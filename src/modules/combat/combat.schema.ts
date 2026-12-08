@@ -335,6 +335,10 @@ export const addParticipantsSchema = combatOperationSchema.extend({
   characterIds: startCombatSchema.shape.characterIds.default([]),
   characterPositions: startCombatSchema.shape.characterPositions,
   entries: startCombatSchema.shape.entries,
+  familiar: z.object({
+    fichaId: z.string().min(1),
+    position: spatialPositionSchema.optional(),
+  }).strict().optional(),
 }).strict();
 export const removeParticipantSchema = combatOperationSchema.extend({
   combatantId: z.string().min(1),

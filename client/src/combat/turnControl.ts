@@ -114,7 +114,7 @@ export function actingCombatantFor(
   masterAttackerId: string,
 ): CombatantDto | null {
   if (user.role !== 'MASTER') {
-    return combatants.find((item) => item.ownerUserId === user.id) ?? null;
+    return combatants.find((item) => item.kind === 'CHARACTER' && item.ownerUserId === user.id) ?? null;
   }
   return combatants.find((item) => item.id === masterAttackerId) ?? current;
 }

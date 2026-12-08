@@ -4,6 +4,7 @@ import { getRace } from '../../shared/races/index.js';
 import { baseSizeOfRaceSize, spatialSizeOfLabel } from './spatial-size.js';
 import type { SpatialSize } from './spatial.types.js';
 import type { CombatSourced } from '../combat.dto.js';
+import { formaEmCombate } from '../familiar-statblocks.js';
 
 /**
  * Tamanho BASE de uma ficha: SEMPRE derivado da RAÇA canônica estruturada.
@@ -87,5 +88,7 @@ function combatantSizeOf(
   }
   // Criatura/NPC: tamanho PERSISTIDO no cadastro (autoridade do Mestre).
   if (combatant.creature) return spatialSizeOfLabel(combatant.creature.size);
+  const forma = formaEmCombate(combatant.mechanicalState);
+  if (forma) return forma.tamanho ?? 'tiny';
   return 'medium';
 }

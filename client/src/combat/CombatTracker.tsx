@@ -34,6 +34,7 @@ import {
 } from './resolutionApi';
 import { InventoryDock } from '../components/InventoryDock';
 import {
+  atacarComFamiliar,
   endCombat,
   executeEconomyAction,
   fetchActiveCombat,
@@ -42,6 +43,7 @@ import {
   rollConcentrationSaveAsMaster,
   rollInitiativeFor,
   rollMyInitiative,
+  rolarIniciativaDoFamiliar,
   useCombatItem,
 } from './combatApi';
 import { CombatIntro } from './CombatIntro';
@@ -57,6 +59,7 @@ import './grid/grid.css';
 import './workspace.css';
 import { BattleWaitingInline, BattleWaitingPanel } from './components/BattleWaitingPanel';
 import { CombatActionPanel } from './components/CombatActionPanel';
+import { FamiliarAttackPanel } from './components/FamiliarAttackPanel';
 import { CombatWorkspace } from './components/CombatWorkspace';
 import { ActionMenu } from './components/ActionMenu';
 import { CombatHotbar } from './components/CombatHotbar';
@@ -374,9 +377,19 @@ export function CombatTracker({
     finally { resourceInFlight.current = false; setResourceBusy(false); }
   }
 
-  const myCombatant = combat.combatants.find((item) => item.ownerUserId === user.id) ?? null;
+  const myCombatant = combat.combatants.find((item) => item.kind === 'CHARACTER' && item.ownerUserId === user.id) ?? null;
   const current = combat.combatants.find((item) => item.id === combat.currentCombatantId) ?? null;
-  const isMyTurn = Boolean(!combat.legendaryPause && current && current.ownerUserId === user.id);
+  const isMyTurn = Boolean(!combat.legendaryPause && current?.kind === 'CHARACTER' && current.ownerUserId === user.id);
+  const familiarNoTurno = current?.familiar && !combat.legendaryPause && (isMaster || current.ownerUserId === user.id) ? current : null;
+  const familiarDoTurnoDoBruxo = current?.characterId && !combat.legendaryPause && (isMaster || isMyTurn)
+    ? combat.combatants.find(unidade => unidade.familiar?.fichaId === current.characterId &&
+        unidade.rolled && !unidade.tokenDimmed && unidade.turnEconomy.reactionAvailable &&
+        unidade.familiar.ataques.length > 0) ?? null : null;
+  function rolarUnidade(combatantId: string) {
+    if (isMaster) return rollInitiativeFor(combatantId);
+    return combat.combatants.some(unidade => unidade.id === combatantId && unidade.familiar)
+      ? rolarIniciativaDoFamiliar(combatantId) : rollMyInitiative();
+  }
 
   // Quem controla o turno AGORA (derivação única — ver `turnControl.ts`).
   const controlsCurrent = currentUserControlsCombatant(current, user);
@@ -1535,7 +1548,7 @@ export function CombatTracker({
               busy={busy}
               ownCombatantId={myCombatant?.id}
               onRollFor={(combatantId) => void run(() =>
-                isMaster ? rollInitiativeFor(combatantId) : rollMyInitiative(),
+                rolarUnidade(combatantId),
               )}
               onAnticipate={isMaster ? (combatantId) => {
                 if (window.confirm('Encerrar o turno atual e conceder um turno extra a este reforço?')) {
@@ -1696,7 +1709,7 @@ export function CombatTracker({
             busy={busy}
             ownCombatantId={myCombatant?.id}
               onRollFor={(combatantId) => void run(() =>
-                isMaster ? rollInitiativeFor(combatantId) : rollMyInitiative(),
+                rolarUnidade(combatantId),
               )}
               onAnticipate={isMaster ? (combatantId) => {
                 if (window.confirm('Encerrar o turno atual e conceder um turno extra a este reforço?')) {
@@ -1832,6 +1845,27 @@ export function CombatTracker({
         }
         action={
           <>
+            {familiarNoTurno && <section className="combat-block">
+              <h3>{familiarNoTurno.name}</h3>
+              {([
+                ['dash', 'Disparada'], ['disengage', 'Desengajar'],
+                ['dodge', 'Esquiva'], ['hide', 'Esconder'],
+              ] as const).map(([action, label]) => <button type="button" className="btn btn-small" key={action}
+                disabled={busy || familiarNoTurno.deathBlocksActions || !familiarNoTurno.conditionEffects.canAct ||
+                  familiarNoTurno.turnEconomy.actionsUsed >= familiarNoTurno.turnEconomy.actionsGranted}
+                onClick={() => void run(() => executeEconomyAction(combat, { action, combatantId: familiarNoTurno.id }))}>
+                {label}
+              </button>)}
+              {!isMaster && <button type="button" className="btn btn-small" disabled={busy}
+                onClick={() => void endTurn()}>Encerrar turno do familiar</button>}
+            </section>}
+            {familiarDoTurnoDoBruxo && current && <FamiliarAttackPanel key={familiarDoTurnoDoBruxo.id}
+              familiar={familiarDoTurnoDoBruxo} busy={busy}
+              alvos={combat.combatants.filter(alvo => alvo.id !== familiarDoTurnoDoBruxo.id && alvo.id !== current.id &&
+                !alvo.tokenDimmed && alvo.spatialVisibility !== 'master-only')}
+              atacar={(attackId, targetCombatantId) => void run(() => atacarComFamiliar(combat, {
+                bruxoId: current.id, familiarId: familiarDoTurnoDoBruxo.id, attackId, targetCombatantId,
+              }))} />}
             {/* Turno em Testes contra a Morte mantém ataques bloqueados. Os
                 cards ficam no registro ou no contexto do personagem assumido,
                 sempre em uma única superfície para o Mestre. O gate
@@ -1842,7 +1876,7 @@ export function CombatTracker({
               <>
                 {/* Mestre: painel de ataques do combatente que ele controla
                     (criatura/NPC do turno ou override explícito). */}
-                {isMaster && attacksFor && masterAttackerCombatant ? (
+                {isMaster && attacksFor && masterAttackerCombatant && !masterAttackerCombatant.familiar ? (
                   <>
                   <CombatActionPanel
                     variant="tactical-tray"

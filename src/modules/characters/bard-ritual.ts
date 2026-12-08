@@ -398,6 +398,14 @@ export async function useBardRitual(
       if (fonte === "warlock" && !input.localFamiliarConfirmado) {
         throw new HttpError("Confirme um local desocupado a até 3 m do Bruxo.", 409, "FAMILIAR_LOCATION_REQUIRED");
       }
+      if (fonte === "warlock" && loaded.combat && state.familiarDoBruxo && !state.familiarDoBruxo.perdido) {
+        const unidades = await db.combatant.findMany({ where: { combatId: loaded.combat.id, ownerUserId: row.userId },
+          select: { mechanicalState: true, hpCurrent: true } });
+        if (unidades.some(unidade => (unidade.hpCurrent ?? 0) > 0 &&
+            mechanicalStateOf(unidade.mechanicalState).familiarNoCombate?.id === state.familiarDoBruxo?.id)) {
+          throw new HttpError("Retire o familiar do encontro antes de alterar a manifestação.", 409, "CHAIN_FAMILIAR_IN_COMBAT");
+        }
+      }
       const plan = await resolveSpellComponents({
         db,
         entity: loaded.entity,
@@ -408,7 +416,8 @@ export async function useBardRitual(
       await consumeSpellComponents(plan, loaded.entity, db);
       r.status = "active";
       if (fonte === "warlock" && r.formaFamiliar && r.naturezaFamiliar) {
-        state.familiarDoBruxo = { id: state.familiarDoBruxo?.id ?? randomUUID(), forma: r.formaFamiliar, natureza: r.naturezaFamiliar };
+        state.familiarDoBruxo = { id: state.familiarDoBruxo?.id ?? randomUUID(), manifestacao: r.id,
+          forma: r.formaFamiliar, natureza: r.naturezaFamiliar };
       }
       if (spell.concentration)
         state.concentration = {

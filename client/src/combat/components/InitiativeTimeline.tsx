@@ -62,7 +62,9 @@ export function InitiativeTimeline({
                         {combatant.initiative}
                       </span>
                     </>
-                  ) : isMaster || combatant.id === ownCombatantId ? (
+                  ) : isMaster || combatant.id === ownCombatantId || (combatant.familiar && combat.combatants.some(
+                    unidade => unidade.id === ownCombatantId && unidade.characterId === combatant.familiar?.fichaId,
+                  )) ? (
                     <button
                       type="button"
                       className="btn btn-small"

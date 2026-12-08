@@ -53,7 +53,8 @@ export async function loadEntity(entity: MechanicalEntity, db: Prisma.Transactio
   const row = await db.combatant.findUnique({ where: { id: entity.id }, include: { creature: true, combat: true } });
   if (!row) throw new HttpError('Instância não encontrada.', 404);
   if (row.characterId) return loadEntity({ kind: 'character', id: row.characterId }, db);
-  return { entity, name: row.name, version: row.mechanicalVersion, ownerUserId: null, state: mechanicalStateOf(row.mechanicalState), baseSpeed: row.creature?.speed ?? 0, baseMaxHp: row.hpMax ?? row.creature?.hpMax ?? 0, hpCurrent: row.hpCurrent ?? 0,
+  const state = mechanicalStateOf(row.mechanicalState);
+  return { entity, name: row.name, version: row.mechanicalVersion, ownerUserId: state.familiarNoCombate ? row.ownerUserId : null, state, baseSpeed: row.creature?.speed ?? 0, baseMaxHp: row.hpMax ?? row.creature?.hpMax ?? 0, hpCurrent: row.hpCurrent ?? 0,
     combat: row.combat.status !== 'ENDED' ? { id: row.combat.id, version: row.combat.version, status: row.combat.status, combatantId: row.id, turnSequence: row.combat.turnSequence } : null };
 }
 
