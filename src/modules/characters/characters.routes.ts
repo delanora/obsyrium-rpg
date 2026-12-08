@@ -837,3 +837,24 @@ charactersRouter.get('/me/features/warlock-tome', authenticate, verGrimorio);
 charactersRouter.get('/:id/features/warlock-tome', authenticate, requireRole('MASTER'), verGrimorio);
 charactersRouter.post('/me/features/warlock-tome', authenticate, alterarGrimorio);
 charactersRouter.post('/:id/features/warlock-tome', authenticate, requireRole('MASTER'), alterarGrimorio);
+
+async function verPactoDaCorrente(req: Request, res: Response) {
+  const { pactoDaCorrenteOptions } = await import('./bard-ritual.js');
+  res.json(await pactoDaCorrenteOptions({ ...actorFrom(req), role: req.user!.role },
+    req.params.id ? String(req.params.id) : undefined));
+}
+
+async function alterarPactoDaCorrente(req: Request, res: Response) {
+  const { bardRitualSchema, useBardRitual } = await import('./bard-ritual.js');
+  const parsed = bardRitualSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten() });
+    return;
+  }
+  res.json(await useBardRitual({ ...actorFrom(req), role: req.user!.role }, parsed.data,
+    req.params.id ? String(req.params.id) : undefined, 'warlock'));
+}
+charactersRouter.get('/me/features/warlock/ritual', authenticate, verPactoDaCorrente);
+charactersRouter.get('/:id/features/warlock/ritual', authenticate, requireRole('MASTER'), verPactoDaCorrente);
+charactersRouter.post('/me/features/warlock/ritual', authenticate, alterarPactoDaCorrente);
+charactersRouter.post('/:id/features/warlock/ritual', authenticate, requireRole('MASTER'), alterarPactoDaCorrente);

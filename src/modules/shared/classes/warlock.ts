@@ -40,8 +40,7 @@ const PACT_BOON_OPTIONS: FeatureChoiceOption[] = [
     key: 'chain',
     name: 'Pacto da Corrente',
     description:
-      'Você aprende Conjurar Familiar e pode conjurá-la como ritual; ao conjurá-la, pode escolher formas especiais: imp, pseudodragão, quasit ou sprite. Ao usar a ação de Ataque, pode renunciar a um dos seus ataques para o familiar atacar como reação. (A ficha do familiar é Fase 5.)',
-    // TODO(catálogo de magias): Conjurar Familiar como ritual (Fase 4).
+      'Você aprende Encontrar Familiar sem ocupar vaga de magia conhecida e pode conjurá-la como ritual. Também pode escolher uma forma especial: diabrete, pseudodragão, quasit ou sprite. Ao usar a Ação de Ataque, pode renunciar a um ataque para o familiar atacar com sua Reação.',
   },
   {
     key: 'tome',

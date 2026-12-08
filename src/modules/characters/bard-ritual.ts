@@ -16,6 +16,8 @@ import {
   consumeSpellComponents,
 } from "../spells/execution/spell-components.service.js";
 import { loadEntity } from "../mechanical/mechanical.service.js";
+import { normalizeClassEntries, normalizeClassState } from "../shared/classes.js";
+import { FORMAS_FAMILIAR, NATUREZAS_FAMILIAR, formasFamiliar, naturezasFamiliar } from "../shared/warlock-familiar.js";
 import {
   castingTurnContext,
   commitCastingEconomy,
@@ -32,6 +34,7 @@ import { appendCombatJournal } from "../combat/combat-journal.js";
 import { assertNoPendingWeapon } from "../combat/weapon-inspiration.js";
 import { toSheetDto } from "./characters.service.js";
 type Actor = { userId: string; username: string; role: "MASTER" | "PLAYER" };
+type FonteRitual = "bard" | "warlock";
 export const bardRitualSchema = z
   .object({
     expectedVersion: z.number().int().nonnegative(),
@@ -40,6 +43,9 @@ export const bardRitualSchema = z
     action: z.enum(["start", "continue", "complete", "end"]),
     spellId: z.string().optional(),
     elapsedConfirmed: z.boolean().optional(),
+    formaFamiliar: z.enum(formasFamiliar).optional(),
+    naturezaFamiliar: z.enum(naturezasFamiliar).optional(),
+    localFamiliarConfirmado: z.literal(true).optional(),
   })
   .strict();
 /** PHB: dez minutos adicionais, com Ação em cada turno durante a conjuração. */
@@ -60,7 +66,15 @@ async function knownRitual(
   db: Prisma.TransactionClient,
   id: string,
   spellId: string,
+  fonte: FonteRitual,
 ) {
+  if (fonte === "warlock") {
+    const bruxo = await db.character.findUniqueOrThrow({where:{id},select:{classes:true,classState:true}});
+    if (spellId !== "find-familiar" || !temPactoDaCorrente(bruxo)) {
+      throw new HttpError("Escolha Encontrar Familiar pelo Pacto da Corrente.", 409, "WARLOCK_RITUAL_UNAVAILABLE");
+    }
+    return { spell: getSpell(spellId)!, source: { kind: "class" as const, id: "warlock", label: "Bruxo", ability: "charisma" as const } };
+  }
   const book = await loadRepertoire({ kind: "character", id }, db),
     view = book.views.find(
       (v) => v.source.kind === "class" && v.source.id === "bard",
@@ -99,7 +113,7 @@ export async function bardRitualOptions(row: Character) {
         castingTime: getSpell(r.spellId)!.castingTime,
         description: getSpell(r.spellId)!.description,
       })),
-    current: ritual
+    current: ritual && !ritual.fonte
       ? {
           ...ritual,
           name: getSpell(ritual.spellId)?.namePt ?? ritual.spellId,
@@ -111,11 +125,45 @@ export async function bardRitualOptions(row: Character) {
       : null,
   };
 }
+
+function temPactoDaCorrente(row: { classes: unknown; classState: unknown }): boolean {
+  const bruxo = normalizeClassEntries(row.classes).find(classe => classe.classKey === "warlock");
+  return !!bruxo && bruxo.level >= 3 &&
+    normalizeClassState(row.classState).choices["pact-boon"]?.includes("chain") === true;
+}
+
+export async function pactoDaCorrenteOptions(actor: Actor, targetId?: string) {
+  if (targetId && actor.role !== "MASTER") throw new HttpError("Somente o Mestre administra outra ficha.", 403, "FORBIDDEN");
+  const ficha = await prisma.character.findUnique({ where: targetId ? { id: targetId } : { userId: actor.userId } });
+  if (!ficha || !temPactoDaCorrente(ficha)) throw new HttpError("Pacto da Corrente indisponível.", 404, "FEATURE_NOT_AVAILABLE");
+  const estado = mechanicalStateOf(ficha.mechanicalState);
+  const ritual = bardStateOf(estado.bard).ritual;
+  const magia = getSpell("find-familiar")!;
+  const entidade = await loadEntity({ kind: "character", id: ficha.id });
+  return {
+    version: ficha.version,
+    combatVersion: entidade.combat?.version ?? null,
+    familiar: estado.familiarDoBruxo ? {
+      ...estado.familiarDoBruxo, nome: FORMAS_FAMILIAR[estado.familiarDoBruxo.forma],
+      naturezaNome: NATUREZAS_FAMILIAR[estado.familiarDoBruxo.natureza],
+    } : null,
+    formas: formasFamiliar.map(key => ({ key, nome: FORMAS_FAMILIAR[key] })),
+    naturezas: naturezasFamiliar.map(key => ({ key, nome: NATUREZAS_FAMILIAR[key] })),
+    ritual: {
+      known: [{ id: magia.id, name: magia.namePt, castingTime: magia.castingTime, description: magia.description }],
+      current: ritual?.fonte === "warlock" ? {
+        ...ritual, name: magia.namePt, requiredTurns: ritualRequiredTurns(magia),
+        interrupted: ritual.status === "casting" && estado.concentration?.sourceId !== `warlock:ritual:${ritual.id}`,
+      } : null,
+    },
+  };
+}
 /** Anúncio/conclusão assistida, com componentes e Concentração canônicos. Não simula o efeito narrativo. */
 export async function useBardRitual(
   actor: Actor,
   input: z.infer<typeof bardRitualSchema>,
   targetId?: string,
+  fonte: FonteRitual = "bard",
 ) {
   if (targetId && actor.role !== "MASTER")
     throw new HttpError(
@@ -123,6 +171,14 @@ export async function useBardRitual(
       403,
       "FORBIDDEN",
     );
+  if ((input.formaFamiliar || input.naturezaFamiliar) && (fonte !== "warlock" || input.action !== "start")) {
+    throw new HttpError("Escolha forma e natureza ao iniciar Encontrar Familiar.", 400, "VALIDATION_ERROR");
+  }
+  if (input.localFamiliarConfirmado && (fonte !== "warlock" || input.action !== "complete")) {
+    throw new HttpError("Confirme o local ao concluir Encontrar Familiar.", 400, "VALIDATION_ERROR");
+  }
+  const tipo = `${fonte}-ritual`;
+  const prefixo = `${fonte}:ritual`;
   const seed = await prisma.character.findFirst({
     where: targetId ? { id: targetId } : { userId: actor.userId },
   });
@@ -149,7 +205,7 @@ export async function useBardRitual(
     requestFingerprint: string;
     result: unknown;
   }) => {
-    if (old.type !== "bard-ritual" || old.requestFingerprint !== fingerprint)
+    if (old.type !== tipo || old.requestFingerprint !== fingerprint)
       throw new HttpError("Chave reutilizada.", 409, "IDEMPOTENCY_KEY_REUSED");
     return { ...(old.result as object), replayed: true };
   };
@@ -172,6 +228,12 @@ export async function useBardRitual(
     const loaded = await loadEntity({ kind: "character", id: row.id }, db),
       state = mechanicalStateOf(row.mechanicalState),
       b = bardStateOf(state.bard);
+    if (input.action !== "start" && b.ritual && (b.ritual.fonte ?? "bard") !== fonte) {
+      throw new HttpError("Este ritual pertence a outra fonte de conjuração.", 409, "CONFLICT");
+    }
+    if (fonte === "warlock" && !temPactoDaCorrente(row) && input.action !== "end") {
+      throw new HttpError("Pacto da Corrente indisponível.", 409, "WARLOCK_RITUAL_UNAVAILABLE");
+    }
     if (loaded.combat) {
       if (
         outer.combat?.id !== loaded.combat.id ||
@@ -198,7 +260,7 @@ export async function useBardRitual(
         b.soundBlocked
       )
         throw new HttpError(
-          "O Bardo não pode conjurar neste estado.",
+          "O personagem não pode conjurar neste estado.",
           409,
           "FEATURE_INCAPACITATED",
         );
@@ -208,14 +270,17 @@ export async function useBardRitual(
         throw new HttpError("Escolha um ritual.", 400, "VALIDATION_ERROR");
       if (
         b.ritual?.status === "casting" &&
-        state.concentration?.sourceId === `bard:ritual:${b.ritual.id}`
+        state.concentration?.sourceId === `${b.ritual.fonte ?? "bard"}:ritual:${b.ritual.id}`
       )
         throw new HttpError(
           "Encerre o ritual atual.",
           409,
           "FEATURE_ALREADY_ACTIVE",
         );
-      const { spell, source } = await knownRitual(db, row.id, input.spellId);
+      if (fonte === "warlock" && (!input.formaFamiliar || !input.naturezaFamiliar)) {
+        throw new HttpError("Escolha a forma e a natureza do familiar.", 400, "VALIDATION_ERROR");
+      }
+      const { spell, source } = await knownRitual(db, row.id, input.spellId, fonte);
       assertSpellComponents(
         await resolveSpellComponents({
           db,
@@ -242,12 +307,13 @@ export async function useBardRitual(
         steps: turn ? 1 : 0,
         combatId: loaded.combat?.id ?? null,
         lastSequence: turn?.turnSequence ?? -1,
+        ...(fonte === "warlock" ? { fonte, formaFamiliar: input.formaFamiliar, naturezaFamiliar: input.naturezaFamiliar } : {}),
       };
       state.concentration = {
         id: randomUUID(),
         label: `Ritual: ${spell.namePt}`.slice(0, 80),
         sourceType: "feature",
-        sourceId: `bard:ritual:${b.ritual.id}`,
+        sourceId: `${prefixo}:${b.ritual.id}`,
         visibility: "public",
         startedAt: new Date().toISOString(),
         startedBy: actor.userId,
@@ -258,14 +324,14 @@ export async function useBardRitual(
       if (
         !r ||
         r.status !== "casting" ||
-        state.concentration?.sourceId !== `bard:ritual:${r.id}`
+        state.concentration?.sourceId !== `${prefixo}:${r.id}`
       )
         throw new HttpError(
           "O ritual foi interrompido.",
           409,
           "CONCENTRATION_CHANGED",
         );
-      const { spell, source } = await knownRitual(db, row.id, r.spellId);
+      const { spell, source } = await knownRitual(db, row.id, r.spellId, fonte);
       assertSpellComponents(
         await resolveSpellComponents({
           db,
@@ -304,14 +370,14 @@ export async function useBardRitual(
       if (
         !r ||
         r.status !== "casting" ||
-        state.concentration?.sourceId !== `bard:ritual:${r.id}`
+        state.concentration?.sourceId !== `${prefixo}:${r.id}`
       )
         throw new HttpError(
           "Não existe ritual concentrado aguardando conclusão.",
           409,
           "CONCENTRATION_CHANGED",
         );
-      const { spell, source } = await knownRitual(db, row.id, r.spellId);
+      const { spell, source } = await knownRitual(db, row.id, r.spellId, fonte);
       if (
         !input.elapsedConfirmed ||
         (loaded.combat &&
@@ -329,6 +395,9 @@ export async function useBardRitual(
           409,
           "CONCENTRATION_SAVE_PENDING",
         );
+      if (fonte === "warlock" && !input.localFamiliarConfirmado) {
+        throw new HttpError("Confirme um local desocupado a até 3 m do Bruxo.", 409, "FAMILIAR_LOCATION_REQUIRED");
+      }
       const plan = await resolveSpellComponents({
         db,
         entity: loaded.entity,
@@ -338,12 +407,15 @@ export async function useBardRitual(
       assertSpellComponents(plan);
       await consumeSpellComponents(plan, loaded.entity, db);
       r.status = "active";
+      if (fonte === "warlock" && r.formaFamiliar && r.naturezaFamiliar) {
+        state.familiarDoBruxo = { id: state.familiarDoBruxo?.id ?? randomUUID(), forma: r.formaFamiliar, natureza: r.naturezaFamiliar };
+      }
       if (spell.concentration)
         state.concentration = {
           ...state.concentration,
           label: spell.namePt.slice(0, 80),
           sourceType: "spell",
-          sourceId: `bard:ritual-effect:${r.id}`,
+          sourceId: `${prefixo}-effect:${r.id}`,
         };
       else {
         state.concentration = null;
@@ -353,7 +425,7 @@ export async function useBardRitual(
       const r = b.ritual;
       if (
         r &&
-        state.concentration?.sourceId?.startsWith("bard:ritual") &&
+        state.concentration?.sourceId?.startsWith(prefixo) &&
         state.concentration.sourceId.endsWith(r.id)
       ) {
         await endEffectsForConcentration(state.concentration, db, {
@@ -384,7 +456,7 @@ export async function useBardRitual(
         {
           combatId: loaded.combat.id,
           actorName: row.name,
-          action: "bard-ritual",
+          action: tipo,
           message:
             input.action === "complete"
               ? "Ritual concluído pelo Mestre, sem espaço de magia; efeitos sob resolução assistida."
@@ -408,7 +480,7 @@ export async function useBardRitual(
       data: {
         characterId: row.id,
         operationId: input.operationId,
-        type: "bard-ritual",
+        type: tipo,
         requestFingerprint: fingerprint,
         result: snapshot as unknown as Prisma.InputJsonValue,
       },
@@ -436,7 +508,7 @@ export async function bardRitualTurnEnd(
     r = b.ritual;
   if (
     r?.status !== "casting" ||
-    state.concentration?.sourceId !== `bard:ritual:${r.id}`
+    state.concentration?.sourceId !== `${r.fonte ?? "bard"}:ritual:${r.id}`
   )
     return false;
   const combat = await db.combat.findUniqueOrThrow({ where: { id: combatId } });
@@ -462,7 +534,7 @@ export async function bardRitualTurnEnd(
     {
       combatId,
       actorName: row.name,
-      action: "bard-ritual",
+      action: `${r.fonte ?? "bard"}-ritual`,
       message:
         "Ritual interrompido: o turno terminou sem uma Ação dedicada à conjuração.",
     },

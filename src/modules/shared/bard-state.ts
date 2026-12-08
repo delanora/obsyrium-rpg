@@ -1,8 +1,12 @@
 import { z } from "zod";
 import { ABILITY_KEYS } from "./dnd5e.js";
+import { formasFamiliar, naturezasFamiliar } from './warlock-familiar.js';
 export const bardStateSchema = z.object({
   explorationReactionUsed:z.boolean().default(false),
-  ritual:z.object({id:z.string(),spellId:z.string(),status:z.enum(['casting','active']),steps:z.number().int().nonnegative(),combatId:z.string().nullable(),lastSequence:z.number().int()}).nullable().default(null),
+  ritual:z.object({id:z.string(),spellId:z.string(),status:z.enum(['casting','active']),steps:z.number().int().nonnegative(),combatId:z.string().nullable(),lastSequence:z.number().int(),
+    fonte: z.literal('warlock').optional(), formaFamiliar: z.enum(formasFamiliar).optional(),
+    naturezaFamiliar: z.enum(naturezasFamiliar).optional(),
+  }).nullable().default(null),
   pendingRoll: z
     .object({
       id: z.string(),

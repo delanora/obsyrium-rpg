@@ -29,6 +29,9 @@ export function BardRitualPanel({
   targetId,
   onUpdated,
   refresh,
+  fonte = "bard",
+  formasFamiliar,
+  naturezasFamiliar,
 }: {
   value: BardRitualOptions;
   version: number;
@@ -37,8 +40,13 @@ export function BardRitualPanel({
   targetId?: string;
   onUpdated?: (c: Character) => void;
   refresh: () => Promise<unknown>;
+  fonte?: "bard" | "warlock";
+  formasFamiliar?: { key: string; nome: string }[];
+  naturezasFamiliar?: { key: string; nome: string }[];
 }) {
-  const [spellId, setSpellId] = useState(""),
+  const [spellId, setSpellId] = useState(fonte === "warlock" ? "find-familiar" : ""),
+    [formaFamiliar, setFormaFamiliar] = useState(""),
+    [naturezaFamiliar, setNaturezaFamiliar] = useState(""),
     [elapsed, setElapsed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -54,18 +62,22 @@ export function BardRitualPanel({
       combatVersion,
       action,
       spellId,
+      formaFamiliar,
+      naturezaFamiliar,
       value.current?.id,
     ].join(":");
     ids.current[key] ??= newId();
     try {
       const r = await api<{ character: Character }>(
-        `/api/characters/${targetId ?? "me"}/features/bard/ritual`,
+        `/api/characters/${targetId ?? "me"}/features/${fonte}/ritual`,
         {
           method: "POST",
           body: {
             action,
             spellId: action === "start" ? spellId : undefined,
+            ...(action === "start" && formasFamiliar ? { formaFamiliar, naturezaFamiliar } : {}),
             elapsedConfirmed: action === "complete" ? elapsed : undefined,
+            ...(action === "complete" && formasFamiliar && elapsed ? { localFamiliarConfirmado: true } : {}),
             expectedVersion: version,
             expectedCombatVersion: combatVersion,
             operationId: ids.current[key],
@@ -89,9 +101,9 @@ export function BardRitualPanel({
     choice = value.known.find((s) => s.id === spellId);
   return (
     <section className="bard-ritual">
-      <h4>Conjuração Ritual</h4>
+      <h4>{formasFamiliar ? "Encontrar Familiar" : "Conjuração Ritual"}</h4>
       <p>
-        Magias rituais conhecidas pelo Bardo: tempo normal mais dez minutos, sem
+        Tempo normal da magia mais dez minutos, sem
         gastar espaço. O ritual exige Concentração durante a conjuração e
         substitui a anterior. O Mestre conclui ou interrompe; os efeitos da
         magia são resolvidos com sua assistência.
@@ -134,6 +146,7 @@ export function BardRitualPanel({
                       onChange={(e) => setElapsed(e.target.checked)}
                     />
                     Confirmo que o tempo de conjuração foi cumprido
+                    {formasFamiliar ? " e que há um espaço desocupado a até 3 m do Bruxo" : ""}
                   </label>
                   <button
                     className="btn btn-small"
@@ -165,7 +178,13 @@ export function BardRitualPanel({
         </>
       ) : (
         <>
-          <label className="field">
+          {formasFamiliar ? <label className="field">
+            <span>Forma do familiar</span>
+            <select value={formaFamiliar} disabled={busy} onChange={evento => setFormaFamiliar(evento.target.value)}>
+              <option value="">Escolha a forma</option>
+              {formasFamiliar.map(forma => <option key={forma.key} value={forma.key}>{forma.nome}</option>)}
+            </select>
+          </label> : <label className="field">
             <span>Ritual conhecido</span>
             <select
               value={spellId}
@@ -179,7 +198,14 @@ export function BardRitualPanel({
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
+          {naturezasFamiliar && <label className="field">
+            <span>Natureza do familiar</span>
+            <select value={naturezaFamiliar} disabled={busy} onChange={evento => setNaturezaFamiliar(evento.target.value)}>
+              <option value="">Escolha a natureza</option>
+              {naturezasFamiliar.map(natureza => <option key={natureza.key} value={natureza.key}>{natureza.nome}</option>)}
+            </select>
+          </label>}
           {choice ? (
             <p>
               {choice.castingTime} + 10 minutos. {choice.description}
@@ -187,7 +213,7 @@ export function BardRitualPanel({
           ) : null}
           <button
             className="btn btn-small"
-            disabled={busy || !choice}
+            disabled={busy || !choice || Boolean(formasFamiliar && (!formaFamiliar || !naturezaFamiliar))}
             onClick={() => void act("start")}
           >
             Anunciar ritual

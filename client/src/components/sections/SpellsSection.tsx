@@ -20,6 +20,7 @@ import { SpellPicker } from './SpellPicker';
 import { SpellRepertoirePanel } from '../SpellRepertoirePanel';
 import { WarlockArcanumPanel } from './WarlockArcanumPanel';
 import { WarlockTomePanel } from './WarlockTomePanel';
+import { WarlockFamiliarPanel } from './WarlockFamiliarPanel';
 
 /** Abreviações dos tipos de conjuração mostradas no bloco de Conjuração. */
 const SPELLCASTING_SHORT: Record<string, string> = {
@@ -468,6 +469,8 @@ export function SpellsSection({
       <WarlockArcanumPanel character={character} />
       {character.classes.some(entrada => entrada.classKey === 'warlock' && entrada.level >= 3) &&
         character.classState.choices['pact-boon']?.includes('tome') && <WarlockTomePanel character={character} />}
+      {character.classes.some(item => item.classKey === 'warlock' && item.level >= 3) &&
+        character.classState.choices['pact-boon']?.includes('chain') && <WarlockFamiliarPanel character={character} />}
 
       {sorcery ? (
         <>

@@ -371,8 +371,48 @@ try {
       !bardStateOf(mechanicalStateOf((await char()).mechanicalState).bard)
         .ritual,
   );
+  await prisma.combat.update({ where: { id: combat.id }, data: { status: "ENDED" } });
+  const doBruxo = "/characters/me/features/warlock/ritual";
+  const doMestre = `/characters/${bard.c.id}/features/warlock/ritual`;
+  assert.equal((await http(doBruxo)).status, 404);
+  const original = await prisma.character.update({ where: { id: bard.c.id }, data: {
+    classes: [{ classKey: "warlock", level: 3, subclass: "fiend" }],
+    classState: { choices: { "pact-boon": ["chain"] } },
+    inventory: [{ ...gear, id: "componentes-familiar", name: "Componentes de Encontrar Familiar",
+      details: { spellComponentKeys: ["find-familiar-materials"], componentValueGp: 10 } }],
+    version: { increment: 1 },
+  } });
+  assert.equal((await http(doMestre, undefined, stranger.token)).status, 403);
+  const sinal = await http(doBruxo);
+  check("Corrente apresenta quatro formas especiais e exige o tempo canônico", sinal.status === 200 &&
+    ["imp", "pseudodragon", "quasit", "sprite"].every(key => sinal.data.formas.some((forma: { key: string }) => forma.key === key)));
+  const inicio = {
+    action: "start", spellId: "find-familiar", formaFamiliar: "pseudodragon", naturezaFamiliar: "fey",
+    expectedVersion: original.version, expectedCombatVersion: null, operationId: randomUUID(),
+  };
+  r = await http(doBruxo, inicio);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const retomada = await http(doBruxo);
+  check("recarga conserva forma e duração de 70 minutos", retomada.data.ritual.current?.formaFamiliar === "pseudodragon" &&
+    retomada.data.ritual.current.requiredTurns === 700);
+  assert.equal((await act("end")).status, 409);
+  const concluir = { action: "complete", elapsedConfirmed: true, expectedVersion: (await char()).version,
+    expectedCombatVersion: null, operationId: randomUUID() };
+  assert.equal((await http(doBruxo, concluir)).status, 403);
+  assert.equal((await http(doMestre, concluir, master.token)).data.error, "FAMILIAR_LOCATION_REQUIRED");
+  const confirmado = { ...concluir, localFamiliarConfirmado: true };
+  r = await http(doMestre, confirmado, master.token);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const registroFamiliar = await char();
+  const familiar = mechanicalStateOf(registroFamiliar.mechanicalState).familiarDoBruxo;
+  check("a conclusão registra o familiar, gasta material e preserva os espaços", familiar?.forma === "pseudodragon" && familiar.natureza === "fey" &&
+    ((registroFamiliar.inventory as { quantity: number }[])[0]?.quantity === 1) &&
+    JSON.stringify(registroFamiliar.spells) === JSON.stringify(original.spells));
+  const repetida = await http(doMestre, confirmado, master.token);
+  check("repetição preserva uma única identificação de familiar", repetida.data.replayed === true &&
+    mechanicalStateOf((await char()).mechanicalState).familiarDoBruxo?.id === familiar?.id);
   console.log(
-    checks + " verificações de Conjuração Ritual do Bardo aprovadas.",
+    checks + " verificações de Conjuração Ritual do Bardo e do Bruxo aprovadas.",
   );
 } finally {
   await prisma.combat.deleteMany({ where: { id: { in: combats } } });

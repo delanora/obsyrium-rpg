@@ -7,6 +7,7 @@ import type { TurnEconomy } from './action-economy.js';
 import { metersToFeet } from './weapon-range.js';
 import { exhaustionRuleEnabled } from './exhaustion-flag.js';
 import { canSee, canSeeAttacker } from './vision.js';
+import { formasFamiliar, naturezasFamiliar } from './warlock-familiar.js';
 
 export const CONDITION_LABELS = {
   blinded: 'Cego', charmed: 'Enfeitiçado', deafened: 'Surdo', frightened: 'Amedrontado',
@@ -34,6 +35,11 @@ export const afflictionSchema = z.object({
 });
 export type Affliction = z.infer<typeof afflictionSchema>;
 export const mechanicalStateSchema = z.object({
+  familiarDoBruxo: z.object({
+    id: z.string().uuid(),
+    forma: z.enum(formasFamiliar),
+    natureza: z.enum(naturezasFamiliar),
+  }).optional(),
   barbarian: barbarianStateSchema.optional(),
   bard: bardStateSchema.optional(),
   surprise: z.object({ combatId: z.string(), surprised: z.boolean(), firstTurnEnded: z.boolean(), feralEscape: z.boolean().default(false) }).optional(),
