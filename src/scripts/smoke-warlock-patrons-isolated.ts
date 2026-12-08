@@ -5,6 +5,10 @@ import { signToken } from '../lib/jwt.js';
 import { resolveDamage } from '../modules/combat/damage-resolution.js';
 import { damageTargetOf } from '../modules/combat/damage-target.js';
 import { applyEffectConditions } from '../modules/effects/effect-conditions.js';
+import { resolvePendingEffectSave } from '../modules/effects/hold-person.service.js';
+import { loadCombatById } from '../modules/combat/combat-load.js';
+import { expirarManobrasComSalvaguarda } from '../modules/combat/manobra-save.js';
+import { economyOf, onTurnStart } from '../modules/shared/action-economy.js';
 import { mechanicalStateOf } from '../modules/shared/conditions.js';
 
 const url = new URL(process.env.DATABASE_URL!);
@@ -32,7 +36,7 @@ try {
   async function personagem(subclass: string, level: number, hpTemp = 0) {
     const dono = await conta('PLAYER');
     const ficha = await prisma.character.create({ data: {
-      userId: dono.id, name: subclass, hpCurrent: 25, hpMax: 25, hpTemp, charisma: 18,
+      userId: dono.id, name: subclass, hpCurrent: 25, hpMax: 25, hpTemp, charisma: 18, creationFinalized: true,
       classes: [{ classKey: 'warlock', level, subclass }],
     } });
     fichas.push(ficha.id);
@@ -96,8 +100,56 @@ try {
   const estado = mechanicalStateOf((await prisma.character.findUniqueOrThrow({ where: { id: arquifada.id } })).mechanicalState);
   assert.ok(estado.conditions.some(item => item.condition === 'frightened'));
   assert.ok(!estado.conditions.some(item => item.condition === 'charmed'));
+  await prisma.combat.update({ where: { id: combate.id }, data: {
+    currentIndex: 0, spatialConfig: { mode: 'grid-2d', widthFeet: 60, heightFeet: 35, cellSizeFeet: 5 },
+  } });
+  const feerica = await prisma.combatant.create({ data: {
+    combatId: combate.id, characterId: arquifada.id, ownerUserId: arquifada.userId, name: 'Feérica',
+    kind: 'CHARACTER', initiative: 30, spatialPosition: { xFeet: 10, yFeet: 10 }, turnEconomy: onTurnStart(9),
+  } });
+  const adversario = await prisma.combatant.create({ data: {
+    combatId: combate.id, characterId: abaixoDoMinimo.id, ownerUserId: abaixoDoMinimo.userId,
+    name: 'Adversário', kind: 'CHARACTER', initiative: 6, spatialPosition: { xFeet: 15, yFeet: 10 },
+  } });
+  await prisma.combatant.update({ where: { id: aliado.id }, data: { spatialPosition: { xFeet: 5, yFeet: 10 } } });
+  const fichaFeerica = () => prisma.character.findUniqueOrThrow({ where: { id: arquifada.id } });
+  const dono = await prisma.user.findUniqueOrThrow({ where: { id: arquifada.userId } });
+  const tokenFeerico = signToken({ sub: dono.id, username: dono.username, displayName: dono.displayName, role: dono.role });
+  const usar = async (pedido: unknown) => {
+    const resposta = await fetch('http://127.0.0.1:3309/api/characters/me/features/warlock/fey-presence', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + tokenFeerico, 'Content-Type': 'application/json' },
+      body: JSON.stringify(pedido),
+    });
+    return { status: resposta.status, dados: await resposta.json() as { replayed?: boolean } };
+  };
+  const acaoFeerica = {
+    expectedVersion: (await fichaFeerica()).version, expectedCombatVersion: (await loadCombatById(combate.id)).version,
+    operationId: randomUUID(), condicao: 'frightened', modo: 'grid', graus: 0, incluirOrigem: false,
+  };
+  const usada = await usar(acaoFeerica);
+  assert.equal(usada.status, 200, JSON.stringify(usada.dados));
+  assert.equal((await usar(acaoFeerica)).dados.replayed, true);
+  const pendentes = await prisma.pendingEffectSave.findMany({ where: { casterEntityId: arquifada.id } });
+  assert.equal(pendentes.length, 1);
+  assert.equal(pendentes[0].targetEntityId, adversario.characterId);
+  assert.equal(pendentes[0].dc, 16);
+  assert.equal(economyOf((await prisma.combatant.findUniqueOrThrow({ where: { id: feerica.id } })).turnEconomy).actionsUsed, 1);
+  const resultadoFeerico = await resolvePendingEffectSave(pendentes[0].id, 1);
+  assert.equal(resultadoFeerico.success, false);
+  const idEfeito = resultadoFeerico.effect?.id;
+  assert.ok(idEfeito);
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: idEfeito } })).status, 'active');
+  const expirar = () => prisma.$transaction(async db =>
+    expirarManobrasComSalvaguarda(db, await loadCombatById(combate.id, db), arquifada.id));
+  assert.equal((await expirar()).efeitos.length, 0);
+  await prisma.combat.update({ where: { id: combate.id }, data: { turnSequence: 5 } });
+  assert.deepEqual((await expirar()).efeitos, [{ kind: 'character', id: abaixoDoMinimo.id }]);
+  assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: idEfeito } })).status, 'ended');
+  console.log('Presença Feérica: cubo de 3 m, salvaguarda, CD, consumo único e fim no próximo turno aprovados.');
   console.log('Patronos: Bênção num alvo hostil a 0 PV e imunidade a Enfeitiçado por rota manual e efeitos aprovadas.');
 } finally {
+  await prisma.pendingEffectSave.deleteMany({ where: { casterEntityId: { in: fichas } } });
+  await prisma.effectInstance.deleteMany({ where: { sourceEntityId: { in: fichas } } });
   if (combateId) await prisma.combat.delete({ where: { id: combateId } });
   await prisma.character.deleteMany({ where: { id: { in: fichas } } });
   await prisma.user.deleteMany({ where: { id: { in: usuarios } } });

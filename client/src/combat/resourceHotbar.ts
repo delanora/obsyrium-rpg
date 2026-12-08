@@ -1,7 +1,7 @@
 import type { Character, CombatantDto } from '../types';
 import type { CombatHotbarEntry } from './hotbar';
 
-export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm' | 'battle-magic' | 'arcane-charge' | 'rally' | 'feinting-attack' | 'commanders-strike' | 'evasive-footwork' | 'attack-maneuvers';
+export type ExecutableResourceId = 'second-wind' | 'action-surge' | 'breath-weapon' | 'lay-on-hands' | 'bardic-inspiration' | 'rage' | 'reckless-attack' | 'frenzy' | 'intimidating-presence' | 'fey-presence' | 'eagle-dash' | 'wolf-knockdown' | 'eagle-flight-start' | 'countercharm' | 'battle-magic' | 'arcane-charge' | 'rally' | 'feinting-attack' | 'commanders-strike' | 'evasive-footwork' | 'attack-maneuvers';
 /** Apresentação apenas: posse, saldo e efeitos são revalidados pelo executor. */
 export function resourceHotbarEntries(character: Character | null | undefined, own: CombatantDto | null, ownTurn: boolean): CombatHotbarEntry[] {
   if (!character) return [];
@@ -12,6 +12,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
     { id: 'bardic-inspiration', label: 'Inspiração de Bardo', cost: 'bonus-action', icon: 'star' },
     { id: 'lay-on-hands', label: 'Mãos Consagradas', cost: 'action', icon: 'heart' },
     { id: 'breath-weapon', label: 'Arma de Sopro', cost: 'action', icon: 'flame' },
+    { id: 'fey-presence', label: 'Presença Feérica', cost: 'action', icon: 'sparkle' },
   ] as const;
   const base = definitions.flatMap(def => {
     const resource = (def.id === 'breath-weapon' ? character.racialAdjustments.resources : character.classAdjustments.resources).find(r => r.id === def.id);
@@ -65,6 +66,7 @@ export function resourceHotbarEntries(character: Character | null | undefined, o
 
 /** Despacha somente para os executores existentes; não calcula efeito ou custo. */
 export async function executeHotbarResource(id: string, version: number, combatId: string) {
+  if (id === 'fey-presence') return { feyPresence: true };
   if (id === 'arcane-charge') return { arcaneCharge: true };
   if (id === 'commanders-strike') return { bonusManeuver: 'command' as const };
   if (id === 'rally' || id === 'feinting-attack') return { bonusManeuver: id === 'rally' ? 'rally' as const : 'feint' as const };

@@ -6,7 +6,9 @@ import type { CombatantSourced, CombatSourced } from './combat.dto.js';
 import { effectiveSizeOf } from './spatial/spatial-size.js';
 
 const grupo = (combateId: string) => `fighter-maneuver:${combateId}`;
-export const EFEITOS_ATE_PROXIMO_TURNO = ['feature.goading-attack', 'feature.menacing-attack'];
+export const grupoPresencaFeerica = (combateId: string) => `fey-presence:${combateId}`;
+export const EFEITOS_ATE_PROXIMO_TURNO = ['feature.goading-attack', 'feature.menacing-attack',
+  'feature.fey-presence.charmed', 'feature.fey-presence.frightened'];
 
 const entidadeDoAlvo = (alvo: CombatantSourced) => alvo.characterId
   ? { kind: 'character' as const, id: alvo.characterId }
@@ -53,7 +55,8 @@ export async function expirarManobrasComSalvaguarda(
   db: Prisma.TransactionClient, combate: CombatSourced, fonteId?: string, turnoPulado = false,
 ) {
   const expiraNoTurno = { definitionId: { in: EFEITOS_ATE_PROXIMO_TURNO } };
-  const onde = { groupId: grupo(combate.id), ...(fonteId ? expiraNoTurno : {}) };
+  const grupos = { groupId: { in: [grupo(combate.id), grupoPresencaFeerica(combate.id)] } };
+  const onde = { ...grupos, ...(fonteId ? expiraNoTurno : {}) };
   const turno = combate.turnSequence ?? 0;
   const janela = {
     OR: [
@@ -72,7 +75,7 @@ export async function expirarManobrasComSalvaguarda(
     data: { status: 'cancelled', resolvedAt: new Date() },
   });
   const efeitos = await endEffectInstances({
-    groupId: grupo(combate.id), ...expiraNoTurno,
+    ...grupos, ...expiraNoTurno,
     ...(fonteId ? { sourceEntityId: fonteId, OR: [
       { durationSnapshot: { path: ['turnoDaManobra'], lt: turno } },
       ...(turnoPulado ? [{ durationSnapshot: { path: ['turnoDaManobra'], equals: turno } }] : []),

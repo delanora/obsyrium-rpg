@@ -9,6 +9,7 @@ import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from './kno
 import { executarVinculo, opcoesVinculo, weaponBondSchema } from './weapon-bond.service.js';
 import { executarLamina, opcoesLamina, pactoLaminaSchema } from './warlock-blade.service.js';
 import { conjuracaoDeInvocacaoSchema, executarConjuracaoDeInvocacao, opcoesConjuracaoDeInvocacao } from './warlock-invocation-spells.service.js';
+import { opcoesPresencaFeerica, presencaFeericaSchema, usarPresencaFeerica } from './warlock-fey-presence.service.js';
 import { executarArcanum, warlockArcanumSchema } from './warlock-arcanum.service.js';
 import { opcoesGrimorio, prepararGrimorio, warlockTomeSchema } from './warlock-tome.service.js';
 import { Router, type Request, type Response } from 'express';
@@ -827,6 +828,24 @@ async function alterarLamina(req: Request, res: Response) {
 }
 charactersRouter.post('/me/features/warlock/blade', authenticate, alterarLamina);
 charactersRouter.post('/:id/features/warlock/blade', authenticate, requireRole('MASTER'), alterarLamina);
+
+async function verPresencaFeerica(req: Request, res: Response) {
+  res.json(await opcoesPresencaFeerica({ ...actorFrom(req), role: req.user!.role },
+    req.params.id ? String(req.params.id) : undefined));
+}
+async function executarPresencaFeerica(req: Request, res: Response) {
+  const pedido = presencaFeericaSchema.safeParse(req.body);
+  if (!pedido.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: pedido.error.flatten() });
+    return;
+  }
+  res.json(await usarPresencaFeerica({ ...actorFrom(req), role: req.user!.role }, pedido.data,
+    req.params.id ? String(req.params.id) : undefined));
+}
+charactersRouter.get('/me/features/warlock/fey-presence', authenticate, verPresencaFeerica);
+charactersRouter.get('/:id/features/warlock/fey-presence', authenticate, requireRole('MASTER'), verPresencaFeerica);
+charactersRouter.post('/me/features/warlock/fey-presence', authenticate, executarPresencaFeerica);
+charactersRouter.post('/:id/features/warlock/fey-presence', authenticate, requireRole('MASTER'), executarPresencaFeerica);
 
 async function alterarArcanum(req: Request, res: Response) {
   const parsed = warlockArcanumSchema.safeParse(req.body);

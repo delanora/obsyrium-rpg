@@ -46,6 +46,11 @@ export interface EffectDefinition {
 
 export const EFFECT_DEFINITIONS: Record<string, EffectDefinition> = {
   ...BARDIC_INSPIRATION_DEFINITIONS,
+  ...Object.fromEntries((['charmed', 'frightened'] as const).map(condition => {
+    const id = `feature.fey-presence.${condition}`;
+    return [id, { definitionId: id, label: 'Presença Feérica', requiresConcentration: false,
+      maxTargets: 100, modifiers: () => [], conditions: () => [condition], turnTriggers: () => [] }];
+  })),
   'feature.goading-attack': { definitionId: 'feature.goading-attack', label: 'Ataque Provocador',
     requiresConcentration: false, maxTargets: 1, modifiers: () => [], conditions: () => [], turnTriggers: () => [] },
   'feature.menacing-attack': { definitionId: 'feature.menacing-attack', label: 'Ataque Ameaçador',

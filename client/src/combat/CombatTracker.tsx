@@ -1,5 +1,6 @@
 import {BardPerformanceDialog} from '../components/BardPerformanceDialog';
 import { BarbarianDialog } from '../components/BarbarianDialog';
+import { WarlockFeyPresencePanel } from '../components/sections/WarlockFeyPresencePanel';
 import { BardicInspirationDialog } from '../components/BardicInspirationDialog';
 import { LayOnHandsDialog } from '../components/LayOnHandsDialog';
 import { resourceHotbarEntries, executeHotbarResource } from './resourceHotbar';
@@ -350,6 +351,8 @@ export function CombatTracker({
   const [frenzyAttack, setFrenzyAttack] = useState(false);
   useEffect(() => setFrenzyAttack(false), [combat.id, combat.currentCombatantId, combat.round]);
   const [barbarianOpen, setBarbarianOpen] = useState(false);
+  const [presencaFeericaAberta, setPresencaFeericaAberta] = useState(false);
+  useEffect(() => setPresencaFeericaAberta(false), [combat.id, combat.currentCombatantId, combat.round]);
   const [layOnHandsOpen, setLayOnHandsOpen] = useState(false);
   const [resourceBusy, setResourceBusy] = useState(false);
   const resourceInFlight = useRef(false);
@@ -372,6 +375,7 @@ export function CombatTracker({
       if(result.bardPerformance)setBardPerformanceOpen(true);
       if (result.bardicInspiration) setBardicInspirationOpen(true);
       if (result.barbarian) setBarbarianOpen(true);
+      if (result.feyPresence) setPresencaFeericaAberta(true);
       if (result.layOnHands) setLayOnHandsOpen(true);
       if (result.character) onResourceCharacterUpdated?.(result.character);
       if (result.breath) setBreathHotbarRequest({ ...result.breath, requestId: ++breathRequestSequence.current });
@@ -1869,6 +1873,9 @@ export function CombatTracker({
         }
         action={
           <>
+            {presencaFeericaAberta && isMyTurn && resourceCharacter &&
+              <WarlockFeyPresencePanel fichaId={resourceCharacter.id} version={resourceCharacter.version} mestre={false}
+                combatVersion={combat.version} onClose={() => setPresencaFeericaAberta(false)} />}
             {vinculoFamiliar && !vinculoFamiliar.perdido && <section className="combat-block">
               {!vinculoFamiliar.recolhido ? <button type="button" className="btn btn-small"
                 disabled={!podeComandarPresenca} onClick={() => comandarPresencaFamiliar('recolher')}>Recolher familiar (Ação)</button>

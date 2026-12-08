@@ -9,7 +9,7 @@
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
 | Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido, com entrada no grid, turno próprio e ataque concedido. O Pacto da Lâmina manifesta uma arma corpo a corpo, com ataques derivados e dispensa |
 | Arcanum Místico | Escolha nos níveis 11/13/15/17, com seleção única para fichas legadas. O Mestre confirma a conjuração assistida. O servidor valida componentes, registra Concentração e consome o uso separado de cada círculo, sem gastar espaços |
-| Características dos patronos | Bênção do Um Sombrio em combate, imunidade a Enfeitiçado das Defesas Sedutoras e resistência psíquica de Escudo Mental. A reação de Defesas Sedutoras e a reflexão de Escudo Mental estão pendentes |
+| Características dos patronos | Presença Feérica, Bênção do Um Sombrio em combate, imunidade a Enfeitiçado das Defesas Sedutoras e resistência psíquica de Escudo Mental. A reação de Defesas Sedutoras e a reflexão de Escudo Mental estão pendentes |
 
 ## Patronos em combate
 
@@ -22,6 +22,16 @@ sob adjudicação do Mestre.
 No nível 10, a **Arquifada** bloqueia novas aplicações de Enfeitiçado, por
 efeito, salvaguarda de área ou ação manual do Mestre. A reação que devolve
 o encanto aguarda integração.
+
+**Presença Feérica** fica na ficha e na Hotbar da Arquifada. Escolha
+Enfeitiçado ou Amedrontado e a direção do cubo de 3 m. O servidor calcula
+a área no grid, incluindo aliados que estejam nela e aplicando a cobertura
+da cena. A escolha de incluir a origem determina se o Bruxo também faz a
+salvaguarda. Em combate, o recurso gasta uma Ação e oferece salvaguardas de
+Sabedoria contra a CD de Bruxo. A condição e as salvaguardas ainda pendentes
+expiram no fim do próximo turno do Bruxo. O uso volta em descanso curto ou
+longo. Fora do grid, o Mestre confirma o cubo e, na exploração, encerra a
+condição no tempo narrativo.
 
 ## Pacto da Corrente
 

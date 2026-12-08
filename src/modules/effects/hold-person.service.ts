@@ -261,16 +261,17 @@ async function finalizeStandalonePending(
   const effect = findEffectDefinition(row.definitionId);
   if (!effect) return;
   const turnoDaManobra = (row.resolutionSnapshot as { turnoDaManobra?: number } | null)?.turnoDaManobra;
-  const manobra = row.groupId?.startsWith('fighter-maneuver:') && turnoDaManobra !== undefined;
-  if (manobra) {
-    const { state } = await loadEntity(target, db);
-    if (effect.conditions().some(condition => conditionBlockedReason(state, condition))) return;
+  const presencaFeerica = row.definitionId.startsWith('feature.fey-presence.');
+  const temporizada = (row.groupId?.startsWith('fighter-maneuver:') || presencaFeerica) && turnoDaManobra !== undefined;
+  if (temporizada || presencaFeerica) {
+    const { state, imuneAEncanto } = await loadEntity(target, db);
+    if (effect.conditions().some(condition => conditionBlockedReason(state, condition, imuneAEncanto))) return;
   }
-  const groupId = manobra ? row.groupId! : randomUUID();
+  const groupId = temporizada && row.groupId ? row.groupId : randomUUID();
   const effectRow = await db.effectInstance.create({
     data: {
       groupId,
-      ...(manobra ? { durationSnapshot: { turnoDaManobra } } : {}),
+      ...(temporizada ? { durationSnapshot: { turnoDaManobra } } : {}),
       definitionId: effect.definitionId,
       label: effect.label,
       sourceType: row.definitionId.startsWith('feature.')?'feature':'spell',
@@ -336,6 +337,10 @@ export async function resolvePendingEffectSave(
     const apply = async (db: Prisma.TransactionClient) => {
       if (['feature.pushing-attack', 'feature.disarming-attack'].includes(initial.definitionId) && initial.groupId?.startsWith('fighter-maneuver:')) {
         const combateId = initial.groupId.slice('fighter-maneuver:'.length);
+        await db.$queryRaw`SELECT id FROM combats WHERE id = ${combateId} FOR UPDATE`;
+      }
+      if (initial.definitionId.startsWith('feature.fey-presence.') && initial.groupId?.startsWith('fey-presence:')) {
+        const combateId = initial.groupId.slice('fey-presence:'.length);
         await db.$queryRaw`SELECT id FROM combats WHERE id = ${combateId} FOR UPDATE`;
       }
       await db.$queryRaw`SELECT id FROM pending_effect_saves WHERE id = ${pendingId} FOR UPDATE`;
