@@ -205,7 +205,8 @@ export function rolarIniciativaDoFamiliar(combatantId: string): Promise<CombatDt
   }).then(result => result.combat);
 }
 export function alterarPresencaFamiliar(combat: CombatDto, input: {
-  bruxoId: string; acao: 'recolher' | 'trazer'; posicao?: SpatialPosition; localConfirmado?: true;
+  bruxoId: string; acao: 'recolher' | 'trazer' | 'dispensar'; posicao?: SpatialPosition;
+  localConfirmado?: true; confirmarDispensa?: true;
 }): Promise<CombatDto> {
   return api<{ combat: CombatDto }>('/api/combat/familiar/presence', {
     method: 'POST', body: { ...operationFor(combat), ...input },

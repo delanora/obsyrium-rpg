@@ -38,9 +38,14 @@ O retorno no mesmo encontro preserva o token, os PV, a iniciativa e a
 economia do familiar. Na exploração e em encontros sem grid, o Mestre
 confirma o local do retorno.
 
+**Dispensar familiar** exige confirmação e encerra o vínculo, inclusive
+quando o familiar está na dimensão de bolso. Em combate, gasta uma Ação
+no turno do Bruxo e retira o token do grid e da ordem de turnos. Para
+obter outro familiar, conjure Encontrar Familiar novamente. O próximo
+vínculo recebe uma identidade própria.
+
 Voo, natação, escalada, sentidos e demais traços das formas ficam assistidos.
-Ainda faltam a conjuração comum, a dispensa definitiva e a entrega de magias
-de toque pelo familiar.
+Ainda faltam a conjuração comum e a entrega de magias de toque pelo familiar.
 
 ## Limites do Arcanum Místico
 

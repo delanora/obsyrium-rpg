@@ -19,19 +19,27 @@ import { bodiesDistanceFeet, combatSpatialIndex, spatialBodyOf } from './spatial
 import { spatialPositionSchema } from './spatial/spatial.types.js';
 import { adicionarFamiliar } from './warlock-familiar-combatant.js';
 
-const acao = z.enum(['recolher', 'trazer']);
+const acao = z.enum(['recolher', 'trazer', 'dispensar']);
 export const presencaFamiliarSchema = combatOperationSchema.extend({
   bruxoId: z.string().min(1),
   acao,
   posicao: spatialPositionSchema.optional(),
   localConfirmado: z.literal(true).optional(),
+  confirmarDispensa: z.literal(true).optional(),
 }).strict();
 export const presencaFamiliarExploracaoSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
   operationId: z.string().uuid(),
   acao,
   localConfirmado: z.literal(true).optional(),
+  confirmarDispensa: z.literal(true).optional(),
 }).strict();
+
+const mensagemPresenca = {
+  trazer: 'Trouxe o familiar da dimensão de bolso.',
+  recolher: 'Recolheu o familiar à dimensão de bolso.',
+  dispensar: 'Dispensou o familiar definitivamente.',
+};
 
 function estadoDoBruxo(ator: CombatActor, ficha: Character, pedido: { acao: z.infer<typeof acao> }) {
   if (ator.role !== 'MASTER' && ficha.userId !== ator.userId) throw new HttpError('Este familiar pertence a outro jogador.', 403, 'FORBIDDEN');
@@ -45,10 +53,22 @@ function estadoDoBruxo(ator: CombatActor, ficha: Character, pedido: { acao: z.in
   if (ficha.hpCurrent <= 0 || deathStateOf(ficha.deathState).dead || !deriveConditionEffects(estado).canAct) {
     throw new HttpError('O Bruxo precisa estar apto a agir.', 409, 'FEATURE_INCAPACITATED');
   }
-  if (Boolean(familiar.recolhido) === (pedido.acao === 'recolher')) {
+  if (pedido.acao !== 'dispensar' && Boolean(familiar.recolhido) === (pedido.acao === 'recolher')) {
     throw new HttpError('O familiar já está nesse estado.', 409, 'CHAIN_FAMILIAR_PRESENCE');
   }
   return { estado, familiar };
+}
+
+function validarConfirmacao(pedido: z.infer<typeof presencaFamiliarExploracaoSchema>) {
+  if ((pedido.acao === 'dispensar') !== Boolean(pedido.confirmarDispensa)) {
+    throw new HttpError('A confirmação é obrigatória e exclusiva da dispensa definitiva.', 400, 'VALIDATION_ERROR');
+  }
+}
+
+function aplicarPresenca(estado: ReturnType<typeof mechanicalStateOf>, familiar: NonNullable<typeof estado.familiarDoBruxo>, operacao: z.infer<typeof acao>) {
+  if (operacao === 'dispensar') delete estado.familiarDoBruxo;
+  else if (operacao === 'recolher') familiar.recolhido = true;
+  else delete familiar.recolhido;
 }
 
 async function salvarPresenca(db: Prisma.TransactionClient, ficha: Character, estado: ReturnType<typeof mechanicalStateOf>) {
@@ -64,7 +84,8 @@ function validarLocalAssistido(ator: CombatActor, confirmado?: true) {
 }
 
 export async function presencaFamiliarEmCombate(ator: CombatActor, pedido: z.infer<typeof presencaFamiliarSchema>) {
-  if (pedido.acao === 'recolher' && (pedido.posicao || pedido.localConfirmado)) {
+  validarConfirmacao(pedido);
+  if (pedido.acao !== 'trazer' && (pedido.posicao || pedido.localConfirmado)) {
     throw new HttpError('A posição só é usada para trazer o familiar de volta.', 400, 'VALIDATION_ERROR');
   }
   if (pedido.localConfirmado && ator.role !== 'MASTER') {
@@ -109,16 +130,15 @@ export async function presencaFamiliarEmCombate(ator: CombatActor, pedido: z.inf
         validarLocalAssistido(ator, pedido.localConfirmado);
         if (pedido.posicao) throw new HttpError('O encontro está em modo assistido.', 409, 'SPATIAL_POSITION_INVALID');
       }
-      delete familiar.recolhido;
-    } else {
-      familiar.recolhido = true;
     }
+    aplicarPresenca(estado, familiar, pedido.acao);
     await salvarPresenca(db, ficha, estado);
     await db.combatant.update({ where: { id: bruxo.id }, data: { turnEconomy: economia } });
     let unidadeId = unidade?.id;
     if (unidade) {
       const estadoUnidade = mechanicalStateOf(unidade.mechanicalState);
-      if (pedido.acao === 'recolher') estadoUnidade.familiarNoCombate!.recolhido = true;
+      // O registro histórico fica fora do encontro ativo. A ficha mantém o vínculo somente no recolhimento.
+      if (pedido.acao !== 'trazer') estadoUnidade.familiarNoCombate!.recolhido = true;
       else delete estadoUnidade.familiarNoCombate!.recolhido;
       await db.combatant.update({ where: { id: unidade.id }, data: {
         mechanicalState: estadoUnidade as unknown as Prisma.InputJsonValue,
@@ -134,7 +154,7 @@ export async function presencaFamiliarEmCombate(ator: CombatActor, pedido: z.inf
     }
     if (unidadeId && pedido.posicao) await validateParticipantPositions(await loadCombatById(combate.id, db), [unidadeId]);
     await appendCombatJournal({ combatId: combate.id, actorName: bruxo.name, action: 'chain-familiar-presence',
-      message: pedido.acao === 'trazer' ? 'Trouxe o familiar da dimensão de bolso.' : 'Recolheu o familiar à dimensão de bolso.' }, db);
+      message: mensagemPresenca[pedido.acao] }, db);
     return { combat: toCombatDto(await loadCombatById(combate.id, db), ator.role), fichaId: ficha.id };
   });
   if (!resultado.replayed) await publishCharacter(resultado.fichaId);
@@ -143,7 +163,9 @@ export async function presencaFamiliarEmCombate(ator: CombatActor, pedido: z.inf
 
 export async function presencaFamiliarEmExploracao(ator: CombatActor, pedido: z.infer<typeof presencaFamiliarExploracaoSchema>, fichaId?: string) {
   if (fichaId && ator.role !== 'MASTER') throw new HttpError('Este familiar pertence a outro jogador.', 403, 'FORBIDDEN');
+  validarConfirmacao(pedido);
   if (pedido.acao === 'trazer') validarLocalAssistido(ator, pedido.localConfirmado);
+  else if (pedido.localConfirmado) throw new HttpError('O local só é usado para trazer o familiar de volta.', 400, 'VALIDATION_ERROR');
   const anterior = await prisma.character.findUnique({ where: fichaId ? { id: fichaId } : { userId: ator.userId }, select: { id: true } });
   if (!anterior) throw new HttpError('Ficha indisponível.', 404, 'NOT_FOUND');
   const tipo = 'feature.chain-familiar-presence';
@@ -155,17 +177,17 @@ export async function presencaFamiliarEmExploracao(ator: CombatActor, pedido: z.
     if (recibo) {
       if (recibo.type !== tipo || recibo.requestFingerprint !== fingerprint)
         throw new HttpError('A chave já foi usada para outra operação.', 409, 'IDEMPOTENCY_KEY_REUSED');
-      return { ...(recibo.result as { recolhido: boolean }), replayed: true };
+      return { ...(recibo.result as { recolhido: boolean; dispensado?: true }), replayed: true };
     }
     const ficha = await db.character.findUniqueOrThrow({ where: { id: anterior.id } });
     if (ficha.version !== pedido.expectedVersion || await db.combatant.findFirst({
       where: { characterId: ficha.id, combat: { status: { in: ['ACTIVE', 'PENDING_INITIATIVE'] } } }, select: { id: true },
     })) throw new HttpError('A ficha mudou ou está em combate.', 409, 'CONFLICT');
     const { estado, familiar } = estadoDoBruxo(ator, ficha, pedido);
-    if (pedido.acao === 'recolher') familiar.recolhido = true;
-    else delete familiar.recolhido;
+    aplicarPresenca(estado, familiar, pedido.acao);
     await salvarPresenca(db, ficha, estado);
-    const snapshot = { recolhido: Boolean(familiar.recolhido) };
+    const snapshot = { recolhido: Boolean(estado.familiarDoBruxo?.recolhido),
+      ...(pedido.acao === 'dispensar' ? { dispensado: true } : {}) };
     await db.characterOperation.create({ data: { characterId: ficha.id, operationId: pedido.operationId,
       type: tipo, requestFingerprint: fingerprint, result: snapshot } });
     return { ...snapshot, replayed: false };

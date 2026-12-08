@@ -117,7 +117,7 @@ try {
   assert.equal((await http(mestre.token, '/hp', { combatantId: familiar.id, mode: 'damage', amount: 2 })).status, 200);
   const vinculoAtual = async () => mechanicalStateOf((await prisma.character.findUniqueOrThrow({ where: { id: ficha.id } })).mechanicalState).familiarDoBruxo;
   assert.equal((await vinculoAtual())?.pv, 5);
-  const presenca = async (acao: 'recolher' | 'trazer', posicao?: { xFeet: number; yFeet: number }) =>
+  const presenca = async (acao: 'recolher' | 'trazer' | 'dispensar', posicao?: { xFeet: number; yFeet: number }) =>
     ({ ...await operacao(), bruxoId: unidadeBruxo.id, acao, posicao });
   assert.equal((await http(bruxo.token, '/familiar/presence', await presenca('recolher'))).data.error, 'FEATURE_OUT_OF_TURN');
   assert.equal((await http(bruxo.token, '/next-turn', await operacao())).status, 200);
@@ -151,9 +151,36 @@ try {
   assert.equal(dissipado.spatialPosition, null);
   assert.equal((await vinculoAtual())?.perdido, true);
   assert.equal((await http(mestre.token, '/participants/add', { ...entrada, ...await operacao() })).status, 409);
+  await prisma.character.update({ where: { id: ficha.id }, data: {
+    mechanicalState: { familiarDoBruxo: { ...vinculo, manifestacao: randomUUID(), pv: 5 } },
+    version: { increment: 1 },
+  } });
+  assert.equal((await http(mestre.token, '/participants/add', { ...entrada, ...await operacao() })).status, 200);
+  const segundaUnidade = await prisma.combatant.findFirstOrThrow({
+    where: { combatId: combate.id, ownerUserId: bruxo.usuario.id, kind: 'CREATURE', id: { not: familiar.id } },
+  });
+  const dispensar = { ...await presenca('dispensar'), confirmarDispensa: true };
+  assert.equal((await http(bruxo.token, '/familiar/presence', dispensar)).status, 409);
+  assert.ok(await vinculoAtual());
+  assert.equal((await http(bruxo.token, '/next-turn', await operacao())).status, 200);
+  assert.equal((await http(outro.token, '/next-turn', await operacao())).status, 200);
+  const semConfirmacao = await presenca('dispensar');
+  assert.equal((await http(bruxo.token, '/familiar/presence', semConfirmacao)).status, 400);
+  assert.equal(economyOf((await ler(unidadeBruxo.id)).turnEconomy).actionsUsed, 0);
+  const confirmada = { ...semConfirmacao, confirmarDispensa: true };
+  assert.equal((await http(outro.token, '/familiar/presence', confirmada)).status, 403);
+  const liberado = await http(bruxo.token, '/familiar/presence', confirmada);
+  assert.equal(liberado.status, 200, JSON.stringify(liberado.data));
+  assert.equal((await http(bruxo.token, '/familiar/presence', confirmada)).data.replayed, true);
+  assert.equal(await vinculoAtual(), undefined);
+  assert.equal(economyOf((await ler(unidadeBruxo.id)).turnEconomy).actionsUsed, 1);
+  const registroLiberado = await ler(segundaUnidade.id);
+  assert.equal(registroLiberado.spatialPosition, null);
+  assert.equal(mechanicalStateOf(registroLiberado.mechanicalState).familiarNoCombate?.recolhido, true);
+  assert.equal((await http(mestre.token, '/participants/add', { ...entrada, ...await operacao() })).status, 409);
   await prisma.combat.update({ where: { id: combate.id }, data: { status: 'ENDED' } });
   const novaFicha = await prisma.character.update({ where: { id: ficha.id }, data: {
-    mechanicalState: { familiarDoBruxo: { ...vinculo, manifestacao: randomUUID(), pv: 5 } },
+    mechanicalState: { familiarDoBruxo: { ...vinculo, id: randomUUID(), manifestacao: randomUUID(), pv: 5 } },
     version: { increment: 1 },
   } });
   const rota = '/features/warlock/familiar/presence';
@@ -166,7 +193,20 @@ try {
   assert.equal((await http(mestre.token, '/characters/' + ficha.id + rota, naExploracao)).status, 200);
   assert.equal((await vinculoAtual())?.pv, 5);
   assert.equal((await vinculoAtual())?.recolhido, undefined);
-  console.log('Familiar da Corrente: iniciativa, controle, Reação, recolhimento, retorno, ocupação, PV e replay aprovados.');
+  const recolherNovamente = { ...naFicha, expectedVersion: novaFicha.version + 2, operationId: randomUUID() };
+  assert.equal((await http(bruxo.token, '/characters/me' + rota, recolherNovamente)).status, 200);
+  const naDimensao = { expectedVersion: novaFicha.version + 3, operationId: randomUUID(), acao: 'dispensar' };
+  assert.equal((await http(bruxo.token, '/characters/me' + rota, naDimensao)).status, 400);
+  const dispensaExploracao = { ...naDimensao, confirmarDispensa: true };
+  const dispensado = await http(bruxo.token, '/characters/me' + rota, dispensaExploracao);
+  assert.equal(dispensado.status, 200, JSON.stringify(dispensado.data));
+  assert.equal(dispensado.data.dispensado, true);
+  assert.equal((await http(bruxo.token, '/characters/me' + rota, dispensaExploracao)).data.replayed, true);
+  assert.equal(await vinculoAtual(), undefined);
+  assert.equal((await http(mestre.token, '/characters/' + ficha.id + rota, {
+    ...naExploracao, expectedVersion: novaFicha.version + 4, operationId: randomUUID(),
+  })).data.error, 'CHAIN_FAMILIAR_UNAVAILABLE');
+  console.log('Familiar da Corrente: iniciativa, controle, Reação, presença, dispensa definitiva, PV e replay aprovados.');
 } finally {
   if (combateId) await prisma.combat.delete({ where: { id: combateId } });
   await prisma.character.deleteMany({ where: { id: { in: fichas } } });

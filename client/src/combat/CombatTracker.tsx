@@ -397,11 +397,14 @@ export function CombatTracker({
     return combat.combatants.some(unidade => unidade.id === combatantId && unidade.familiar)
       ? rolarIniciativaDoFamiliar(combatantId) : rollMyInitiative();
   }
-  function comandarPresencaFamiliar(acao: 'recolher' | 'trazer', posicao?: SpatialPosition, localConfirmado?: true) {
+  function comandarPresencaFamiliar(acao: 'recolher' | 'trazer' | 'dispensar', posicao?: SpatialPosition, localConfirmado?: true) {
     if (!current || !podeComandarPresenca) return;
+    if (acao === 'dispensar' && !window.confirm('Dispensar o familiar definitivamente? Será preciso conjurar Encontrar Familiar para criar outro vínculo.')) return;
     const bruxoId = current.id;
     void run(async () => {
-      const atualizado = await alterarPresencaFamiliar(combat, { bruxoId, acao, posicao, localConfirmado });
+      const atualizado = await alterarPresencaFamiliar(combat, {
+        bruxoId, acao, posicao, localConfirmado, confirmarDispensa: acao === 'dispensar' ? true : undefined,
+      });
       setRetornoFamiliar(null);
       return atualizado;
     });
@@ -1878,6 +1881,8 @@ export function CombatTracker({
                   if (window.confirm('Confirma um espaço livre a até 9 m do Bruxo?')) comandarPresencaFamiliar('trazer', undefined, true);
                 }}>Confirmar retorno do familiar (Ação)</button>
                   : <p className="section-note">O Mestre confirma o local do retorno neste encontro.</p>}
+              <button type="button" className="btn btn-small" disabled={!podeComandarPresenca}
+                onClick={() => comandarPresencaFamiliar('dispensar')}>Dispensar familiar (Ação)</button>
             </section>}
             {familiarNoTurno && <section className="combat-block">
               <h3>{familiarNoTurno.name}</h3>
