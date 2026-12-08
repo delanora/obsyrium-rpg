@@ -15,10 +15,11 @@ const [sentinela] = await prisma.$queryRaw<{ diretorio: string; esquema: string 
 `;
 assert.deepEqual(sentinela, { diretorio: '/tmp/obsyrium-cura-pg', esquema: 'smoke_cure_wounds' });
 assert.equal(await prisma.user.count(), 0);
-assert.equal(Object.keys(MAGIAS_DE_INVOCACAO).length, 18);
+assert.equal(Object.keys(MAGIAS_DE_INVOCACAO).length, 19);
 for (const { magiaId } of Object.values(MAGIAS_DE_INVOCACAO)) assert.ok(getSpell(magiaId), magiaId);
 
 const usuarios: string[] = [];
+const criaturas: string[] = [];
 let fichaId: string | undefined;
 try {
   async function conta(role: 'PLAYER' | 'MASTER') {
@@ -48,6 +49,7 @@ try {
     });
     return { status: resposta.status, dados: await resposta.json() as {
       error?: string; spellCastId?: string; replayed?: boolean; magias?: { id: string; disponivel: boolean }[];
+      alvosCarcere?: { id: string }[];
     } };
   }
   const pedido = async (invocacaoId: string) => ({
@@ -82,12 +84,42 @@ try {
   assert.equal((depois.spells as { pactMagic: { used: number } }).pactMagic.used, 1);
   assert.equal((await registrar(await pedido('mire-the-mind'))).dados.error, 'INSUFFICIENT_RESOURCE');
   assert.equal((await http(bruxo.token, 'me')).dados.magias?.find(item => item.id === 'mire-the-mind')?.disponivel, false);
+  const estado = normalizeClassState(depois.classState);
+  estado.choices['eldritch-invocations-15'] = ['chains-of-carceri'];
+  estado.choices['pact-boon'] = ['chain'];
+  await prisma.character.update({ where: { id: original.id }, data: {
+    classes: [{ classKey: 'warlock', level: 15, subclass: 'fiend' }], classState: JSON.parse(JSON.stringify(estado)),
+    version: { increment: 1 },
+  } });
+  async function criatura(type: string) {
+    const alvo = await prisma.creature.create({ data: { name: 'Alvo ' + type, type, hpCurrent: 8, hpMax: 8 } });
+    criaturas.push(alvo.id);
+    return { kind: 'creature', id: alvo.id };
+  }
+  const celestial = await criatura('Celestial');
+  const elemental = await criatura('Elemental');
+  const humanoide = await criatura('Humanoide');
+  assert.equal((await http(bruxo.token, 'me')).dados.alvosCarcere, undefined);
+  assert.deepEqual(new Set((await http(mestre.token, original.id)).dados.alvosCarcere?.map(alvo => alvo.id)),
+    new Set([celestial.id, elemental.id]));
+  const corrente = async (alvo: { kind: string; id: string }) => ({ ...await pedido('chains-of-carceri'), alvo });
+  assert.equal((await registrar(await corrente(humanoide))).dados.error, 'CARCERI_TARGET_TYPE');
+  const carcere = await corrente(celestial);
+  const preso = await registrar(carcere);
+  assert.equal(preso.status, 200, JSON.stringify(preso.dados));
+  assert.equal((await registrar(carcere)).dados.replayed, true);
+  assert.equal((await registrar(await corrente(celestial))).dados.error, 'CARCERI_TARGET_SPENT');
+  assert.equal((await registrar(await corrente(elemental))).status, 200);
+  assert.equal(((await ficha()).spells as { pactMagic: { used: number } }).pactMagic.used, 1);
+  await prisma.longRestSession.create({ data: { characterId: original.id, status: 'COMPLETED', completedAt: new Date() } });
+  assert.equal((await registrar(await corrente(celestial))).status, 200);
   console.log('Invocações: catálogo, posse, autorização, exceção material, espaço de Pacto, Concentração e replay aprovados.');
 } finally {
   if (fichaId) {
     await prisma.spellCast.deleteMany({ where: { casterEntityId: fichaId } });
     await prisma.character.delete({ where: { id: fichaId } });
   }
+  await prisma.creature.deleteMany({ where: { id: { in: criaturas } } });
   await prisma.user.deleteMany({ where: { id: { in: usuarios } } });
   assert.equal(await prisma.user.count(), 0);
   await prisma.$disconnect();

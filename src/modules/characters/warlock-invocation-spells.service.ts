@@ -6,13 +6,15 @@ import { appendCombatJournal } from '../combat/combat-journal.js';
 import { publishCharacter, refreshCombatForEffects } from '../combat/combat.service.js';
 import { publishEffects } from '../effects/effects.service.js';
 import { normalizeClassState } from '../shared/classes.js';
-import type { MechanicalEntity } from '../shared/conditions.js';
+import { entitySchema, type MechanicalEntity } from '../shared/conditions.js';
+import { loadEntity } from '../mechanical/mechanical.service.js';
 import { getSpell } from '../shared/spells/index.js';
 import { MAGIAS_DE_INVOCACAO } from '../shared/warlock-invocation-spells.js';
 import { invocacoesConhecidas } from '../shared/warlock-invocations.js';
 import { castingResourcesForEntity } from '../spells/execution/casting-resource.service.js';
 import { characterClassAdjustments } from './characters.dto.js';
 import { conjurarMagiaAssistidaDoBruxo } from './warlock-assisted-cast.js';
+import { CORRENTES_DE_CARCERE, identidadeDoAlvoCarcere, opcoesAlvosCarcere } from './warlock-carceri.js';
 
 const tipo = 'feature.eldritch-invocation-cast';
 type Ator = { userId: string; role: 'MASTER' | 'PLAYER' };
@@ -21,6 +23,7 @@ export const conjuracaoDeInvocacaoSchema = z.object({
   expectedVersion: z.number().int().nonnegative(),
   invocacaoId: z.string().trim().min(1).max(70),
   confirmado: z.literal(true),
+  alvo: entitySchema.optional(),
 }).strict();
 
 async function fichaDasInvocacoes(ator: Ator, fichaId?: string) {
@@ -33,17 +36,21 @@ async function fichaDasInvocacoes(ator: Ator, fichaId?: string) {
 export async function opcoesConjuracaoDeInvocacao(ator: Ator, fichaId?: string) {
   const ficha = await fichaDasInvocacoes(ator, fichaId);
   const recursos = characterClassAdjustments(ficha).resources;
+  const invocacoes = invocacoesConhecidas(ficha);
   const espacos = (await castingResourcesForEntity({ kind: 'character', id: ficha.id })).filter(item => item.kind === 'pact-slot');
   return {
     version: ficha.version,
-    magias: [...invocacoesConhecidas(ficha)].flatMap(id => {
+    ...(ator.role === 'MASTER' && invocacoes.has(CORRENTES_DE_CARCERE) ? {
+      alvosCarcere: await opcoesAlvosCarcere(prisma, await loadEntity({ kind: 'character', id: ficha.id })),
+    } : {}),
+    magias: [...invocacoes].flatMap(id => {
       if (!Object.hasOwn(MAGIAS_DE_INVOCACAO, id)) return [];
       const regra = MAGIAS_DE_INVOCACAO[id];
       const magia = getSpell(regra.magiaId);
       if (!magia) return [];
       const recurso = regra.espacoDePacto ? recursos.find(item => item.id === id) : undefined;
       return [{ id, nome: magia.namePt, tempo: magia.castingTime, espacoDePacto: Boolean(regra.espacoDePacto),
-        somenteBruxo: Boolean(regra.somenteBruxo),
+        somenteBruxo: Boolean(regra.somenteBruxo), porAlvo: id === CORRENTES_DE_CARCERE,
         disponivel: !regra.espacoDePacto || Boolean(recurso?.remaining &&
           espacos.some(espaco => espaco.level >= magia.level && espaco.remaining > 0)),
       }];
@@ -56,9 +63,12 @@ export async function executarConjuracaoDeInvocacao(
 ) {
   if (ator.role !== 'MASTER') throw new HttpError('Somente o Mestre confirma esta conjuração assistida.', 403, 'FORBIDDEN');
   const anterior = await fichaDasInvocacoes(ator, fichaId);
-  const { expectedVersion, operationId, invocacaoId } = input;
+  const { expectedVersion, operationId, invocacaoId, alvo } = input;
+  if ((invocacaoId === CORRENTES_DE_CARCERE) !== Boolean(alvo)) {
+    throw new HttpError('Informe o alvo apenas para Correntes de Cárcere.', 400, 'VALIDATION_ERROR');
+  }
   const chave = { characterId_operationId: { characterId: anterior.id, operationId } };
-  const fingerprint = JSON.stringify({ atorId: ator.userId, invocacaoId });
+  const fingerprint = JSON.stringify({ atorId: ator.userId, invocacaoId, alvo });
   const replay = (recibo: { type: string; requestFingerprint: string; result: unknown }) => {
     if (recibo.type !== tipo || recibo.requestFingerprint !== fingerprint)
       throw new HttpError('A chave já pertence a outra decisão.', 409, 'IDEMPOTENCY_KEY_REUSED');
@@ -83,10 +93,12 @@ export async function executarConjuracaoDeInvocacao(
       if (regra.espacoDePacto && !recurso?.remaining) {
         throw new HttpError('Esta invocação recupera no descanso longo.', 409, 'INSUFFICIENT_RESOURCE');
       }
+      const identidadeAlvo = alvo ? await identidadeDoAlvoCarcere(db, ficha.id, alvo) : undefined;
       const conjuracao = await conjurarMagiaAssistidaDoBruxo(db, {
         ficha, magia, atorId: ator.userId, operationId: `invocacao:${ficha.id}:${operationId}`, fingerprint,
         origem: { tipo: 'eldritch-invocation', id: invocacaoId,
-          espacoDePacto: regra.espacoDePacto, semMateriais: regra.semMateriais, somenteBruxo: regra.somenteBruxo },
+          espacoDePacto: regra.espacoDePacto, semMateriais: regra.semMateriais, somenteBruxo: regra.somenteBruxo,
+          alvo, identidadeAlvo },
       });
       const atual = await db.character.findUniqueOrThrow({ where: { id: ficha.id }, select: { version: true } });
       const alteracoes: Prisma.CharacterUpdateManyMutationInput = conjuracao.alteracoes;

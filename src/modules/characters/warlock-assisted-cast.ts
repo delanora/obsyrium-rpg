@@ -3,7 +3,7 @@ import type { Character, Prisma } from '@prisma/client';
 import { HttpError } from '../../lib/http-error.js';
 import { endEffectsForConcentration } from '../effects/effects.service.js';
 import { loadEntity } from '../mechanical/mechanical.service.js';
-import { deriveConditionEffects, mechanicalStateOf } from '../shared/conditions.js';
+import { deriveConditionEffects, mechanicalStateOf, type MechanicalEntity } from '../shared/conditions.js';
 import type { Spell } from '../shared/spells/types.js';
 import { castingResourcesForEntity, spendCastingResource } from '../spells/execution/casting-resource.service.js';
 import {
@@ -21,6 +21,7 @@ export async function conjurarMagiaAssistidaDoBruxo(db: Prisma.TransactionClient
   origem: {
     tipo: 'mystic-arcanum' | 'eldritch-invocation'; id: string;
     espacoDePacto?: boolean; semMateriais?: boolean; somenteBruxo?: boolean;
+    alvo?: MechanicalEntity; identidadeAlvo?: MechanicalEntity;
   };
 }) {
   const { ficha, magia, atorId, origem } = input;
@@ -68,7 +69,8 @@ export async function conjurarMagiaAssistidaDoBruxo(db: Prisma.TransactionClient
   const agora = new Date();
   const conjuracao = await db.spellCast.create({ data: {
     spellId: magia.id, casterEntityKind: entidade.kind, casterEntityId: entidade.id, casterLabel: ficha.name,
-    ...(origem.somenteBruxo ? { targets: [entidade] } : {}),
+    ...(origem.alvo || origem.somenteBruxo ? { targets: [origem.alvo ?? entidade] } : {}),
+    ...(origem.identidadeAlvo ? { targetingSnapshot: { invocacao: origem.id, identidadeAlvo: origem.identidadeAlvo } } : {}),
     operationId: input.operationId, fingerprint: input.fingerprint, createdBy: atorId,
     status: 'resolved', outcome: 'no-effect', resolutionReason: 'master-adjudicated', resolvedAt: agora,
     requiresConcentration: magia.concentration, componentsSnapshot: toComponentsSnapshot(plano) as unknown as Prisma.InputJsonValue,

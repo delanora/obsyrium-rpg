@@ -97,15 +97,20 @@ disponível fora de combate, mediante confirmação do tempo pelo Mestre.
 
 ## Magias de Invocações Místicas
 
-A aba **Magias** lista 18 conjurações concedidas por invocações conhecidas.
+A aba **Magias** lista 19 conjurações concedidas por invocações conhecidas.
 O Mestre confirma tempo, alvos e requisitos narrativos, e resolve os efeitos.
 O servidor registra a conjuração, valida componentes e Concentração e gasta
 a Ação em combate quando aplicável. As exceções de componentes das
 invocações são respeitadas. Sussurros Enfeitiçantes, Palavra Terrível,
 Lacaios do Caos, Atoleiro da Mente, Escultor de Carne, Sinal de Mau Agouro
 e Ladrão dos Cinco Destinos gastam um espaço de Pacto e o uso próprio
-da invocação, recuperado no descanso longo. O controle por alvo de
-Correntes de Cárcere aguarda integração.
+da invocação, recuperado no descanso longo.
+
+**Correntes de Cárcere** registra Imobilizar Monstro sem espaço nem materiais.
+O Mestre escolhe um celestial, elemental ou ínfero. Em combate, o servidor
+revalida visão, caminho e alcance de 27 m quando mensuráveis. O mesmo alvo
+só volta a ficar disponível após descanso longo. A salvaguarda e o efeito
+de Imobilizar Monstro são resolvidos pelo Mestre.
 
 ## Livro das Sombras
 

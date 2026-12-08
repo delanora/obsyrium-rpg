@@ -11,6 +11,7 @@ export const MAGIAS_DE_INVOCACAO: Readonly<Record<string, MagiaDeInvocacao>> = {
   'ascendant-step': { magiaId: 'levitate', semMateriais: true, somenteBruxo: true },
   'beast-speech': { magiaId: 'speak-with-animals' },
   'bewitching-whispers': { magiaId: 'compulsion', espacoDePacto: true },
+  'chains-of-carceri': { magiaId: 'hold-monster', semMateriais: true },
   'dreadful-word': { magiaId: 'confusion', espacoDePacto: true },
   'eldritch-sight': { magiaId: 'detect-magic' },
   'fiendish-vigor': { magiaId: 'false-life', semMateriais: true, somenteBruxo: true },

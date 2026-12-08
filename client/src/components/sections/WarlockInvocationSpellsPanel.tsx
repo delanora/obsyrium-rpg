@@ -6,7 +6,8 @@ import { newId } from '../../utils';
 
 interface Opcoes {
   version: number;
-  magias: { id: string; nome: string; tempo: string; somenteBruxo: boolean; espacoDePacto: boolean; disponivel: boolean }[];
+  magias: { id: string; nome: string; tempo: string; somenteBruxo: boolean; espacoDePacto: boolean; disponivel: boolean; porAlvo?: boolean }[];
+  alvosCarcere?: { kind: 'combatant' | 'creature'; id: string; nome: string }[];
 }
 
 export function WarlockInvocationSpellsPanel({ character }: { character: Character }) {
@@ -14,6 +15,7 @@ export function WarlockInvocationSpellsPanel({ character }: { character: Charact
   const rota = `/api/characters/${masterView ? character.id : 'me'}/features/warlock/invocation-spells`;
   const [opcoes, setOpcoes] = useState<Opcoes | null>(null);
   const [confirmar, setConfirmar] = useState<string | null>(null);
+  const [alvoId, setAlvoId] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const carregar = useCallback(async () => {
@@ -25,15 +27,19 @@ export function WarlockInvocationSpellsPanel({ character }: { character: Charact
   }, [rota]);
   useEffect(() => { void carregar(); }, [carregar, character.version]);
 
-  async function conjurar(invocacaoId: string) {
+  async function conjurar(invocacaoId: string, porAlvo?: boolean) {
     if (!opcoes || ocupado) return;
+    const alvo = porAlvo ? opcoes.alvosCarcere?.find(item => item.id === alvoId) : undefined;
+    if (porAlvo && !alvo) return;
     setOcupado(true);
     setErro('');
     try {
       await api(rota, { method: 'POST', body: {
         expectedVersion: opcoes.version, operationId: newId(), invocacaoId, confirmado: true,
+        ...(alvo ? { alvo: { kind: alvo.kind, id: alvo.id } } : {}),
       } });
       setConfirmar(null);
+      setAlvoId('');
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : 'Não foi possível registrar a conjuração.');
     } finally {
@@ -49,12 +55,20 @@ export function WarlockInvocationSpellsPanel({ character }: { character: Charact
     {erro && <p role="alert">{erro}</p>}
     <ul>
       {opcoes?.magias.map(magia => <li key={magia.id}>
-        <strong>{magia.nome}</strong> · {magia.tempo} · {magia.espacoDePacto ? 'Espaço de Pacto, 1 uso por descanso longo' : 'À vontade'}
+        <strong>{magia.nome}</strong> · {magia.tempo} · {magia.espacoDePacto ? 'Espaço de Pacto, 1 uso por descanso longo'
+          : magia.porAlvo ? '1 uso por alvo a cada descanso longo' : 'À vontade'}
         {magia.somenteBruxo && ' · em si mesmo'}
         {!magia.disponivel && ' · indisponível'}
         {masterView && !readOnly && magia.disponivel && (confirmar === magia.id ? <>
           <p>Confirme o tempo, os alvos e os requisitos da conjuração.</p>
-          <button type="button" className="btn btn-small" disabled={ocupado} onClick={() => void conjurar(magia.id)}>Confirmar conjuração</button>
+          {magia.porAlvo && <label className="field">Alvo de Correntes de Cárcere
+            <select value={alvoId} disabled={ocupado} onChange={evento => setAlvoId(evento.target.value)}>
+              <option value="">Escolha uma criatura</option>
+              {opcoes.alvosCarcere?.map(alvo => <option key={alvo.id} value={alvo.id}>{alvo.nome}</option>)}
+            </select>
+          </label>}
+          <button type="button" className="btn btn-small" disabled={ocupado || (magia.porAlvo && !alvoId)}
+            onClick={() => void conjurar(magia.id, magia.porAlvo)}>Confirmar conjuração</button>
           <button type="button" className="btn btn-small" disabled={ocupado} onClick={() => setConfirmar(null)}>Cancelar</button>
         </> : <button type="button" className="btn btn-small" disabled={ocupado}
           onClick={() => setConfirmar(magia.id)}>Registrar conjuração</button>)}
