@@ -52,14 +52,13 @@ const PACT_BOON_OPTIONS: FeatureChoiceOption[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Invocações Místicas (só as do PHB que NÃO dependem de magia específica)
+// Invocações Místicas (PHB 2014)
 // ---------------------------------------------------------------------------
 
-/**
- * As invocações implementáveis sem o catálogo de magias. As demais (que concedem
- * ou alteram uma magia: Repulsão Agonizante, Armadura de Sombras, Vigor Infernal,
- * Máscara de Muitos Rostos...) entram quando o catálogo existir.
- */
+function conjuracaoPorInvocacao(key: string, name: string, description: string, requiresLevel?: number): FeatureChoiceOption {
+  return { key, name, description, requiresLevel };
+}
+
 const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
   {
     key: 'agonizing-blast',
@@ -134,7 +133,39 @@ const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
       'Você enxerga a forma verdadeira de qualquer criatura a até 9 m (30 pés) que esteja disfarçada por magia ou transformação.',
     requiresLevel: 15,
   },
+  {
+    key: 'repelling-blast', name: 'Rajada Repulsiva', requiresSpell: 'eldritch-blast',
+    description: 'A cada acerto da Rajada Mística, escolha se empurra o alvo até 3 m (10 pés) em linha reta para longe de você.',
+  },
+  {
+    key: 'book-of-ancient-secrets', name: 'Livro dos Segredos Antigos', requiresPact: 'tome',
+    description: 'Comece com dois rituais de 1º círculo de quaisquer classes no Livro das Sombras. Com o livro, pode conjurá-los como rituais, assim como magias rituais de Bruxo que já conhece. Pode copiar rituais até metade do seu nível de Bruxo, arredondada para cima. Cada círculo custa 2 horas e 50 PO.',
+  },
+  {
+    key: 'chains-of-carceri', name: 'Correntes de Cárcere', requiresLevel: 15, requiresPact: 'chain',
+    description: 'Conjure Imobilizar Monstro em um celestial, elemental ou ínfero sem gastar espaço nem materiais. Cada criatura só pode ser alvo desta invocação uma vez por descanso longo.',
+  },
+  conjuracaoPorInvocacao('armor-of-shadows', 'Armadura de Sombras', 'Conjure Armadura Arcana em si mesmo à vontade, sem espaço de magia ou componentes materiais.'),
+  conjuracaoPorInvocacao('ascendant-step', 'Passo Ascendente', 'Conjure Levitação em si mesmo à vontade, sem espaço de magia ou componentes materiais.', 9),
+  conjuracaoPorInvocacao('beast-speech', 'Fala Bestial', 'Conjure Falar com Animais à vontade, sem gastar espaço de magia.'),
+  conjuracaoPorInvocacao('bewitching-whispers', 'Sussurros Enfeitiçantes', 'Conjure Compulsão com um espaço de Bruxo, uma vez por descanso longo.', 7),
+  conjuracaoPorInvocacao('dreadful-word', 'Palavra Terrível', 'Conjure Confusão com um espaço de Bruxo, uma vez por descanso longo.', 7),
+  conjuracaoPorInvocacao('eldritch-sight', 'Visão Mística', 'Conjure Detectar Magia à vontade, sem gastar espaço de magia.'),
+  conjuracaoPorInvocacao('fiendish-vigor', 'Vigor Infernal', 'Conjure Vitalidade Falsa em si mesmo no 1º círculo, à vontade, sem espaço de magia ou componentes materiais.'),
+  conjuracaoPorInvocacao('mask-of-many-faces', 'Máscara de Muitos Rostos', 'Conjure Disfarçar-se à vontade, sem gastar espaço de magia.'),
+  conjuracaoPorInvocacao('master-of-myriad-forms', 'Mestre de Miríades de Formas', 'Conjure Alterar-se à vontade, sem gastar espaço de magia.', 15),
+  conjuracaoPorInvocacao('minions-of-chaos', 'Lacaios do Caos', 'Conjure Conjurar Elemental com um espaço de Bruxo, uma vez por descanso longo.', 9),
+  conjuracaoPorInvocacao('mire-the-mind', 'Atoleiro da Mente', 'Conjure Lentidão com um espaço de Bruxo, uma vez por descanso longo.', 5),
+  conjuracaoPorInvocacao('misty-visions', 'Visões Nebulosas', 'Conjure Imagem Silenciosa à vontade, sem espaço de magia ou componentes materiais.'),
+  conjuracaoPorInvocacao('otherworldly-leap', 'Salto Sobrenatural', 'Conjure Salto em si mesmo à vontade, sem espaço de magia ou componentes materiais.', 9),
+  conjuracaoPorInvocacao('sculptor-of-flesh', 'Escultor de Carne', 'Conjure Metamorfose com um espaço de Bruxo, uma vez por descanso longo.', 7),
+  conjuracaoPorInvocacao('sign-of-ill-omen', 'Sinal de Mau Agouro', 'Conjure Rogar Maldição com um espaço de Bruxo, uma vez por descanso longo.', 5),
+  conjuracaoPorInvocacao('thief-of-five-fates', 'Ladrão dos Cinco Destinos', 'Conjure Perdição com um espaço de Bruxo, uma vez por descanso longo.'),
+  conjuracaoPorInvocacao('visions-of-distant-realms', 'Visões de Reinos Distantes', 'Conjure Olho Arcano à vontade, sem gastar espaço de magia.', 15),
+  conjuracaoPorInvocacao('whispers-of-the-grave', 'Sussurros da Sepultura', 'Conjure Falar com os Mortos à vontade, sem gastar espaço de magia.', 9),
 ];
+
+const invocacoesImplementadas = new Set(['agonizing-blast', 'beguiling-influence', 'eldritch-spear']);
 
 /** Recurso de 1 uso por descanso (as características de patrono, em geral). */
 function restResource(id: string, name: string, recharge: 'short' | 'long' = 'short') {
@@ -156,7 +187,13 @@ function invocationFeature(id: string, level: number, count: number): ClassFeatu
       count > 1
         ? 'Você aprende duas Invocações Místicas à sua escolha. Algumas exigem um nível mínimo ou uma Dádiva do Pacto específica e só aparecem quando o pré-requisito é atendido; passe o mouse para ver o que cada uma faz.'
         : 'Você aprende uma Invocação Mística adicional à sua escolha. Passe o mouse sobre cada opção para ver o que ela faz.',
-    choice: { count, options: ELDRITCH_INVOCATION_OPTIONS, excludeChosen: true },
+    choice: {
+      count,
+      options: ELDRITCH_INVOCATION_OPTIONS.map(opcao => invocacoesImplementadas.has(opcao.key) ? opcao : ({
+        ...opcao, description: `${opcao.description} Use com adjudicação do Mestre.`,
+      })),
+      excludeChosen: true,
+    },
   };
 }
 

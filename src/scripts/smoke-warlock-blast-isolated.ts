@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../config/prisma.js';
 import { setBroadcaster } from '../realtime/hub.js';
-import { useEldritchMaster } from '../modules/characters/characters.service.js';
+import { levelDownCharacter, levelUpDraft, useEldritchMaster } from '../modules/characters/characters.service.js';
+import { levelDownSchema, levelUpSchema } from '../modules/characters/characters.schema.js';
 import { loadEntity } from '../modules/mechanical/mechanical.service.js';
 import { getClassDefinition, pendingFeatureChoices, resolveFeatureChoices } from '../modules/shared/classes.js';
 import { resolveAttackDamageSpell } from '../modules/spells/execution/attack-damage-resolution.js';
@@ -14,6 +15,7 @@ import { castOptionsFor } from '../modules/spells/execution/spell-cast-options.s
 import { castFingerprint, castProofSpell } from '../modules/spells/execution/spell-cast.service.js';
 import { spellCastProofSchema } from '../modules/spells/execution/spell-cast.schema.js';
 import { seedSpellRepertoire } from './spell-slot-fixtures.js';
+import { opcoesTrocaInvocacao, trocarInvocacaoNoLevelUp } from '../modules/shared/warlock-invocations.js';
 
 const url = new URL(process.env.DATABASE_URL!);
 assert.equal(url.hostname, '127.0.0.1');
@@ -76,6 +78,33 @@ try {
   assert.deepEqual(resolveFeatureChoices(classe, 2, invocacoes, {}, '', conhecido), invocacoes);
   assert.ok(!pendingFeatureChoices(classe, 5, invocacoes, '', conhecido)
     .some(escolha => escolha.options.some(opcao => opcao.key === 'agonizing-blast')));
+  const opcoesDeTroca = opcoesTrocaInvocacao(3, invocacoes, conhecido.knownSpells);
+  assert.ok(opcoesDeTroca?.pactos?.tome?.some(opcao => opcao.key === 'book-of-ancient-secrets'));
+  assert.ok(!opcoesDeTroca?.pactos?.chain?.some(opcao => opcao.key === 'book-of-ancient-secrets'));
+  const comPacto = { ...invocacoes, 'pact-boon': ['blade'], 'eldritch-invocations-5': ['thirsting-blade'] };
+  const troca = { anterior: 'agonizing-blast', nova: 'repelling-blast' };
+  assert.throws(() => trocarInvocacaoNoLevelUp('fighter', 5, invocacoes, comPacto, troca, conhecido.knownSpells),
+    { code: 'INVALID_INVOCATION_REPLACEMENT' });
+  assert.throws(() => trocarInvocacaoNoLevelUp('warlock', 5, invocacoes, comPacto, troca, new Set()),
+    { code: 'INVALID_INVOCATION_REPLACEMENT' });
+  assert.throws(() => trocarInvocacaoNoLevelUp('warlock', 5, invocacoes, comPacto,
+    { ...troca, nova: 'thirsting-blade' }, conhecido.knownSpells), { code: 'INVALID_INVOCATION_REPLACEMENT' });
+  const fichaDeTroca = await criar('PLAYER');
+  await prisma.character.update({ where: { id: fichaDeTroca.ref.id }, data: {
+    classes: [{ classKey: 'warlock', subclass: 'fiend', level: 2 }],
+    classState: { choices: invocacoes },
+    creationFinalized: false, charisma: 16,
+  } });
+  const nivel3 = levelUpSchema.parse({
+    classKey: 'warlock', hp: 'average', choices: { 'pact-boon': ['tome'] },
+    trocaInvocacao: { anterior: 'agonizing-blast', nova: 'book-of-ancient-secrets' },
+  });
+  const fichaSubiu = await levelUpDraft(fichaDeTroca.ator, nivel3, 3);
+  assert.deepEqual(fichaSubiu.classState.choices['eldritch-invocations'], ['eldritch-spear', 'book-of-ancient-secrets']);
+  assert.equal(fichaSubiu.levelHistory.at(-1)?.trocaInvocacao?.nova, 'book-of-ancient-secrets');
+  const fichaDesceu = await levelDownCharacter(fichaDeTroca.ref.id, mestre.ator, levelDownSchema.parse({ classKey: 'warlock' }));
+  assert.deepEqual(fichaDesceu.character.classState.choices['eldritch-invocations'], invocacoes['eldritch-invocations']);
+  assert.equal(fichaDesceu.character.classState.choices['pact-boon'], undefined);
   await seedSpellRepertoire({ characterId: bruxo.ref.id, classKey: 'warlock', spellIds: ['eldritch-blast'] });
   for (const [nivel, quantidade] of [[1, 1], [4, 1], [5, 2], [10, 2], [11, 3], [16, 3], [17, 4], [20, 4]]) {
     const classes = [{ classKey: 'warlock', subclass: 'fiend', level: 1 }];

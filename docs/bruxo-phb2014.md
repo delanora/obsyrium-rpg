@@ -5,6 +5,7 @@
 | Classe base | Magia de Pacto e Mestre Místico. Recuperação de espaços e recibo de Mestre Místico gravados na mesma transação |
 | Rajada Mística | Ataques independentes por raio, com 1–4 raios pelo nível total. O plano de alvos admite repetição e fica gravado com a ordem da conjuração |
 | Invocações com executor | Influência Sedutora, Rajada Agonizante e Lança Mística. As duas invocações de Rajada exigem o truque no aprendizado |
+| Catálogo e substituição de invocações | Opções do PHB 2014 e troca opcional ao subir um nível de Bruxo. O servidor valida os pré-requisitos do novo nível e grava a troca para reversão. Opções sem executor estão identificadas para adjudicação pelo Mestre |
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
 | Dádivas | O Pacto do Grimório concede três truques de quaisquer listas pelo Livro das Sombras, com reposição pelo Mestre. As mecânicas da Corrente e da Lâmina estão pendentes |
 | Arcanum Místico | Escolha nos níveis 11/13/15/17, com seleção única para fichas legadas. O Mestre confirma a conjuração assistida. O servidor valida componentes, registra Concentração e consome o uso separado de cada círculo, sem gastar espaços |
@@ -51,5 +52,10 @@ aprendizado pela ficha e a confirmação pelo Mestre.
 O smoke do Livro das Sombras conferiu escolha de listas diferentes, autorização,
 consumo único, posse, perda e reposição com a mesma seleção. Chromium com API
 simulada conferiu os três seletores e a confirmação da reposição pelo Mestre.
+
+O smoke de Rajada Mística também cobre a troca de invocações, rejeição de
+duplicatas e pré-requisitos inválidos, concessão de pacto no mesmo nível e
+reversão pelo histórico. Chromium com API simulada conferiu a atualização das
+opções de troca conforme a escolha do pacto no Level Up.
 
 Publicação e aceite manual pendentes.

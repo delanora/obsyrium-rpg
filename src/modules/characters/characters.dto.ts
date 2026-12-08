@@ -1,6 +1,7 @@
 import { ferramentaEstudanteDaGuerra } from '../shared/battle-master.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import { warlockTome } from '../shared/warlock-tome.js';
+import { opcoesTrocaInvocacao } from '../shared/warlock-invocations.js';
 import { SPELL_SCHOOL_LABELS } from '../shared/spells/index.js';
 import { eldritchKnightUnrestrictedLimit, THIRD_CASTER_SCHOOLS, warlockSpellList } from '../shared/spells/class-lists.js';
 import { concessoesArcanas } from '../shared/spells/eldritch-knight-repertoire.js';
@@ -868,6 +869,9 @@ export function toCharacterDto(
       subclassNames: definition?.subclasses.map((item) => item.name) ?? [],
       asiLevels: [...asiLevelsFor(entry.classKey)],
       spellcasting: spellcastingOf(entry),
+      ...(entry.classKey === 'warlock' ? {
+        trocaInvocacao: opcoesTrocaInvocacao(entry.level + 1, classState.choices, expertiseOptionsOverride.knownSpells!),
+      } : {}),
       // As escolhas são feitas no PRÓXIMO nível (o Level Up usa esta lista):
       // o nível vai +1 para as opções com pré-requisito de nível aparecerem já
       // no nível em que passam a valer (Invocações Místicas exigem 5º/12º...).

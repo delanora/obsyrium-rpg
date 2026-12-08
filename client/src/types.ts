@@ -746,6 +746,11 @@ export interface ClassOption extends ClassSummary {
  * nível total da ficha é a soma dos níveis de todas as entradas.
  */
 export interface ClassEntry {
+  trocaInvocacao?: {
+    conhecidas: { key: string; name: string }[];
+    opcoes: FeatureChoiceInfo['options'];
+    pactos?: Record<string, FeatureChoiceInfo['options']>;
+  };
   classKey: string;
   className: string;
   subclass: string;
@@ -1576,6 +1581,7 @@ export interface LevelUpRequest {
    */
   choices?: Record<string, string[]>;
   trocaManobra?: { anterior: string; nova: string };
+  trocaInvocacao?: { anterior: string; nova: string };
 }
 
 /**

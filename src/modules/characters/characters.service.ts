@@ -86,6 +86,7 @@ import {
 import { parseJson } from '../shared/json.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import { warlockTome } from '../shared/warlock-tome.js';
+import { trocarInvocacaoNoLevelUp } from '../shared/warlock-invocations.js';
 import {
   dedupeHotbarSlots,
   hotbarFingerprint,
@@ -731,6 +732,11 @@ async function applyLevelUp(
   // A Expertise só aceita o que o personagem JÁ domina: as opções da escolha
   // saem das perícias marcadas na ficha e das ferramentas dela — o servidor
   // recusa qualquer coisa fora dessa lista.
+  const magiasConhecidasBruxo = definition.key === 'warlock' ? new Set([
+    ...parseJson<SpellsStateInput>(spellsStateSchema, character.spells, emptySpellsInput()).list.map(spell => spell.id),
+    ...bardMagicalSecrets(character.classes, character.classState).map(({ spell }) => spell.id),
+    ...(warlockTome(character)?.magias.map(spell => spell.id) ?? []),
+  ]) : undefined;
   const escolhasResolvidas = resolveFeatureChoices(
     definition,
     newClassLevel,
@@ -738,13 +744,7 @@ async function applyLevelUp(
     classState.choices,
     subclass,
     {
-      ...(definition.key === 'warlock' ? {
-        knownSpells: new Set([
-          ...parseJson<SpellsStateInput>(spellsStateSchema, character.spells, emptySpellsInput()).list.map(spell => spell.id),
-          ...bardMagicalSecrets(character.classes, character.classState).map(({ spell }) => spell.id),
-          ...(warlockTome(character)?.magias.map(spell => spell.id) ?? []),
-        ]),
-      } : {}),
+      knownSpells: magiasConhecidasBruxo,
       expertise: expertiseOptionsFor(
         Object.entries(effectiveSkills)
           .filter(([, entry]) => entry.proficient)
@@ -759,7 +759,11 @@ async function applyLevelUp(
     escolhasResolvidas,
     input.trocaManobra,
   ) : null;
-  const nextChoices = trocaDeManobra?.escolhas ?? escolhasResolvidas;
+  const trocaDeInvocacao = input.trocaInvocacao ? trocarInvocacaoNoLevelUp(
+    definition.key, newClassLevel, classState.choices, escolhasResolvidas, input.trocaInvocacao,
+    magiasConhecidasBruxo ?? new Set(),
+  ) : null;
+  const nextChoices = trocaDeManobra?.escolhas ?? trocaDeInvocacao?.escolhas ?? escolhasResolvidas;
   if (!sameFeatureChoices(nextChoices, classState.choices)) {
     data.classState = { ...classState, choices: nextChoices };
   }
@@ -1026,6 +1030,7 @@ async function applyLevelUp(
     feat: grantedFeat,
     choices: addedChoices,
     ...(trocaDeManobra ? { trocaManobra: trocaDeManobra.registro } : {}),
+    ...(trocaDeInvocacao ? { trocaInvocacao: trocaDeInvocacao.registro } : {}),
     subclass: grantedSubclass,
     skills: [...new Set(grantedSkills)],
     proficiencies: grantedProficiencies,
@@ -1237,7 +1242,7 @@ export async function levelDownCharacter(
     (featureId) => featureId in choices,
   );
   for (const featureId of revertedChoices) delete choices[featureId];
-  const troca = record?.trocaManobra;
+  const troca = record?.trocaManobra ?? record?.trocaInvocacao;
   if (troca && choices[troca.concessao]?.includes(troca.nova)) {
     choices[troca.concessao] = choices[troca.concessao].map(chave => chave === troca.nova ? troca.anterior : chave);
   }

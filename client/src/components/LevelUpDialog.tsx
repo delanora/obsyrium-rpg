@@ -77,6 +77,8 @@ export function LevelUpDialog({
   /** Escolhas de característica do nível novo (Estilo de Luta, Inimigo Favorito). */
   const [choicePicks, setChoicePicks] = useState<Record<string, string[]>>({});
   const [manobraAnterior, setManobraAnterior] = useState('');
+  const [invocacaoAnterior, setInvocacaoAnterior] = useState('');
+  const [invocacaoNova, setInvocacaoNova] = useState('');
   const [manobraNova, setManobraNova] = useState('');
   const [hp, setHp] = useState<HpMode>('average');
   const [asiMode, setAsiMode] = useState<AsiMode>('ability');
@@ -205,6 +207,12 @@ export function LevelUpDialog({
   const alternativasDeManobra = novasManobras?.options
     .filter(opcao => !choicePicks[novasManobras.featureId]?.includes(opcao.key)) ?? [];
 
+  const trocaInvocacao = entry?.trocaInvocacao;
+  const pactoEscolhido = choicePicks['pact-boon']?.[0] ?? '';
+  const invocacoesNovas = choicePicks[newLevel === 2 ? 'eldritch-invocations' : `eldritch-invocations-${newLevel}`];
+  const alternativasDeInvocacao = (trocaInvocacao?.pactos?.[pactoEscolhido] ?? trocaInvocacao?.opcoes ?? [])
+    .filter(opcao => !invocacoesNovas?.includes(opcao.key));
+
   /** Perícias oferecidas: as da lista da classe, menos as que já são proficientes. */
   const skillOptions = useMemo(() => {
     if (!multiclassSkill) return [];
@@ -307,6 +315,13 @@ export function LevelUpDialog({
         return null;
       }
       request.trocaManobra = { anterior: manobraAnterior, nova: manobraNova };
+    }
+    if (trocaInvocacao && invocacaoAnterior) {
+      if (!alternativasDeInvocacao.some(opcao => opcao.key === invocacaoNova)) {
+        setError('Escolha uma invocação elegível que você ainda não conhece.');
+        return null;
+      }
+      request.trocaInvocacao = { anterior: invocacaoAnterior, nova: invocacaoNova };
     }
 
     if (isAsi) {
@@ -651,6 +666,8 @@ export function LevelUpDialog({
                         setSkillChoice('');
                         setChoicePicks({});
                         setManobraAnterior('');
+                        setInvocacaoAnterior('');
+                        setInvocacaoNova('');
                         setManobraNova('');
                         // Escolheu: a lista volta a ficar fechada.
                         if (hasClasses) setClassesOpen(false);
@@ -771,6 +788,26 @@ export function LevelUpDialog({
             )}
           </>
         ) : null}
+
+        {trocaInvocacao && <>
+          <h3 className="subsection-title">Trocar uma invocação</h3>
+          <label className="field">Invocação conhecida
+            <select value={invocacaoAnterior} onChange={evento => {
+              setInvocacaoAnterior(evento.target.value);
+              setInvocacaoNova('');
+            }}>
+              <option value="">Manter as invocações conhecidas</option>
+              {trocaInvocacao.conhecidas.map(opcao => <option key={opcao.key} value={opcao.key}>{opcao.name}</option>)}
+            </select>
+          </label>
+          {invocacaoAnterior && <label className="field">Invocação substituta
+            <select value={invocacaoNova} onChange={evento => setInvocacaoNova(evento.target.value)}>
+              <option value="">Escolha uma invocação</option>
+              {alternativasDeInvocacao.map(opcao => <option key={opcao.key} value={opcao.key}>{opcao.name}</option>)}
+            </select>
+            {alternativasDeInvocacao.find(opcao => opcao.key === invocacaoNova)?.description}
+          </label>}
+        </>}
 
         {/* 2. Pontos de vida */}
         <h3 className="subsection-title">2. Pontos de vida</h3>

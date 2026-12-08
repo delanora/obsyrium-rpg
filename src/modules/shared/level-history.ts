@@ -47,6 +47,7 @@ export interface LevelHistoryRecord {
   /** Escolhas de característica feitas NESTE nível (`{ [featureId]: [opções] }`). */
   choices: Record<string, string[]>;
   trocaManobra?: { anterior: string; nova: string; concessao: string };
+  trocaInvocacao?: { anterior: string; nova: string; concessao: string };
   /** Subclasse escolhida neste nível ('' quando não houve escolha). */
   subclass: string;
   /** Perícias que ficaram proficientes por causa deste nível. */
@@ -138,6 +139,10 @@ export function normalizeLevelHistory(input: unknown): LevelHistoryRecord[] {
     const anterior = str(troca?.anterior, 80);
     const nova = str(troca?.nova, 80);
     const concessao = str(troca?.concessao, 60);
+    const trocaInvocacao = source.trocaInvocacao as Record<string, unknown> | undefined;
+    const invocacaoAnterior = str(trocaInvocacao?.anterior, 80);
+    const invocacaoNova = str(trocaInvocacao?.nova, 80);
+    const concessaoInvocacao = str(trocaInvocacao?.concessao, 60);
 
     records.push({
       classKey,
@@ -158,6 +163,9 @@ export function normalizeLevelHistory(input: unknown): LevelHistoryRecord[] {
       choices,
       ...(anterior && nova && ['maneuvers', 'maneuvers-7', 'maneuvers-10'].includes(concessao)
         ? { trocaManobra: { anterior, nova, concessao } } : {}),
+      ...(classKey === 'warlock' && invocacaoAnterior && invocacaoNova &&
+        /^eldritch-invocations(?:-(5|7|9|12|15|18))?$/.test(concessaoInvocacao)
+        ? { trocaInvocacao: { anterior: invocacaoAnterior, nova: invocacaoNova, concessao: concessaoInvocacao } } : {}),
       subclass: str(source.subclass, 120),
       skills,
       proficiencies: normalizeProficienciesOrNull(source.proficiencies),

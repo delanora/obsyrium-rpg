@@ -479,6 +479,10 @@ export const levelUpSchema = z.object({
     anterior: z.string().trim().min(1).max(80),
     nova: z.string().trim().min(1).max(80),
   }).optional(),
+  trocaInvocacao: z.object({
+    anterior: z.string().trim().min(1).max(80),
+    nova: z.string().trim().min(1).max(80),
+  }).optional(),
   /**
    * Talento escolhido no nível de Aumento de Atributo. `id` liga ao catálogo
    * (`shared/feats`) e dá efeito mecânico; `ability` é a sub-escolha dos
