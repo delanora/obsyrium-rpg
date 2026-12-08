@@ -152,6 +152,7 @@ export interface CastOptions {
   /** Máximo de alvos por NÍVEL de espaço — sempre derivado no servidor. */
   targeting: CastTargetingSummary[];
   rajadaRepulsiva?: boolean;
+  familiarParaToque?: { id: string; nome: string };
   /** Componentes da magia pela fonte oferecida (`null` sem fonte autorizada). */
   components: CastComponentsSummary | null;
   targets: CastTargetOption[];
@@ -178,6 +179,7 @@ export interface CastRequest {
   caster: { kind: 'character'; id: string };
   targets: { kind: 'character' | 'creature' | 'combatant'; id: string }[];
   empurroesDaRajada?: number[];
+  familiarId?: string;
   spellcastingSource?: { kind: string; id: string };
   castingResource?: { kind: 'spell-slot' | 'pact-slot'; level: number };
 }

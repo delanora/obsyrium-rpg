@@ -59,6 +59,7 @@ interface Draft {
   empurroesDaRajada: number[];
   areaDirection:TargetChoice|null;
   includeOrigin:boolean;
+  viaFamiliar?: boolean;
 }
 
 interface Feedback {
@@ -293,6 +294,7 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
         spellId: draft.options.spell.id,
         caster: { kind: 'character', id: characterId },
         targets: isArea?[]:draft.targets.map((target) => ({ kind: target.kind, id: target.id })),
+        ...(draft.viaFamiliar && draft.options.familiarParaToque ? { familiarId: draft.options.familiarParaToque.id } : {}),
         ...(draft.options.rajadaRepulsiva ? {
           empurroesDaRajada: draft.targets.map((_, i) => draft.empurroesDaRajada[i] ?? 0),
         } : {}),
@@ -436,14 +438,14 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
       {phase === 'awaiting-master' && intent ? (
         <div className="spell-cast-intent">
           <p>
-            <strong>{intent.spellName}</strong> — aguardando confirmação do Mestre.
+            <strong>{intent.spellName}{intent.viaFamiliar ? ' pelo familiar' : ''}</strong> — aguardando confirmação do Mestre.
           </p>
           <p className="muted">
             Alvos: {intent.targets.map((target) => target.name || target.id).join(', ') || '—'}
           </p>
           <p className="muted">
-            Nenhum espaço, Ação ou Concentração foi usada até o Mestre confirmar os requisitos
-            que o servidor não consegue medir.
+            Os custos são aplicados após a confirmação do Mestre.
+            {intent.viaFamiliar ? ' A Reação do familiar também fica disponível até lá.' : ''}
           </p>
           <button type="button" className="btn btn-small" onClick={() => void cancelCurrentIntent()}>
             Cancelar conjuração
@@ -461,6 +463,15 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
               {targeting?.kind==='creatures' && targeting.rangeFeet ? ` · alcance ${(targeting.rangeFeet*0.3).toLocaleString('pt-BR')} m` : ''}
             </span>
           </p>
+
+          {draft.options.familiarParaToque && <label>
+            <input type="checkbox" checked={draft.viaFamiliar ?? false} disabled={phase === 'submitting'}
+              onChange={evento => {
+                const viaFamiliar = evento.target.checked;
+                setDraft(atual => atual ? { ...atual, viaFamiliar, operationId: newId() } : atual);
+              }} />{' '}
+            Entregar o toque por {draft.options.familiarParaToque.nome} · gasta a Reação do familiar
+          </label>}
 
           {sourceAmbiguous ? (
             <div>

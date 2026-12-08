@@ -29,6 +29,7 @@ export type SpatialRequirementKind =
   | 'clearPath'
   | 'sight'
   | 'groupDistance'
+  | 'familiarRange'
   /** 6.6J.3: colocação da ORIGEM de uma área (conexão/posição do ponto). */
   | 'origin';
 
@@ -45,6 +46,7 @@ export const spatialConfirmationSchema = z
     clearPath: z.boolean().optional(),
     sight: z.boolean().optional(),
     groupDistance: z.boolean().optional(),
+    familiarRange: z.boolean().optional(),
     /** Área: o Mestre confirma uma origem que o servidor não consegue medir. */
     origin: z.boolean().optional(),
   })
@@ -101,6 +103,7 @@ export function confirmationKeyOf(kind: SpatialRequirementKind): keyof SpatialCo
   if (kind === 'clearPath') return 'clearPath';
   if (kind === 'sight') return 'sight';
   if (kind === 'origin') return 'origin';
+  if (kind === 'familiarRange') return 'familiarRange';
   return 'groupDistance';
 }
 

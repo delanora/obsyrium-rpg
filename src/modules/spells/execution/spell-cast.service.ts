@@ -35,6 +35,7 @@ import {
 } from './spell-execution-definition.js';
 import { cantripScalingLevelOf } from './cantrip-scaling.service.js';
 import { eldritchBlastInvocations } from './eldritch-blast-invocations.js';
+import { gastarReacaoDoFamiliar, permiteToquePeloFamiliar, toquePeloFamiliar } from './familiar-touch.js';
 import {
   publishImmediateHealing,
   resolveImmediateHealing,
@@ -152,6 +153,7 @@ export interface SpellCastContext {
   /** Custo de Action Economy derivado do casting time. */
   economyCost: 'action' | 'bonus-action' | 'reaction';
   reactionAuthorized?: boolean;
+  familiar?: NonNullable<Awaited<ReturnType<typeof toquePeloFamiliar>>>['familiar'];
   /** Contexto de turno em combate ATIVO (`null` = fora de combate). */
   turnContext: CastingTurnContext | null;
   /** Snapshot da validação de alvos (6.6E/6.6J.3) — gravado no COMMIT. */
@@ -215,6 +217,7 @@ function fingerprintOf(actor: EffectActor, input: SpellCastProofInput): string {
         spellId: input.spellId,
         caster: input.caster,
         targets: fingerprintTargets(input.spellId, input.targets),
+        ...(input.familiarId ? { familiarId: input.familiarId } : {}),
         ...(input.empurroesDaRajada ? { empurroesDaRajada: input.empurroesDaRajada } : {}),
         spellcastingSource: input.spellcastingSource ?? null,
         castingResource: input.castingResource ?? null,
@@ -321,6 +324,7 @@ export async function validateSpellCast(
   options: {
     reactionAuthorized?: boolean;
     deferUnknown?: boolean;
+    bloquearCombateDoFamiliar?: boolean;
     operationId?: string;
     /** 6.6J.3: provider espacial injetável (testes determinísticos). */
     areaProvider?: AreaSpatialProvider;
@@ -344,7 +348,13 @@ export async function validateSpellCast(
       'SPELL_EXECUTION_NOT_IMPLEMENTED',
     );
   }
-  const caster = await loadEntity(input.caster, db);
+  let caster = await loadEntity(input.caster, db);
+  if (input.familiarId && options.bloquearCombateDoFamiliar && caster.combat?.status === 'ACTIVE') {
+    const combateId = caster.combat.id;
+    await db.$queryRaw`SELECT id FROM combats WHERE id = ${combateId} FOR UPDATE`;
+    caster = await loadEntity(input.caster, db);
+    if (caster.combat?.id !== combateId) throw new HttpError('O encontro mudou durante a conjuração.', 409, 'CONFLICT');
+  }
   if (!deriveConditionEffects(caster.state).canAct) throw new HttpError('O conjurador não pode agir neste momento.', 409, 'SPELL_CANNOT_ACT');
   if(caster.state.barbarian?.rage || caster.entity.kind==='character'&&barbarianProfile(await db.character.findUniqueOrThrow({where:{id:caster.entity.id}})).rage)throw new HttpError('Não é possível conjurar durante a Fúria.',409,'SPELL_RAGING');
   // A confirmação só preenche cobertura que o provider espacial não conhece.
@@ -494,6 +504,22 @@ export async function validateSpellCast(
   const castingTimeKind = options.reactionAuthorized ? 'reaction' : execution.castingTime ?? spell.castingTimeKind;
   const economyCost = castingEconomyFor(castingTimeKind);
   const turnContext = await castingTurnContext(db, caster);
+  const entrega = input.familiarId && turnContext && permiteToquePeloFamiliar(execution)
+    ? await toquePeloFamiliar(db, caster) : undefined;
+  if (input.familiarId && entrega?.familiar.id !== input.familiarId) {
+    throw new HttpError('A entrega exige uma magia de toque compatível e seu familiar presente, com Reação disponível.', 409, 'SPELL_FAMILIAR_UNAVAILABLE');
+  }
+  if (entrega?.alcance === 'fail') {
+    throw new HttpError('O familiar deve estar a até 30 m do Bruxo.', 409, 'SPELL_FAMILIAR_OUT_OF_RANGE');
+  }
+  const alcanceFamiliarPendente = entrega?.alcance === 'unknown' && input.spatialConfirmation?.familiarRange !== true;
+  if (alcanceFamiliarPendente && !options.deferUnknown) {
+    throw new HttpError('O Mestre precisa confirmar que o familiar está a até 30 m do Bruxo.', 409, 'SPELL_SPATIAL_CONFIRMATION_REQUIRED');
+  }
+  if (entrega && targets.some(alvo => alvo.combat?.id !== turnContext?.combatId)) {
+    throw new HttpError('Escolha um alvo do encontro para o familiar tocar.', 409, 'SPELL_TARGET_INVALID');
+  }
+  const origemDoAlcance = entrega ? await loadEntity(entrega.entidade, db) : caster;
   // 6.6L.2 — DISTÂNCIA/ALCANCE do SERVIDOR. Com a cena em grid-2d e ambos os
   // corpos colocados, o alcance é FATO; fora disso continua UNKNOWN e o fluxo
   // assistido de sempre (Mestre/confirmação) é preservado.
@@ -569,7 +595,7 @@ export async function validateSpellCast(
     for (const target of targets) {
       const confirmed = coverConfirmationFor(target.entity);
       const providerEvaluation = await coverFor(
-        { origin: caster.entity, target: target.entity, interaction: coverInteraction },
+        { origin: origemDoAlcance.entity, target: target.entity, interaction: coverInteraction },
         coverProvider,
       );
       // 6.6J.5.1: o Mestre só decide o que o servidor não avaliou.
@@ -589,7 +615,7 @@ export async function validateSpellCast(
       db,
       targeting: invocations.rangeFeet !== undefined
         ? { ...explicit, range: { kind: 'distance', feet: invocations.rangeFeet } } : explicit,
-      caster,
+      caster: origemDoAlcance,
       targets,
       castAtLevel,
       deferUnknown: options.deferUnknown === true,
@@ -606,9 +632,10 @@ export async function validateSpellCast(
     // 6.6L.2 — fatos de DISTÂNCIA entram no snapshot imutável do cast (sem
     // coordenadas): reposicionar depois não reescreve como foi validado.
     if (spatialIndex) {
-      targeting = { ...targeting, distances: distanceFactsFor(spatialIndex, caster, targets) };
+      targeting = { ...targeting, distances: distanceFactsFor(spatialIndex, origemDoAlcance, targets) };
     }
     requiredConfirmations = targeting.requiredConfirmations;
+    if (alcanceFamiliarPendente) requiredConfirmations = [...requiredConfirmations, 'familiarRange'];
     // 6.6J.4: os ASSIGNMENTS (ordem + repetição) ficam no snapshot do TARGETING;
     // o conjunto único sozinho não reconstrói "A recebeu duas jogadas".
     if ((scaledAttacks || attackCount > 1) && isExplicitTargeting(execution.targeting)) {
@@ -652,6 +679,7 @@ export async function validateSpellCast(
     resource,
     castingTimeKind,
     reactionAuthorized: options.reactionAuthorized,
+    familiar: entrega?.familiar,
     economyCost,
     turnContext,
     targeting,
@@ -696,6 +724,7 @@ async function commitSpellCast(
   const economy = context.turnContext
     ? await commitCastingEconomy(db, context.turnContext, context.economyCost, context.reactionAuthorized)
     : null;
+  if (context.familiar) await gastarReacaoDoFamiliar(db, context.familiar);
 
   // O espaço é gasto ANTES da resolução, na MESMA transação do cast committed:
   // passar no save, cancelar a pendência ou perder a Concentração não devolve o
@@ -747,7 +776,10 @@ async function commitSpellCast(
       targets: uniqueTargetRefs(context.targets) as unknown as Prisma.InputJsonValue,
       // Snapshot IMUTÁVEL do targeting (6.6E): mover alvo, mudar tipo ou ganhar
       // geometria depois NÃO reescreve como este cast foi validado.
-      targetingSnapshot: context.targeting as unknown as Prisma.InputJsonValue,
+      targetingSnapshot: {
+        ...context.targeting,
+        ...(context.familiar ? { familiarId: context.familiar.id } : {}),
+      } as unknown as Prisma.InputJsonValue,
       status: 'resolving',
       requiresConcentration: context.execution.requiresConcentration,
       // SNAPSHOT IMUTÁVEL do perfil: mudar a ficha/statblock depois NÃO
@@ -1111,7 +1143,7 @@ export async function executeCast(
 
       if (castKey.beforeValidate) await castKey.beforeValidate(db);
       // VALIDATE (read-only) — falha aqui NÃO encerra concentração anterior.
-      const context = await validateSpellCast(actor, input, db, castKey);
+      const context = await validateSpellCast(actor, input, db, { ...castKey, bloquearCombateDoFamiliar: true });
       if (context.components.consumptions.length > 0) {
         consumedCharacterId = context.components.characterId;
       }

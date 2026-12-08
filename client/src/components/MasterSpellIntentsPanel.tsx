@@ -17,6 +17,7 @@ import {
  */
 const REQUIREMENT_LABELS: Record<string, string> = {
   range: 'Todos os alvos dentro do alcance',
+  familiarRange: 'Familiar a até 30 m do Bruxo',
   sight: 'Todos os alvos à vista',
   clearPath: 'Caminho livre até os alvos',
   groupDistance: 'Alvos próximos uns dos outros',
@@ -26,6 +27,7 @@ const REQUIREMENT_LABELS: Record<string, string> = {
 /** Requisito do servidor → campo de evidência aceito pelo endpoint de aprovação. */
 const EVIDENCE_FIELD: Record<string, string> = {
   range: 'withinRange',
+  familiarRange: 'familiarRange',
   sight: 'sight',
   clearPath: 'clearPath',
   groupDistance: 'groupDistance',
@@ -92,7 +94,7 @@ export function MasterSpellIntentsPanel() {
             const marks = checked[intent.id] ?? new Set<string>();
             return (
               <li key={intent.id}>
-                <strong>{intent.spellName}</strong>{' '}
+                <strong>{intent.spellName}{intent.viaFamiliar ? ' pelo familiar' : ''}</strong>{' '}
                 <span className="muted">
                   {intent.caster.label ?? intent.caster.kind} · alvos:{' '}
                   {intent.targets.map((target) => target.name || target.id).join(', ') || '—'}
@@ -113,7 +115,8 @@ export function MasterSpellIntentsPanel() {
                             })
                           }
                         />{' '}
-                        {REQUIREMENT_LABELS[kind] ?? kind}
+                        {kind === 'range' && intent.viaFamiliar
+                          ? 'Alvo ao alcance do toque do familiar' : REQUIREMENT_LABELS[kind] ?? kind}
                       </label>
                     </li>
                   ))}
@@ -125,7 +128,10 @@ export function MasterSpellIntentsPanel() {
                     setAreaChoices(current=>({...current,[intent.id]:{...current[intent.id],[key]:value==='yes'}}));
                   }}><option value="" disabled>Escolha</option><option value="yes">Atingida</option><option value="no">Fora da área</option></select>
                 </label>)}
-                <button type="button" className="btn btn-small" disabled={busy || (intent.area?.requiredDecisions.some(key=>areaChoices[intent.id]?.[key]===undefined)??false)} onClick={() => void act(intent.id, 'approve')}>
+                <button type="button" className="btn btn-small"
+                  disabled={busy || (intent.viaFamiliar && intent.requiredConfirmations.some(kind => !marks.has(kind))) ||
+                    (intent.area?.requiredDecisions.some(key=>areaChoices[intent.id]?.[key]===undefined)??false)}
+                  onClick={() => void act(intent.id, 'approve')}>
                   Aprovar
                 </button>{' '}
                 <button type="button" className="btn btn-small" disabled={busy} onClick={() => void act(intent.id, 'deny')}>

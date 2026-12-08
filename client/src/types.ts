@@ -2568,6 +2568,7 @@ export interface SpellCastIntentDto {
   targets: { kind: string; id: string; name: string }[];
   /** Requisitos que o MESTRE precisa confirmar (a UI do jogador só mostra o texto). */
   requiredConfirmations: string[];
+  viaFamiliar?: true;
   createdAt: string;
   resolvedAt: string | null;
   reason: string | null;

@@ -66,13 +66,14 @@ const intentTargetSchema = z.object({
   id: z.string().min(1),
   name: z.string().default(''),
   empurraoPes: z.number().min(0).max(10).multipleOf(2.5).optional(),
+  familiarId: z.string().min(1).max(128).optional(),
 });
 type IntentTarget = z.infer<typeof intentTargetSchema>;
 
 const targetsSchema = z.array(intentTargetSchema).max(12);
 const requirementsSchema = z
-  .array(z.enum(['range', 'sight', 'clearPath', 'groupDistance', 'origin']))
-  .max(5);
+  .array(z.enum(['range', 'sight', 'clearPath', 'groupDistance', 'origin', 'familiarRange']))
+  .max(6);
 
 export interface SpellCastIntentAreaDto {
   placement: unknown;
@@ -95,6 +96,7 @@ export interface SpellCastIntentDto {
   status: SpellCastIntentStatus;
   caster: { kind: string; id: string; label: string | null };
   targets: IntentTarget[];
+  viaFamiliar?: true;
   /** 6.6J.3: dados de ÁREA (nulo em magias de alvo explícito). */
   area: SpellCastIntentAreaDto | null;
   /** Requisitos que o MESTRE precisa confirmar (`[]` = nenhum). */
@@ -163,13 +165,15 @@ export function toSpellCastIntentDto(
   viewer: 'master' | 'player' = 'player',
 ): SpellCastIntentDto {
   const spell = getSpell(row.spellId);
+  const alvos = targetsOf(row);
   return {
     id: row.id,
     spellId: row.spellId,
     spellName: spell?.namePt ?? row.spellId,
     status: row.status as SpellCastIntentStatus,
     caster: { kind: row.casterEntityKind, id: row.casterEntityId, label: row.casterLabel },
-    targets: viewer==='player' && row.areaPlacement!==null ? [] : targetsOf(row),
+    targets: viewer==='player' && row.areaPlacement!==null ? [] : alvos.map(({ familiarId: _familiarId, ...alvo }) => alvo),
+    ...(alvos[0]?.familiarId ? { viaFamiliar: true as const } : {}),
     area: areaOf(row, viewer),
     requiredConfirmations: requirementListOf(row),
     createdAt: row.createdAt.toISOString(),
@@ -223,6 +227,7 @@ function intentInputOf(
     ...(placement ? { areaPlacement: placement } : {}),
     caster: { kind: row.casterEntityKind, id: row.casterEntityId } as SpellCastProofInput['caster'],
     targets: placement ? [] : targets as SpellCastProofInput['targets'],
+    ...(escolhas[0]?.familiarId ? { familiarId: escolhas[0].familiarId } : {}),
     ...(escolhas.some(alvo => alvo.empurraoPes !== undefined) ? {
       empurroesDaRajada: escolhas.map(alvo => alvo.empurraoPes ?? 0),
     } : {}),
@@ -266,21 +271,41 @@ async function commitIntent(
   coverConfirmation?: readonly CoverConfirmation[],
 ): Promise<CastOutcome> {
   const input = intentInputOf(row, confirmation, coverConfirmation);
+  const dadosDeAprovacao = (spellCastId: string) => ({
+    status: 'committed',
+    spellCastId,
+    approvedBy: approver.userId,
+    approvedAt: new Date(),
+    resolvedAt: new Date(),
+  });
   try {
     const result = await executeCast(approver, input, {
       operationId: row.castOperationId ?? `intent:${row.id}`,
       fingerprint: row.fingerprint,
       ...(decisions.length > 0 ? { areaDecisions: decisions } : {}),
+      ...(input.familiarId ? {
+        beforeValidate: async (db: Prisma.TransactionClient) => {
+          const [encontro] = await db.$queryRaw<{ turnSequence: number }[]>`
+            SELECT "turnSequence" FROM combats WHERE id = ${row.combatId} AND status = 'ACTIVE' FOR UPDATE
+          `;
+          if (!encontro || encontro.turnSequence !== row.turnSequence) {
+            throw new HttpError('O turno mudou antes da entrega da magia pelo familiar.', 409, 'SPELL_CAST_OUT_OF_TURN');
+          }
+          const [intencao] = await db.$queryRaw<{ status: string }[]>`
+            SELECT status FROM spell_cast_intents WHERE id = ${row.id} FOR UPDATE
+          `;
+          if (intencao?.status !== 'pending') {
+            throw new HttpError('A intenção de conjuração já foi encerrada.', 409, 'CONFLICT');
+          }
+        },
+        afterResolution: async (db: Prisma.TransactionClient, cast: SpellCastResult['cast']) => {
+          await db.spellCastIntent.update({ where: { id: row.id }, data: dadosDeAprovacao(cast.id) });
+        },
+      } : {}),
     });
-    await prisma.spellCastIntent.updateMany({
+    if (!input.familiarId) await prisma.spellCastIntent.updateMany({
       where: { id: row.id, status: 'pending' },
-      data: {
-        status: 'committed',
-        spellCastId: result.cast.id,
-        approvedBy: approver.userId,
-        approvedAt: new Date(),
-        resolvedAt: new Date(),
-      },
+      data: dadosDeAprovacao(result.cast.id),
     });
     const fresh = await prisma.spellCastIntent.findUnique({ where: { id: row.id } });
     if (fresh) await publishSpellIntent(fresh);
@@ -419,6 +444,7 @@ export async function castSpell(
           kind: target.entity.kind,
           id: target.entity.id,
           name: target.name,
+          ...(index === 0 && precheck.familiar ? { familiarId: precheck.familiar.id } : {}),
           ...(input.empurroesDaRajada ? { empurraoPes: input.empurroesDaRajada[index] } : {}),
         })) as unknown as Prisma.InputJsonValue,
         // 6.6J.3: a colocação/a avaliação da área ficam na intenção; a lista de

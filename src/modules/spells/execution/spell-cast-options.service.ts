@@ -10,6 +10,7 @@ import { isExplicitTargeting, spellTargetingSummary, targetingWithAttackCount } 
 import { attackCountOf, hasScaledAttackCount } from './spell-execution-definition.js';
 import { cantripScalingLevelOf } from './cantrip-scaling.service.js';
 import { eldritchBlastInvocations } from './eldritch-blast-invocations.js';
+import { permiteToquePeloFamiliar, toquePeloFamiliar } from './familiar-touch.js';
 import {
   resolveSpellComponents,
   toComponentsSummary,
@@ -69,6 +70,7 @@ export interface CastOptionsDto {
   /** Resumo por NÍVEL de espaço — o máximo de alvos é derivado no servidor. */
   targeting: ReturnType<typeof spellTargetingSummary>[];
   rajadaRepulsiva?: boolean;
+  familiarParaToque?: { id: string; nome: string };
   /**
    * Componentes V/S/M da magia pela fonte oferecida (6.6G). `null` quando
    * nenhuma fonte autoriza — a UI não mostra requisito de uma magia impossível.
@@ -232,6 +234,7 @@ export async function castOptionsFor(
 
   const roster = await targetRoster(characterId,actor);
   const pendingIntent = await pendingIntentOfCharacter(characterId);
+  const entrega = castable && permiteToquePeloFamiliar(execution) ? await toquePeloFamiliar(prisma, caster) : undefined;
 
   return {
     spell: {
@@ -244,6 +247,8 @@ export async function castOptionsFor(
     resources,
     targeting,
     ...(podeEmpurrar ? { rajadaRepulsiva: true } : {}),
+    ...(entrega && entrega.alcance !== 'fail'
+      ? { familiarParaToque: { id: entrega.familiar.id, nome: entrega.familiar.name } } : {}),
     components,
     targets: roster.targets,
     inCombat: roster.inCombat,

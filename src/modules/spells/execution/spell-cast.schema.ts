@@ -26,6 +26,7 @@ export const spellCastProofSchema = z.object({
   // 6.6J.3: em magias de ÁREA este campo fica VAZIO — a lista de atingidos é
   // derivada no servidor e enviá-la é erro (`AREA_TARGETS_CLIENT_SUPPLIED`).
   targets: z.array(entitySchema).max(12).default([]),
+  familiarId: z.string().trim().min(1).max(128).optional(),
   empurroesDaRajada: z.array(z.number().min(0).max(10).multipleOf(2.5)).min(1).max(4).optional(),
   /**
    * 6.6J.3: COLOCAÇÃO da área. Só origem/direção/inclusão do ponto de origem —

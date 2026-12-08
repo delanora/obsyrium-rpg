@@ -44,8 +44,17 @@ no turno do Bruxo e retira o token do grid e da ordem de turnos. Para
 obter outro familiar, conjure Encontrar Familiar novamente. O próximo
 vínculo recebe uma identidade própria.
 
+Em combate, abra **Conjurar** no repertório de **Curar Ferimentos**, marque
+**Entregar o toque por** e escolha o alvo. O familiar precisa estar presente,
+apto a reagir e a até 30 m do Bruxo. O alvo precisa estar ao alcance do toque
+do familiar. O Bruxo usa a própria Ação, componentes, espaço e atributo da
+fonte escolhida, inclusive em multiclasse. O familiar usa a própria Reação.
+Em modo assistido, o Mestre confirma as distâncias e o caminho livre antes
+do gasto. A aprovação perde validade quando o turno muda.
+
 Voo, natação, escalada, sentidos e demais traços das formas ficam assistidos.
-Ainda faltam a conjuração comum e a entrega de magias de toque pelo familiar.
+O toque fora de combate e outras magias de toque aguardam integração. A
+conjuração comum de Encontrar Familiar também está pendente.
 
 ## Limites do Arcanum Místico
 
