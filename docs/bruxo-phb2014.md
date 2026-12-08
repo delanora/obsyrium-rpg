@@ -4,7 +4,7 @@
 |---|---|
 | Classe base | Magia de Pacto e Mestre Místico. Recuperação de espaços e recibo de Mestre Místico gravados na mesma transação |
 | Rajada Mística | Ataques independentes por raio, com 1–4 raios pelo nível total. O plano de alvos admite repetição e fica gravado com a ordem da conjuração |
-| Invocações com executor | Influência Sedutora, Rajada Agonizante e Lança Mística. As duas invocações de Rajada exigem o truque no aprendizado |
+| Invocações com executor | Influência Sedutora, Rajada Agonizante, Lança Mística e Rajada Repulsiva. As três invocações de Rajada exigem o truque no aprendizado |
 | Catálogo e substituição de invocações | Opções do PHB 2014 e troca opcional ao subir um nível de Bruxo. O servidor valida os pré-requisitos do novo nível e grava a troca para reversão. Opções sem executor estão identificadas para adjudicação pelo Mestre |
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
 | Dádivas | O Pacto do Grimório concede três truques de quaisquer listas pelo Livro das Sombras, com reposição pelo Mestre. As mecânicas da Corrente e da Lâmina estão pendentes |
@@ -33,6 +33,15 @@ confirmar uma hora de cerimônia e emitir uma nova cópia com as mesmas escolhas
 O vínculo anterior perde a validade. A transformação do livro em cinzas na morte
 e a invocação Livro dos Segredos Antigos continuam pendentes.
 
+## Rajada Repulsiva
+
+O jogador escolhe antecipadamente a distância de cada raio, entre zero e 3 m
+(10 pés). Em um acerto no grid, o motor tenta deslocar a criatura em linha reta
+para longe do Bruxo. O trajeto para no último espaço disponível, sem consumir
+deslocamento nem provocar ataque de oportunidade. Cada raio registra apenas o
+próprio resultado. Fora do grid ou sem posição definida, o Mestre confirma
+o deslocamento.
+
 ## Validação
 
 O smoke isolado de Rajada Mística cobre as faixas 1/5/11/17 em multiclasse,
@@ -57,5 +66,10 @@ O smoke de Rajada Mística também cobre a troca de invocações, rejeição de
 duplicatas e pré-requisitos inválidos, concessão de pacto no mesmo nível e
 reversão pelo histórico. Chromium com API simulada conferiu a atualização das
 opções de troca conforme a escolha do pacto no Level Up.
+
+O smoke de Rajada Repulsiva conferiu autorização, plano por raio preservado
+na intenção, alvo repetido, limite da cena e replay. O Chromium com API
+simulada verificou o envio de três escolhas independentes, incluindo um raio
+sem empurrão.
 
 Publicação e aceite manual pendentes.

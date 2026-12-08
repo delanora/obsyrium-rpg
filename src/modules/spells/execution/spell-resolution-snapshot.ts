@@ -132,6 +132,11 @@ export const spellAttackOccurrenceSnapshotSchema = z.object({
   attack: spellAttackRollSnapshotSchema,
   /** `null` em miss e quando nenhum dano foi produzido. */
   damage: attackDamageEventSnapshotSchema.nullable(),
+  empurrao: z.object({
+    status: z.enum(['movido', 'assistido', 'bloqueado']),
+    solicitadoPes: z.number().positive().max(10),
+    movidoPes: z.number().min(0).max(10),
+  }).optional(),
   /** IDs de modificadores OPCIONAIS usados nesta jogada (só identidades). */
   selectedModifiers: z.array(z.string()),
   /** 6.6J.5: cobertura RELATIVA à origem desta jogada (ausente em casts antigos). */

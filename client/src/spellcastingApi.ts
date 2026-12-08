@@ -151,6 +151,7 @@ export interface CastOptions {
   resources: CastResourceOption[];
   /** Máximo de alvos por NÍVEL de espaço — sempre derivado no servidor. */
   targeting: CastTargetingSummary[];
+  rajadaRepulsiva?: boolean;
   /** Componentes da magia pela fonte oferecida (`null` sem fonte autorizada). */
   components: CastComponentsSummary | null;
   targets: CastTargetOption[];
@@ -176,6 +177,7 @@ export interface CastRequest {
   spellId: string;
   caster: { kind: 'character'; id: string };
   targets: { kind: 'character' | 'creature' | 'combatant'; id: string }[];
+  empurroesDaRajada?: number[];
   spellcastingSource?: { kind: string; id: string };
   castingResource?: { kind: 'spell-slot' | 'pact-slot'; level: number };
 }
@@ -188,11 +190,12 @@ export type CastOutcome =
       effectGroupId: string | null;
       pendingIds: string[];
       replayed: boolean;
+      empurraoAssistido?: boolean;
     }
   | { kind: 'intent'; intent: SpellCastIntent };
 
 interface RawCastResponse {
-  cast?: { id: string };
+  cast?: { id: string; resolution?: { attacks?: { empurrao?: { status: string } }[] } };
   effectGroupId?: string | null;
   pendingIds?: string[];
   replayed?: boolean;
@@ -212,6 +215,7 @@ export async function castSpell(body: CastRequest): Promise<CastOutcome> {
     effectGroupId: raw.effectGroupId ?? null,
     pendingIds: raw.pendingIds ?? [],
     replayed: Boolean(raw.replayed),
+    empurraoAssistido: raw.cast?.resolution?.attacks?.some(ataque => ataque.empurrao?.status === 'assistido'),
   };
 }
 

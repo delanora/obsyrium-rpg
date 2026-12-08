@@ -11,7 +11,7 @@ export async function eldritchBlastInvocations(
   spellId: string,
   caster: MechanicalEntity,
   db: Prisma.TransactionClient = prisma,
-): Promise<{ rangeFeet?: number; damageBonus?: number }> {
+): Promise<{ rangeFeet?: number; damageBonus?: number; podeEmpurrar?: true }> {
   if (spellId !== 'eldritch-blast' || caster.kind !== 'character') return {};
   const character = await db.character.findUniqueOrThrow({ where: { id: caster.id } });
   const { choices } = normalizeClassState(character.classState);
@@ -19,6 +19,7 @@ export async function eldritchBlastInvocations(
     .filter(feature => feature.classKey === 'warlock' && /^eldritch-invocations(?:-|$)/.test(feature.id))
     .flatMap(feature => choices[feature.id] ?? []));
   return {
+    ...(invocations.has('repelling-blast') ? { podeEmpurrar: true } : {}),
     ...(invocations.has('eldritch-spear') ? { rangeFeet: 300 } : {}),
     ...(invocations.has('agonizing-blast') ? {
       damageBonus: abilityModifier(effectiveAbilitiesOf(character, characterClassAdjustments(character)).charisma),

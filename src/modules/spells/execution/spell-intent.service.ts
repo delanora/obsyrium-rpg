@@ -65,6 +65,7 @@ const intentTargetSchema = z.object({
   kind: entitySchema.shape.kind,
   id: z.string().min(1),
   name: z.string().default(''),
+  empurraoPes: z.number().min(0).max(10).multipleOf(2.5).optional(),
 });
 type IntentTarget = z.infer<typeof intentTargetSchema>;
 
@@ -200,7 +201,8 @@ function intentInputOf(
   confirmation: SpatialConfirmation | undefined,
   coverConfirmation?: readonly CoverConfirmation[],
 ): SpellCastProofInput {
-  const targets = targetsOf(row).map((target) => ({ kind: target.kind, id: target.id }));
+  const escolhas = targetsOf(row);
+  const targets = escolhas.map((target) => ({ kind: target.kind, id: target.id }));
   const source =
     row.spellcastingSourceKind && row.spellcastingSourceId
       ? { kind: row.spellcastingSourceKind, id: row.spellcastingSourceId }
@@ -221,6 +223,9 @@ function intentInputOf(
     ...(placement ? { areaPlacement: placement } : {}),
     caster: { kind: row.casterEntityKind, id: row.casterEntityId } as SpellCastProofInput['caster'],
     targets: placement ? [] : targets as SpellCastProofInput['targets'],
+    ...(escolhas.some(alvo => alvo.empurraoPes !== undefined) ? {
+      empurroesDaRajada: escolhas.map(alvo => alvo.empurraoPes ?? 0),
+    } : {}),
     ...(source ? { spellcastingSource: spellcastingSourceRefSchema.parse(source) } : {}),
     ...(resource ? { castingResource: castingResourceRefSchema.parse(resource) } : {}),
     ...(confirmation ? { spatialConfirmation: confirmation } : {}),
@@ -410,10 +415,11 @@ export async function castSpell(
         spellcastingSourceId: precheck.profile.source.id,
         castingResourceKind: precheck.resource?.kind ?? null,
         castingResourceLevel: precheck.resource?.level ?? null,
-        targets: precheck.targets.map((target) => ({
+        targets: precheck.targets.map((target, index) => ({
           kind: target.entity.kind,
           id: target.entity.id,
           name: target.name,
+          ...(input.empurroesDaRajada ? { empurraoPes: input.empurroesDaRajada[index] } : {}),
         })) as unknown as Prisma.InputJsonValue,
         // 6.6J.3: a colocação/a avaliação da área ficam na intenção; a lista de
         // atingidos NÃO é persistida como autoridade antes da aprovação.

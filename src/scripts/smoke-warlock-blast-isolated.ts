@@ -16,6 +16,8 @@ import { castFingerprint, castProofSpell } from '../modules/spells/execution/spe
 import { spellCastProofSchema } from '../modules/spells/execution/spell-cast.schema.js';
 import { seedSpellRepertoire } from './spell-slot-fixtures.js';
 import { opcoesTrocaInvocacao, trocarInvocacaoNoLevelUp } from '../modules/shared/warlock-invocations.js';
+import { onTurnStart } from '../modules/shared/action-economy.js';
+import { approveSpellCastIntent, castSpell } from '../modules/spells/execution/spell-intent.service.js';
 
 const url = new URL(process.env.DATABASE_URL!);
 assert.equal(url.hostname, '127.0.0.1');
@@ -49,6 +51,7 @@ assert.match(validateSpellbook({
 
 const usuarios: string[] = [];
 const fichas: string[] = [];
+const combates: string[] = [];
 try {
   async function criar(role: 'MASTER' | 'PLAYER') {
     const usuario = await prisma.user.create({ data: {
@@ -124,6 +127,8 @@ try {
     spatialConfirmation: { withinRange: true, clearPath: true },
   });
   await assert.rejects(castProofSpell(mestre.ator, { ...pedido, targets: [alvo[0]] }), { code: 'SPELL_ATTACK_COUNT_INVALID' });
+  await assert.rejects(castProofSpell(mestre.ator, { ...pedido, empurroesDaRajada: [10, 5, 0, 0] }),
+    { code: 'SPELL_REPELLING_BLAST_INVALID' });
   assert.equal(await prisma.spellCast.count({ where: { casterEntityId: bruxo.ref.id } }), 0);
   const semRepeticao = { ...pedido, targets: alvo.slice(0, 3) };
   assert.notEqual(castFingerprint(mestre.ator, semRepeticao),
@@ -168,6 +173,66 @@ try {
   }, ELDRITCH_BLAST_DEFINITION, { roll: lados => lados === 20 ? 20 : 4 }));
   assert.deepEqual(comCritico.snapshot.attacks.map(ataque => ataque.damage?.components[0]?.raw), [11, 11]);
 
+  await prisma.character.update({ where: { id: bruxo.ref.id }, data: {
+    classState: { choices: { ...invocacoes, 'eldritch-invocations-5': ['repelling-blast'] } },
+  } });
+  assert.equal((await castOptionsFor(bruxo.ator, bruxo.ref.id, 'eldritch-blast')).rajadaRepulsiva, true);
+  await assert.rejects(castProofSpell(mestre.ator, { ...pedido, operationId: randomUUID(),
+    targets: alvo.slice(0, 2), empurroesDaRajada: [10] }), { code: 'SPELL_REPELLING_BLAST_INVALID' });
+  const intencao = await castSpell(bruxo.ator, {
+    operationId: randomUUID(), spellId: 'eldritch-blast', caster: bruxo.ref,
+    targets: alvo.slice(0, 2), empurroesDaRajada: [0, 7.5],
+  });
+  assert.equal(intencao.kind, 'intent');
+  if (intencao.kind !== 'intent') throw new Error('Esperava aprovação espacial fora do grid.');
+  const aprovada = await approveSpellCastIntent(mestre.ator, intencao.intent.id, {
+    withinRange: true, clearPath: true,
+  });
+  assert.equal(aprovada.kind, 'cast');
+  if (aprovada.kind !== 'cast') throw new Error('Esperava uma conjuração aprovada.');
+  const registroAprovado = await prisma.spellCast.findUniqueOrThrow({ where: { id: aprovada.result.cast.id } });
+  assert.deepEqual((registroAprovado.targetingSnapshot as {
+    attackAssignments: { empurraoPes: number }[];
+  }).attackAssignments.map(ataque => ataque.empurraoPes), [0, 7.5]);
+  const tabuleiro = await prisma.combat.create({ data: {
+    status: 'ACTIVE', turnSequence: 1, currentIndex: 0,
+    spatialConfig: { mode: 'grid-2d', widthFeet: 30, heightFeet: 30, cellSizeFeet: 5 },
+    combatants: { create: [
+      { kind: 'CHARACTER', name: 'Bruxo', characterId: bruxo.ref.id, ownerUserId: bruxo.ator.userId, initiative: 20,
+        spatialPosition: { xFeet: 5, yFeet: 5 }, turnEconomy: onTurnStart(9) },
+      { kind: 'CHARACTER', name: 'Alvo', characterId: primeiro.ref.id, ownerUserId: primeiro.ator.userId, initiative: 10,
+        spatialPosition: { xFeet: 20, yFeet: 5 }, turnEconomy: onTurnStart(9) },
+    ] },
+  }, include: { combatants: true } });
+  combates.push(tabuleiro.id);
+  const repulsiva = await prisma.spellCast.create({ data: {
+    status: 'resolving', spellId: 'eldritch-blast', casterEntityKind: 'character',
+    casterEntityId: bruxo.ref.id, operationId: randomUUID(), fingerprint: 'fixture-repulsiva',
+    spellAttackBonus: 30, requiresConcentration: false, createdBy: mestre.ator.userId,
+    combatId: tabuleiro.id, turnSequence: 1, targetingSnapshot: {
+      attackAssignments: [10, 5].map((empurraoPes, index) => ({
+        index, empurraoPes, target: primeiro.ref,
+      })),
+    },
+  } });
+  const resolver = () => prisma.$transaction(async db => resolveAttackDamageSpell(db, repulsiva, {
+    caster: await loadEntity(bruxo.ref, db),
+    assignments: [await loadEntity(primeiro.ref, db), await loadEntity(primeiro.ref, db)],
+  }, ELDRITCH_BLAST_DEFINITION, { roll: lados => lados === 20 ? 20 : 2 }));
+  const repulsao = await resolver();
+  assert.deepEqual(repulsao.snapshot.attacks.map(ataque => ataque.empurrao), [
+    { status: 'movido', solicitadoPes: 10, movidoPes: 5 },
+    { status: 'bloqueado', solicitadoPes: 5, movidoPes: 0 },
+  ]);
+  assert.equal((await resolver()).replayed, true);
+  const alvoMovido = await prisma.combatant.findUniqueOrThrow({
+    where: { id: tabuleiro.combatants.find(unidade => unidade.characterId === primeiro.ref.id)!.id },
+  });
+  assert.deepEqual(alvoMovido.spatialPosition, { xFeet: 25, yFeet: 5 });
+  assert.deepEqual(alvoMovido.turnEconomy, onTurnStart(9));
+  assert.equal(await prisma.reactionOpportunity.count({ where: { combatId: tabuleiro.id } }), 0);
+  await prisma.combat.update({ where: { id: tabuleiro.id }, data: { status: 'ENDED' } });
+
   const abaixo = await prisma.character.update({ where: { id: bruxo.ref.id }, data: {
     classes: [{ classKey: 'warlock', subclass: 'fiend', level: 19 }, { classKey: 'wizard', level: 1 }],
   } });
@@ -187,11 +252,14 @@ try {
   }), 1);
   await assert.rejects(useEldritchMaster(bruxo.ator, { expectedVersion: nivel20.version + 1, operationId: randomUUID() }),
     { code: 'ELDRITCH_MASTER_USED' });
-  console.log('Rajada Mística, invocações, listas expandidas e recibo do Mestre Místico aprovados.');
+  console.log('Rajada Mística, Repulsiva, invocações, listas expandidas e recibo do Mestre Místico aprovados.');
 } finally {
+  await prisma.spellCastIntent.deleteMany({ where: { casterEntityId: { in: fichas } } });
   await prisma.spellCast.deleteMany({ where: { casterEntityId: { in: fichas } } });
+  await prisma.combat.deleteMany({ where: { id: { in: combates } } });
   await prisma.character.deleteMany({ where: { id: { in: fichas } } });
   await prisma.user.deleteMany({ where: { id: { in: usuarios } } });
   assert.equal(await prisma.user.count(), 0);
+  assert.equal(await prisma.combat.count(), 0);
   await prisma.$disconnect();
 }

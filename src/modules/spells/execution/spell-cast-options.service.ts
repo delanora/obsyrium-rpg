@@ -67,6 +67,7 @@ export interface CastOptionsDto {
   resources: CastResourceOption[];
   /** Resumo por NÍVEL de espaço — o máximo de alvos é derivado no servidor. */
   targeting: ReturnType<typeof spellTargetingSummary>[];
+  rajadaRepulsiva?: boolean;
   /**
    * Componentes V/S/M da magia pela fonte oferecida (6.6G). `null` quando
    * nenhuma fonte autoriza — a UI não mostra requisito de uma magia impossível.
@@ -201,8 +202,10 @@ export async function castOptionsFor(
     isExplicitTargeting(execution.targeting)
     ? targetingWithAttackCount(execution.targeting, attackCountOf(execution, (await cantripScalingLevelOf(caster)).level))
     : execution?.targeting;
-  if (castable && effectiveTargeting && isExplicitTargeting(effectiveTargeting)) {
-    const { rangeFeet } = await eldritchBlastInvocations(spell.id, caster.entity);
+  const { rangeFeet, podeEmpurrar } = castable
+    ? await eldritchBlastInvocations(spell.id, caster.entity)
+    : {};
+  if (effectiveTargeting && isExplicitTargeting(effectiveTargeting)) {
     if (rangeFeet !== undefined) effectiveTargeting = { ...effectiveTargeting, range: { kind: 'distance', feet: rangeFeet } };
   }
   const targeting =
@@ -238,6 +241,7 @@ export async function castOptionsFor(
     sources,
     resources,
     targeting,
+    ...(podeEmpurrar ? { rajadaRepulsiva: true } : {}),
     components,
     targets: roster.targets,
     inCombat: roster.inCombat,

@@ -77,7 +77,7 @@ export interface TargetingSnapshot {
    * 6.6J.4: ASSIGNMENTS de ataque múltiplo (índice → alvo), preservando ordem e
    * repetição. Ausente em magias de alvo explícito comum e nos casts antigos.
    */
-  attackAssignments?: { index: number; target: { kind: string; id: string } }[];
+  attackAssignments?: { index: number; target: { kind: string; id: string }; empurraoPes?: number }[];
   /** Bônus fixo da conjuração, preservado mesmo se o atributo mudar entre raios. */
   attackDamageBonus?: number;
 }

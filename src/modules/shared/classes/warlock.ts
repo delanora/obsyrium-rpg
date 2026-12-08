@@ -165,7 +165,7 @@ const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
   conjuracaoPorInvocacao('whispers-of-the-grave', 'Sussurros da Sepultura', 'Conjure Falar com os Mortos à vontade, sem gastar espaço de magia.', 9),
 ];
 
-const invocacoesImplementadas = new Set(['agonizing-blast', 'beguiling-influence', 'eldritch-spear']);
+const invocacoesImplementadas = new Set(['agonizing-blast', 'beguiling-influence', 'eldritch-spear', 'repelling-blast']);
 
 /** Recurso de 1 uso por descanso (as características de patrono, em geral). */
 function restResource(id: string, name: string, recharge: 'short' | 'long' = 'short') {

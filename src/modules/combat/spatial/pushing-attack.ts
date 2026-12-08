@@ -1,7 +1,7 @@
 import type { PendingEffectSave, Prisma } from '@prisma/client';
 import { appendCombatJournal } from '../combat-journal.js';
 import { loadCombatById } from '../combat-load.js';
-import type { CombatantSourced } from '../combat.dto.js';
+import type { CombatantSourced, CombatSourced } from '../combat.dto.js';
 import { effectiveSceneConfigOf } from './spatial.types.js';
 import { alignmentStepFeet } from './spatial-distance.js';
 import { occupiedSpaceOf, parseStoredPosition } from './occupied-space.js';
@@ -34,30 +34,45 @@ export async function aplicarEmpurraoDaManobra(db: Prisma.TransactionClient, pen
   const alvo = combate.combatants.find(unidade => pendencia.targetEntityKind === 'character'
     ? unidade.characterId === pendencia.targetEntityId : unidade.id === pendencia.targetEntityId);
   if (!alvo || combate.status !== 'ACTIVE') return null;
-  const inicio = parseStoredPosition(alvo.spatialPosition);
-  const { origem } = dados;
   const log = (message: string) => appendCombatJournal({
     combatId: combateId, actorName: pendencia.casterLabel ?? 'Guerreiro', action: 'pushing-attack', message,
     ...(pendencia.visibility === 'private' ? { private: true } : {}),
   }, db);
+  const resultado = await deslocarParaLonge(db, combate, alvo, dados.origem, dados.pes);
+  if (resultado.status === 'assistido') {
+    await log('Ataque de Empurrão · o Mestre confirma o deslocamento de até ' + formatMetersPtBr(dados.pes) + '.');
+    return null;
+  }
+  if (resultado.status === 'bloqueado') {
+    await log('Ataque de Empurrão · sem espaço livre para deslocar o alvo.');
+    return null;
+  }
+  await log('Ataque de Empurrão · alvo deslocado ' + formatMetersPtBr(resultado.distanciaPes) + '.');
+  return { combateId, trecho: resultado.trecho };
+}
+
+/** Move em linha reta sem gastar deslocamento nem disparar Reações. */
+export async function deslocarParaLonge(
+  db: Prisma.TransactionClient, combate: CombatSourced, alvo: CombatantSourced,
+  origem: ReturnType<typeof origemDoEmpurrao>, pes: number,
+): Promise<{ status: 'assistido' } | { status: 'bloqueado' } | {
+  status: 'movido'; distanciaPes: number; trecho: ContinuationSegment;
+}> {
+  const inicio = parseStoredPosition(alvo.spatialPosition);
   if (!origem || !inicio || inicio.xFeet !== origem.alvoNaOrigem.xFeet || inicio.yFeet !== origem.alvoNaOrigem.yFeet ||
       !(origem.dx || origem.dy) || await db.movementIntent.findFirst({
-        where: { combatId: combateId, combatantId: alvo.id, status: 'pending-reaction' }, select: { id: true },
+        where: { combatId: combate.id, combatantId: alvo.id, status: 'pending-reaction' }, select: { id: true },
       })) {
-    await log('Ataque de Empurrão · o Mestre confirma o deslocamento de até ' + formatMetersPtBr(dados.pes) + '.');
-    return null;
+    return { status: 'assistido' };
   }
   const cena = effectiveSceneConfigOf(combate);
-  if (cena.mode !== 'grid-2d') {
-    await log('Ataque de Empurrão · o Mestre confirma o deslocamento de até ' + formatMetersPtBr(dados.pes) + '.');
-    return null;
-  }
+  if (cena.mode !== 'grid-2d') return { status: 'assistido' };
   const tamanho = alvo.baseSize ?? 'medium';
   const passo = alignmentStepFeet(tamanho);
   const dominante = Math.max(Math.abs(origem.dx), Math.abs(origem.dy));
   const trajeto: ContinuationSegment['path'] = [];
   let autorizado: ReturnType<typeof evaluateMovementForState> | null = null;
-  for (let indice = 1; indice * passo <= dados.pes; indice++) {
+  for (let indice = 1; indice * passo <= pes; indice++) {
     trajeto.push({
       xFeet: inicio.xFeet + Math.round(indice * origem.dx / dominante) * passo,
       yFeet: inicio.yFeet + Math.round(indice * origem.dy / dominante) * passo,
@@ -68,15 +83,13 @@ export async function aplicarEmpurraoDaManobra(db: Prisma.TransactionClient, pen
     autorizado = avaliacao;
   }
   if (!autorizado?.destination) {
-    await log('Ataque de Empurrão · sem espaço livre para deslocar o alvo.');
-    return null;
+    return { status: 'bloqueado' };
   }
   await applyMovementEvaluation(db, combate, alvo, { ...autorizado, totalCostFeet: 0 }, { log: false });
-  await db.combat.update({ where: { id: combateId }, data: { version: { increment: 1 } } });
-  await log('Ataque de Empurrão · alvo deslocado ' + formatMetersPtBr(autorizado.totalDistanceFeet) + '.');
+  await db.combat.update({ where: { id: combate.id }, data: { version: { increment: 1 } } });
   const trecho: ContinuationSegment = {
     combatantId: alvo.id, from: inicio, to: autorizado.destination,
     path: autorizado.steps.map(passo => passo.position), checkpoint: false,
   };
-  return { combateId, trecho };
+  return { status: 'movido', distanciaPes: autorizado.totalDistanceFeet, trecho };
 }

@@ -215,6 +215,7 @@ function fingerprintOf(actor: EffectActor, input: SpellCastProofInput): string {
         spellId: input.spellId,
         caster: input.caster,
         targets: fingerprintTargets(input.spellId, input.targets),
+        ...(input.empurroesDaRajada ? { empurroesDaRajada: input.empurroesDaRajada } : {}),
         spellcastingSource: input.spellcastingSource ?? null,
         castingResource: input.castingResource ?? null,
         spatialConfirmation: input.spatialConfirmation ?? null,
@@ -507,6 +508,11 @@ export async function validateSpellCast(
   let areaPlacement: AreaPlacement | null = null;
   let requiredConfirmations: SpatialRequirementKind[] = [];
 
+  const invocations = await eldritchBlastInvocations(spell.id, caster.entity, db);
+  if (input.empurroesDaRajada &&
+      (!invocations.podeEmpurrar || input.empurroesDaRajada.length !== attackCount)) {
+    throw new HttpError('A Rajada Repulsiva exige a invocação e uma distância para cada raio.', 400, 'SPELL_REPELLING_BLAST_INVALID');
+  }
   if (isAreaTargeting(execution.targeting)) {
     // 6.6J.3: o cliente NUNCA envia a lista de atingidos por uma área. Se
     // mandar, é rejeitado em vez de ignorado silenciosamente.
@@ -576,7 +582,6 @@ export async function validateSpellCast(
 
     // 6.6E: TARGETING validado com o `castAtLevel` REAL — a quantidade máxima de
     // alvos é derivada da definição + espaço escolhido, nunca do cliente.
-    const invocations = await eldritchBlastInvocations(spell.id, caster.entity, db);
     const explicit = scaledAttacks ? targetingWithAttackCount(execution.targeting, attackCount) : execution.targeting;
     targeting = await validateTargeting({
       db,
@@ -611,6 +616,7 @@ export async function validateSpellCast(
         attackAssignments: targets.map((target, index) => ({
           index,
           target: { kind: target.entity.kind, id: target.entity.id },
+          ...(input.empurroesDaRajada ? { empurraoPes: input.empurroesDaRajada[index] } : {}),
         })),
       };
     }

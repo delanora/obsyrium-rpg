@@ -56,6 +56,7 @@ interface Draft {
   source: SourceChoice | null;
   resource: CastResourceOption | null;
   targets: TargetChoice[];
+  empurroesDaRajada: number[];
   areaDirection:TargetChoice|null;
   includeOrigin:boolean;
 }
@@ -217,6 +218,7 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
             : null,
         resource: options.resources.length === 1 ? options.resources[0] : null,
         targets: [],
+        empurroesDaRajada: [],
         areaDirection:null,includeOrigin:false,
       });
       setPhase('configuring');
@@ -291,6 +293,9 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
         spellId: draft.options.spell.id,
         caster: { kind: 'character', id: characterId },
         targets: isArea?[]:draft.targets.map((target) => ({ kind: target.kind, id: target.id })),
+        ...(draft.options.rajadaRepulsiva ? {
+          empurroesDaRajada: draft.targets.map((_, i) => draft.empurroesDaRajada[i] ?? 0),
+        } : {}),
         ...(isArea && draft.areaDirection ? {areaPlacement:{requestedOrigin:{kind:'self' as const},direction:{kind:'toward-entity' as const,entity:{kind:draft.areaDirection.kind,id:draft.areaDirection.id}},includeOrigin:draft.includeOrigin}} : {}),
         ...(draft.source ? { spellcastingSource: draft.source } : {}),
         ...(draft.resource
@@ -298,7 +303,9 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
           : {}),
       });
       if (result.kind === 'cast') {
-        setFeedback({ kind: 'ok', text: 'Conjuração realizada.' });
+        setFeedback({ kind: 'ok', text: result.empurraoAssistido
+          ? 'Conjuração realizada. O Mestre resolve o empurrão da Rajada Repulsiva.'
+          : 'Conjuração realizada.' });
         setDraft(null);
         setPhase('idle');
         await load();
@@ -383,7 +390,8 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
   const isArea=targeting?.kind==='area';
   const minTargets = targeting?.kind==='creatures' ? targeting.minTargets : 0;
   const maxTargets = targeting?.kind==='creatures' ? targeting.maxTargets : 0;
-  const assignAttacks = targeting?.kind === 'creatures' && targeting.allowRepeatedTarget && maxTargets > 1;
+  const assignAttacks = targeting?.kind === 'creatures' && targeting.allowRepeatedTarget &&
+    (maxTargets > 1 || draft?.options.rajadaRepulsiva);
   const humanoidOnly = targeting?.kind==='creatures' && targeting.filters.includes('creature-type:humanoid');
   const targetPool = (draft?.options.targets ?? []).filter((target) =>
     humanoidOnly ? target.type === 'Humanoide' : true,
@@ -535,8 +543,12 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
                           if (!current) return current;
                           const targets = [...current.targets];
                           if (target) targets[index] = { kind: target.kind, id: target.id, name: target.name };
-                          else targets.splice(index, 1);
-                          return { ...current, targets };
+                          const empurroesDaRajada = [...current.empurroesDaRajada];
+                          if (!target) {
+                            targets.splice(index, 1);
+                            empurroesDaRajada.splice(index, 1);
+                          }
+                          return { ...current, targets, empurroesDaRajada };
                         });
                         setFeedback(null);
                       }}
@@ -547,6 +559,23 @@ export function SpellRepertoirePanel({ characterId, bookVersion }: { characterId
                       ))}
                     </select>
                   </label>
+                  {draft.options.rajadaRepulsiva && <label>Empurrão se o raio {index + 1} acertar{' '}
+                    <select value={draft.empurroesDaRajada[index] ?? 0} disabled={!draft.targets[index]} onChange={evento => {
+                      const distancia = Number(evento.target.value);
+                      setDraft(atual => {
+                        if (!atual) return atual;
+                        const distancias = [...atual.empurroesDaRajada];
+                        distancias[index] = distancia;
+                        return { ...atual, empurroesDaRajada: distancias };
+                      });
+                    }}>
+                      <option value={0}>Sem empurrão</option>
+                      <option value={2.5}>Até 0,75 m</option>
+                      <option value={5}>Até 1,5 m</option>
+                      <option value={7.5}>Até 2,25 m</option>
+                      <option value={10}>Até 3 m</option>
+                    </select>
+                  </label>}
                 </li>
               ))}
             </ol>

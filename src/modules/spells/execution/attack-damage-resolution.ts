@@ -43,6 +43,7 @@ import {
 import { applyDamageConsequences, publishDeathUpdated } from '../../death/death.service.js';
 import { noteDamageConcentration } from '../../concentration/concentration.service.js';
 import { publishCharacter, refreshCombatForEffects } from '../../combat/combat.service.js';
+import { aplicarRajadaRepulsiva } from './repelling-blast.js';
 import { loadEntity, type LoadedEntity } from '../../mechanical/mechanical.service.js';
 import {
   assertCoverAllowsDirectTargeting,
@@ -250,7 +251,8 @@ export async function resolveAttackDamageSpell(
 
   const scalingLevel = resolution.damage.components.some(component => component.scaling)
     ? (await cantripScalingLevelOf(context.caster, db)).level : 1;
-  const damageBonus = (fresh.targetingSnapshot as Partial<TargetingSnapshot> | null)?.attackDamageBonus;
+  const targeting = fresh.targetingSnapshot as Partial<TargetingSnapshot> | null;
+  const damageBonus = targeting?.attackDamageBonus;
   const damageComponents = progresso?.damageComponents ?? resolution.damage.components.map((component, index) => ({ ...component,
     ...(component.dice ? { dice: scaledDice(component.dice, component.scaling, scalingLevel) } : {}),
     ...(index === 0 && typeof damageBonus === 'number' ? { bonus: (component.bonus ?? 0) + damageBonus } : {}),
@@ -578,6 +580,10 @@ export async function resolveAttackDamageSpell(
       }
     }
 
+    const empurraoPes = targeting?.attackAssignments?.[index]?.empurraoPes ?? 0;
+    const empurrao = outcome.hit && empurraoPes > 0
+      ? await aplicarRajadaRepulsiva(db, combatContext, casterUnit, targetUnit, empurraoPes, fresh.visibility === 'private')
+      : undefined;
     occurrences.push({
       index,
       occurrenceId,
@@ -599,13 +605,15 @@ export async function resolveAttackDamageSpell(
         autoHit: outcome.autoHit,
       },
       damage: damageSnapshot,
+      ...(empurrao ? { empurrao } : {}),
       selectedModifiers: [...selected],
       cover: frozen?.cover ?? cover,
       noEffectReason: occurrenceReason,
     });
   }
 
-  const anyEffect = occurrences.some((occurrence) => (occurrence.damage?.finalDamage ?? 0) > 0);
+  const anyEffect = occurrences.some(occurrence =>
+    (occurrence.damage?.finalDamage ?? 0) > 0 || occurrence.empurrao?.status === 'movido');
   const anyHit = occurrences.some((occurrence) => occurrence.attack.hit);
   const noEffectReason: AttackDamageSnapshot['noEffectReason'] = anyEffect
     ? null
