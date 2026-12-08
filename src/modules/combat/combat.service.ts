@@ -1130,6 +1130,8 @@ export async function rollInitiative(actor: CombatActor, combatantId?: string, s
     if (actor.role !== 'MASTER' && combatant.ownerUserId !== actor.userId) throw new HttpError('Você só pode rolar a sua própria iniciativa.', 403);
     if (somenteFamiliar && !mechanicalStateOf(combatant.mechanicalState).familiarNoCombate)
       throw new HttpError('Esta rota aceita apenas um familiar vinculado.', 403, 'FORBIDDEN');
+    if (mechanicalStateOf(combatant.mechanicalState).familiarNoCombate?.recolhido)
+      throw new HttpError('O familiar está fora deste plano.', 409, 'CHAIN_FAMILIAR_UNAVAILABLE');
     if(combatant.character&&(await import('../shared/bard-state.js')).bardStateOf(mechanicalStateOf(combatant.character.mechanicalState).bard).pendingRoll)throw new HttpError('Conclua sua decisão na Arte do Bardo.',409,'BARD_ROLL_PENDING');
     if (combatant.initiative !== null) throw new HttpError(`${combatant.name} já rolou a iniciativa.`, 409);
     const disadvantage = deriveConditionEffects(combatantMechanicalState(combatant)).checkDisadvantage;

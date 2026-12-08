@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma.js';
 import { HttpError } from '../../../lib/http-error.js';
+import { mechanicalStateOf } from '../../shared/conditions.js';
 import type { CombatActor } from '../combat.service.js';
 import { appendEconomyLog, emitCombat, loadCombatById } from '../combat.service.js';
 import { toCombatDto, type CombatDto } from '../combat.dto.js';
@@ -276,6 +277,8 @@ export async function setCombatantSpatialPosition(
       if (!combatant) throw new HttpError('Combatente não encontrado neste combate.', 404);
 
       const position = canonicalPosition(input.position);
+      if (position && mechanicalStateOf(combatant.mechanicalState).familiarNoCombate?.recolhido)
+        throw new HttpError('Traga o familiar de volta antes de posicioná-lo.', 409, 'CHAIN_FAMILIAR_UNAVAILABLE');
       if (position) {
         const scene = effectiveSceneConfigOf(combat);
         const baseSize = combatant.baseSize ?? 'medium';

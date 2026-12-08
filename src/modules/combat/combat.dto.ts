@@ -132,7 +132,7 @@ export interface CombatDto {
 }
 
 export interface CombatantDto {
-  familiar?: { fichaId: string; forma: string; ataques: { id: string; name: string }[] };
+  familiar?: { fichaId: string; forma: string; recolhido?: true; ataques: { id: string; name: string }[] };
   /** Sinal público sem dados privados da ficha. */
   raging:boolean;
   hostileToIds?: string[];
@@ -364,7 +364,8 @@ export function combatantCanReact(combatant: CombatantSourced): boolean {
  * template do bestiário.
  */
 export function combatantDeathState(combatant: CombatantSourced): DeathState {
-  return combatant.character ? deathStateOf(combatant.character.deathState) : deathStateOf(combatant.deathState);
+  const morte = deathStateOf(combatant.character?.deathState ?? combatant.deathState);
+  return mechanicalStateOf(combatant.mechanicalState).familiarNoCombate?.recolhido ? { ...morte, dead: true } : morte;
 }
 
 /** Mesma fonte de velocidade para DTO, ações, Disparada e movimento espacial. */
@@ -431,6 +432,7 @@ function toCombatantDto(combatant: CombatantSourced): CombatantDto {
   const familiar = mechanicalStateOf(combatant.mechanicalState).familiarNoCombate;
   return {
     ...(familiar ? { familiar: { fichaId: familiar.fichaId, forma: familiar.forma,
+      ...(familiar.recolhido ? { recolhido: true as const } : {}),
       ataques: combatantAttacks(combatant, true).map(({ id, name }) => ({ id, name })),
     } } : {}),
     raging:!!combatant.character&&barbarianProfile(combatant.character).rage,

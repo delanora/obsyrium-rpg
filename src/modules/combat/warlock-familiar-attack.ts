@@ -35,7 +35,7 @@ export function ataqueDoFamiliar(ator: CombatActor, pedido: z.infer<typeof ataqu
       const vinculo = mechanicalStateOf(ficha.mechanicalState).familiarDoBruxo;
       const instancia = mechanicalStateOf(familiar.mechanicalState).familiarNoCombate;
       const classes = normalizeClassEntries(ficha.classes);
-      if (!vinculo || vinculo.perdido || !instancia || instancia.id !== vinculo.id ||
+      if (!vinculo || vinculo.perdido || vinculo.recolhido || !instancia || instancia.id !== vinculo.id ||
           instancia.fichaId !== ficha.id || instancia.forma !== vinculo.forma || instancia.manifestacao !== vinculo.manifestacao ||
           !classes.some(classe => classe.classKey === 'warlock' && classe.level >= 3) ||
           !normalizeClassState(ficha.classState).choices['pact-boon']?.includes('chain')) {

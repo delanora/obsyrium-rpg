@@ -393,6 +393,8 @@ export async function validateSpellCast(
   const seen = new Set<string>();
   for (const reference of input.targets) {
     const loaded = await loadEntity(reference, db);
+    if (loaded.state.familiarNoCombate?.recolhido)
+      throw new HttpError('O familiar está fora deste plano.', 409, 'CHAIN_FAMILIAR_UNAVAILABLE');
     const key = `${loaded.entity.kind}:${loaded.entity.id}`;
     if (seen.has(key) && !repeatedTargetsAllowed) {
       // 6.6E: a chave vem do `loadEntity`, que já canonicaliza combatente→ficha;

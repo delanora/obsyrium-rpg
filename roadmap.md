@@ -215,7 +215,7 @@
 |---|---|---|
 | Bárbaro | 🟣 Níveis 1–20 e subclasses publicados | Aceite manual |
 | **Bardo** | 🟣 Base e extensões publicadas no escopo funcional validado | **Aceite manual** |
-| Bruxo | 🟡 Magia de Pacto, Mestre Místico, Influência Sedutora, Rajada Mística e três invocações, catálogo e troca de invocações no Level Up, listas expandidas, Arcanum Místico assistido, Livro das Sombras e familiar do Pacto da Corrente com ritual, turno no grid e ataque concedido | Conjuração comum e demais interações do familiar, Pacto da Lâmina, executores das demais invocações e características dos patronos |
+| Bruxo | 🟡 Magia de Pacto, Mestre Místico, Influência Sedutora, Rajada Mística e três invocações, catálogo e troca de invocações no Level Up, listas expandidas, Arcanum Místico assistido, Livro das Sombras e familiar do Pacto da Corrente com ritual, turno no grid, ataque concedido e retorno da dimensão de bolso | Conjuração comum, dispensa definitiva e magias de toque pelo familiar, Pacto da Lâmina, demais invocações e características dos patronos |
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |

@@ -58,7 +58,7 @@ export function CombatReinforcements({
     kind === 'FAMILIAR'
       ? characters.filter(c => {
           const familiar = c.mechanicalState.familiarDoBruxo;
-          return familiar && !familiar.perdido && c.classState.choices['pact-boon']?.includes('chain') &&
+          return familiar && !familiar.perdido && !familiar.recolhido && c.classState.choices['pact-boon']?.includes('chain') &&
             c.name.toLowerCase().includes(query.toLowerCase()) &&
             combat.combatants.some(p => p.characterId === c.id) &&
             !combat.combatants.some(p => p.familiar?.fichaId === c.id && !p.tokenDimmed);

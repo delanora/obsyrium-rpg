@@ -858,3 +858,16 @@ charactersRouter.get('/me/features/warlock/ritual', authenticate, verPactoDaCorr
 charactersRouter.get('/:id/features/warlock/ritual', authenticate, requireRole('MASTER'), verPactoDaCorrente);
 charactersRouter.post('/me/features/warlock/ritual', authenticate, alterarPactoDaCorrente);
 charactersRouter.post('/:id/features/warlock/ritual', authenticate, requireRole('MASTER'), alterarPactoDaCorrente);
+
+async function alterarPresencaDoFamiliar(req: Request, res: Response) {
+  const { presencaFamiliarEmExploracao, presencaFamiliarExploracaoSchema } = await import('../combat/warlock-familiar-presence.js');
+  const parsed = presencaFamiliarExploracaoSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten().fieldErrors });
+    return;
+  }
+  res.json(await presencaFamiliarEmExploracao({ ...actorFrom(req), role: req.user!.role }, parsed.data,
+    req.params.id ? String(req.params.id) : undefined));
+}
+charactersRouter.post('/me/features/warlock/familiar/presence', authenticate, alterarPresencaDoFamiliar);
+charactersRouter.post('/:id/features/warlock/familiar/presence', authenticate, requireRole('MASTER'), alterarPresencaDoFamiliar);

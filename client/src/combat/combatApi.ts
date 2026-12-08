@@ -204,6 +204,13 @@ export function rolarIniciativaDoFamiliar(combatantId: string): Promise<CombatDt
     method: 'POST',
   }).then(result => result.combat);
 }
+export function alterarPresencaFamiliar(combat: CombatDto, input: {
+  bruxoId: string; acao: 'recolher' | 'trazer'; posicao?: SpatialPosition; localConfirmado?: true;
+}): Promise<CombatDto> {
+  return api<{ combat: CombatDto }>('/api/combat/familiar/presence', {
+    method: 'POST', body: { ...operationFor(combat), ...input },
+  }).then(result => result.combat);
+}
 export function removeCombatParticipant(combat: CombatDto, combatantId: string): Promise<CombatDto> {
  return api<{combat: CombatDto}>('/api/combat/participants/remove', {method:'POST', body:{...operationFor(combat),combatantId}}).then(r=>r.combat);
 }

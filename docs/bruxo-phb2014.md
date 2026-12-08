@@ -31,9 +31,16 @@ adicionais dos ataques, como veneno ou agarrão, entram no registro privado
 para resolução do Mestre. O familiar desaparece automaticamente a 0 PV e
 volta a ficar disponível após novo ritual. Os PV sobrevivem à troca de encontro.
 
+**Recolher familiar** e **Trazer familiar** gastam uma Ação do Bruxo em
+combate. O familiar recolhido sai do grid e fica fora da ordem de turnos.
+Para trazê-lo de volta, selecione um espaço desocupado a até 9 m do Bruxo.
+O retorno no mesmo encontro preserva o token, os PV, a iniciativa e a
+economia do familiar. Na exploração e em encontros sem grid, o Mestre
+confirma o local do retorno.
+
 Voo, natação, escalada, sentidos e demais traços das formas ficam assistidos.
-Ainda faltam a conjuração comum, a dispensa temporária, o retorno da dimensão
-de bolso e a entrega de magias de toque pelo familiar.
+Ainda faltam a conjuração comum, a dispensa definitiva e a entrega de magias
+de toque pelo familiar.
 
 ## Limites do Arcanum Místico
 
@@ -104,5 +111,9 @@ posição ocupada, iniciativa por unidade, autorização do dono, movimento,
 custo do ataque concedido, replay, persistência de PV e desaparecimento. A rota
 de iniciativa do familiar recusou ficha comum e unidade de outro jogador.
 Chromium com API simulada conferiu o menu de reforços e o seletor de ataque.
+O smoke também verificou recolhimento e retorno em turnos distintos, proteção
+de espaços ocupados e fora do alcance, ausência de gasto em pedidos recusados,
+replay e autorização na exploração. Chromium com API simulada verificou os
+controles de recolhimento e confirmação do Mestre na exploração.
 
 Publicação e aceite manual pendentes.

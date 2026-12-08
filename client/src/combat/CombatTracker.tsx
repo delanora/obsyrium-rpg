@@ -35,6 +35,7 @@ import {
 import { InventoryDock } from '../components/InventoryDock';
 import {
   atacarComFamiliar,
+  alterarPresencaFamiliar,
   endCombat,
   executeEconomyAction,
   fetchActiveCombat,
@@ -282,6 +283,7 @@ export function CombatTracker({
   const [hotbarPick, setHotbarPick] = useState<{ attackId: string; nonce: number } | null>(
     null,
   );
+  const [retornoFamiliar, setRetornoFamiliar] = useState<string | null>(null);
   /**
    * ALVO DO ATAQUE (6.6M.6.4) — UMA seleção para o grid e o painel.
    *
@@ -381,6 +383,11 @@ export function CombatTracker({
   const current = combat.combatants.find((item) => item.id === combat.currentCombatantId) ?? null;
   const isMyTurn = Boolean(!combat.legendaryPause && current?.kind === 'CHARACTER' && current.ownerUserId === user.id);
   const familiarNoTurno = current?.familiar && !combat.legendaryPause && (isMaster || current.ownerUserId === user.id) ? current : null;
+  const vinculoFamiliar = current?.characterId && (isMaster || isMyTurn) && !combat.legendaryPause
+    ? current.mechanicalState.familiarDoBruxo : undefined;
+  const escolherLocalDoFamiliar = !!vinculoFamiliar?.recolhido && retornoFamiliar === current?.id;
+  const podeComandarPresenca = !!current && !busy && !current.deathBlocksActions && current.conditionEffects.canAct &&
+    current.turnEconomy.actionsUsed < current.turnEconomy.actionsGranted;
   const familiarDoTurnoDoBruxo = current?.characterId && !combat.legendaryPause && (isMaster || isMyTurn)
     ? combat.combatants.find(unidade => unidade.familiar?.fichaId === current.characterId &&
         unidade.rolled && !unidade.tokenDimmed && unidade.turnEconomy.reactionAvailable &&
@@ -390,10 +397,20 @@ export function CombatTracker({
     return combat.combatants.some(unidade => unidade.id === combatantId && unidade.familiar)
       ? rolarIniciativaDoFamiliar(combatantId) : rollMyInitiative();
   }
+  function comandarPresencaFamiliar(acao: 'recolher' | 'trazer', posicao?: SpatialPosition, localConfirmado?: true) {
+    if (!current || !podeComandarPresenca) return;
+    const bruxoId = current.id;
+    void run(async () => {
+      const atualizado = await alterarPresencaFamiliar(combat, { bruxoId, acao, posicao, localConfirmado });
+      setRetornoFamiliar(null);
+      return atualizado;
+    });
+  }
 
   // Quem controla o turno AGORA (derivação única — ver `turnControl.ts`).
   const controlsCurrent = currentUserControlsCombatant(current, user);
   const currentId = current?.id ?? '';
+  useEffect(() => setRetornoFamiliar(null), [currentId]);
   // Identidade compartilhada com o ciclo de morte; não persiste para a próxima rodada.
   const currentTurnKey = `${combat.id}:${combat.round}:${combat.currentIndex}`;
   // Reforços podem mudar o índice sem trocar quem está jogando.
@@ -1722,6 +1739,10 @@ export function CombatTracker({
           <CombatGrid
             combat={combat}
             areaAbilityRequest={areaAbilityRequest}
+            escolherRetornoFamiliar={escolherLocalDoFamiliar && podeComandarPresenca ? {
+              tamanho: vinculoFamiliar?.forma === 'octopus' ? 'small' : 'tiny',
+              selecionar: posicao => comandarPresencaFamiliar('trazer', posicao),
+            } : undefined}
             breathHotbarRequest={breathHotbarRequest}
             onInspectToken={isMaster ? inspectToken : undefined}
             onEmptyContext={isMaster ? openAddMenu : undefined}
@@ -1735,7 +1756,7 @@ export function CombatTracker({
             passosEvasivos={passosEvasivos && current?.evasiveFootworkKnown && !combat.legendaryPause
               ? { combatantId: current.id, onSent: () => definirPassosEvasivos(false) } : undefined}
             targeting={
-              !movimentoManobrado && !combat.legendaryPause && gridTargetingActive
+              !escolherLocalDoFamiliar && !movimentoManobrado && !combat.legendaryPause && gridTargetingActive
                 ? {
                     active: true,
                     targetableIds: gridTargetIds,
@@ -1845,6 +1866,19 @@ export function CombatTracker({
         }
         action={
           <>
+            {vinculoFamiliar && !vinculoFamiliar.perdido && <section className="combat-block">
+              {!vinculoFamiliar.recolhido ? <button type="button" className="btn btn-small"
+                disabled={!podeComandarPresenca} onClick={() => comandarPresencaFamiliar('recolher')}>Recolher familiar (Ação)</button>
+                : combat.spatial.mode === 'grid-2d' ? escolherLocalDoFamiliar ? <>
+                  <p role="status">Clique em um espaço desocupado a até 9 m do Bruxo.</p>
+                  <button type="button" className="btn btn-small" onClick={() => setRetornoFamiliar(null)}>Cancelar retorno</button>
+                </> : <button type="button" className="btn btn-small" disabled={!podeComandarPresenca}
+                  onClick={() => setRetornoFamiliar(current!.id)}>Trazer familiar (Ação)</button>
+                : isMaster ? <button type="button" className="btn btn-small" disabled={!podeComandarPresenca} onClick={() => {
+                  if (window.confirm('Confirma um espaço livre a até 9 m do Bruxo?')) comandarPresencaFamiliar('trazer', undefined, true);
+                }}>Confirmar retorno do familiar (Ação)</button>
+                  : <p className="section-note">O Mestre confirma o local do retorno neste encontro.</p>}
+            </section>}
             {familiarNoTurno && <section className="combat-block">
               <h3>{familiarNoTurno.name}</h3>
               {([

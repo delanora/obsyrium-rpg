@@ -314,9 +314,10 @@ export async function applyHpMutation(
 
   const before = await db.combatant.findUnique({
     where: { id: target.id },
-    select: { hpCurrent: true },
+    select: { hpCurrent: true, mechanicalState: true },
   });
   if (!before) return null;
+  if (mechanicalStateOf(before.mechanicalState).familiarNoCombate?.recolhido) return null;
 
   const affected = await db.$executeRaw`
     UPDATE "combatants"

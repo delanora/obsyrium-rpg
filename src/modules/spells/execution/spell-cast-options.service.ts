@@ -1,6 +1,7 @@
 import { prisma } from '../../../config/prisma.js';
 import { HttpError } from '../../../lib/http-error.js';
 import { loadEntity } from '../../mechanical/mechanical.service.js';
+import { mechanicalStateOf } from '../../shared/conditions.js';
 import type { EffectActor } from '../../effects/effects.service.js';
 import { evaluateSpellAvailability } from './spell-authorization.service.js';
 import { castingResourcesForEntity } from './casting-resource.service.js';
@@ -116,7 +117,8 @@ async function targetRoster(characterId: string, actor:EffectActor): Promise<{ t
           type: 'Humanoide',
           isSelf: combatant.characterId === characterId,
         });
-      } else if (combatant.creatureId || combatant.ownerUserId && (combatant.hpCurrent ?? 0) > 0) {
+      } else if (combatant.creatureId || combatant.ownerUserId && (combatant.hpCurrent ?? 0) > 0 &&
+          !mechanicalStateOf(combatant.mechanicalState).familiarNoCombate?.recolhido) {
         options.set(`combatant:${combatant.id}`, {
           kind: 'combatant',
           id: combatant.id,

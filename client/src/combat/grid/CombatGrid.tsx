@@ -136,6 +136,7 @@ export interface CombatGridProps {
   relationReferenceId?: string | null;
   onInspectToken?: (combatantId: string, point: { x: number; y: number }) => void;
   onEmptyContext?: (position: SpatialPosition, point: { x: number; y: number }) => void;
+  escolherRetornoFamiliar?: { tamanho: 'tiny' | 'small'; selecionar: (posicao: SpatialPosition) => void };
   busy?: boolean;
   passosEvasivos?: { combatantId: string; onSent: () => void };
   movimentoConcedido?: { id: string; combatantId: string; onFinish: () => void };
@@ -288,6 +289,7 @@ export function CombatGrid({
   relationReferenceId,
   onInspectToken,
   onEmptyContext,
+  escolherRetornoFamiliar,
   busy = false,
   movement,
   passosEvasivos,
@@ -1666,6 +1668,11 @@ export function CombatGrid({
   function handleViewportClick(event: MouseEvent<HTMLDivElement>): void {
     if (suppressClick.current) {
       suppressClick.current = false;
+      return;
+    }
+    if (escolherRetornoFamiliar && !locked) {
+      const posicao = cellAnchorAt(event.clientX, event.clientY, escolherRetornoFamiliar.tamanho);
+      if (posicao) escolherRetornoFamiliar.selecionar(posicao);
       return;
     }
     if (rulerActive) {

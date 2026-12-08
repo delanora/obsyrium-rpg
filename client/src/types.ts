@@ -2453,7 +2453,7 @@ export interface SceneDeletedPayload {
 }
 
 export interface CombatantDto {
-  familiar?: { fichaId: string; forma: string; ataques: { id: string; name: string }[] };
+  familiar?: { fichaId: string; forma: string; recolhido?: true; ataques: { id: string; name: string }[] };
   raging?:boolean;
   legendary?: import('../../src/modules/shared/legendary-actions').LegendaryPoolDto | null;
   hostileToIds?: string[];
@@ -3213,7 +3213,7 @@ export interface ConcentrationSave {
 
 export interface Affliction { visibility?: 'public' | 'private'; id: string; kind: 'poison' | 'disease'; label: string; appliedAt: string; appliedBy: string }
 export interface MechanicalState {
-  familiarDoBruxo?: { id: string; forma: string; natureza: string; perdido?: boolean };
+  familiarDoBruxo?: { id: string; forma: string; natureza: string; perdido?: boolean; recolhido?: true };
   surprise?: { combatId: string; surprised: boolean; firstTurnEnded: boolean; feralEscape: boolean };
   fearImmunity?:'immune'|'not-immune'|'unknown';
   barbarian?:import('../../src/modules/shared/barbarian').BarbarianState;

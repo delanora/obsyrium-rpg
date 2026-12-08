@@ -137,7 +137,7 @@ export async function areaCandidatesFor(
     const entity = await loadEntity({ kind: 'combatant', id: combatant.id }, db).catch(
       () => null,
     );
-    if (entity) loaded.push(entity);
+    if (entity && !entity.state.familiarNoCombate?.recolhido) loaded.push(entity);
   }
   const byKey = new Map<string, LoadedEntity>();
   for (const item of loaded) {

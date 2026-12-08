@@ -15,7 +15,7 @@ export async function adicionarFamiliar(
   const ficha = combate.combatants.find(unidade => unidade.characterId === pedido.fichaId)?.character;
   if (!ficha) throw new HttpError('Inclua a ficha do Bruxo no encontro primeiro.', 409, 'CHAIN_FAMILIAR_UNAVAILABLE');
   const vinculo = mechanicalStateOf(ficha.mechanicalState).familiarDoBruxo;
-  if (!vinculo || vinculo.perdido ||
+  if (!vinculo || vinculo.perdido || vinculo.recolhido ||
       !normalizeClassEntries(ficha.classes).some(classe => classe.classKey === 'warlock' && classe.level >= 3) ||
       !normalizeClassState(ficha.classState).choices['pact-boon']?.includes('chain')) {
     throw new HttpError('A ficha não tem um familiar disponível do Pacto da Corrente.', 409, 'CHAIN_FAMILIAR_UNAVAILABLE');
@@ -25,7 +25,7 @@ export async function adicionarFamiliar(
     throw new HttpError('Este familiar já participa do encontro.', 409, 'CONFLICT');
   }
   const forma = FORMAS_NO_COMBATE[vinculo.forma];
-  await db.combatant.create({ data: {
+  return db.combatant.create({ data: {
     combatId: combate.id,
     kind: 'CREATURE',
     sideKey: combate.combatants.find(unidade => unidade.characterId === ficha.id)?.sideKey ?? 'players',

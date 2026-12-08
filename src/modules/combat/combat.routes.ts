@@ -592,6 +592,16 @@ combatRouter.post('/familiar/attack', authenticate, async (req, res) => {
   res.json(await ataqueDoFamiliar(actorFrom(req), parsed.data));
 });
 
+combatRouter.post('/familiar/presence', authenticate, async (req, res) => {
+  const { presencaFamiliarEmCombate, presencaFamiliarSchema } = await import('./warlock-familiar-presence.js');
+  const parsed = presencaFamiliarSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten().fieldErrors });
+    return;
+  }
+  res.json(await presencaFamiliarEmCombate(actorFrom(req), parsed.data));
+});
+
 combatRouter.post('/familiar/:combatantId/initiative', authenticate, async (req, res) => {
   const combate = await rollInitiative(actorFrom(req), String(req.params.combatantId), true);
   res.json({ combat: combate });
