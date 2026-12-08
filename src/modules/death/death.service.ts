@@ -1,5 +1,7 @@
 import { barbarianProfile, barbarianStateOf } from '../shared/barbarian.js';
 import { finishBarbarianRage } from '../characters/barbarian.service.js';
+import { normalizeClassState } from '../shared/classes.js';
+import { TOME_DESTROYED_ID, warlockTome } from '../shared/warlock-tome.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
@@ -272,6 +274,19 @@ async function writeTarget(
     if(ended.changed){patch.mechanical=ended.state;data.classState=ended.classState;}
   }
   if(patch.mechanical)await (await import('../characters/bard-performance.service.js')).interruptBardPerformance(db,target.entity,patch.mechanical);
+  if (target.character && patch.death?.dead && !deathStateOf(target.character.deathState).dead) {
+    const livro = warlockTome(target.character);
+    if (livro?.id) {
+      const estado = normalizeClassState(data.classState ?? target.character.classState);
+      estado.choices[TOME_DESTROYED_ID] = [livro.id];
+      data.classState = estado;
+      if (Array.isArray(target.character.inventory)) {
+        data.inventory = target.character.inventory.filter(item =>
+          item === null || typeof item !== 'object' || Array.isArray(item) || item.id !== livro.id);
+      }
+      logDeath(patch.death, 'Sistema', 'O Livro das Sombras se desfez em cinzas.');
+    }
+  }
   if (patch.death) data.deathState = patch.death as unknown as Prisma.InputJsonValue;
   if (patch.mechanical) data.mechanicalState = patch.mechanical as unknown as Prisma.InputJsonValue;
   if (patch.hpCurrent !== undefined) data.hpCurrent = Math.max(0, patch.hpCurrent);

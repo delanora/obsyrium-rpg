@@ -30,8 +30,10 @@ O jogador escolhe três truques distintos na aba Magias. Eles usam Carisma e
 ficam disponíveis enquanto o livro correspondente estiver no inventário, sem
 ocupar vagas de truques conhecidos. Se o livro for perdido, o Mestre pode
 confirmar uma hora de cerimônia e emitir uma nova cópia com as mesmas escolhas.
-O vínculo anterior perde a validade. A transformação do livro em cinzas na morte
-e a invocação Livro dos Segredos Antigos continuam pendentes.
+O vínculo anterior perde a validade. Quando o Mestre confirma a morte, o
+livro se desfaz em cinzas na mesma escrita do ciclo de morte. Voltar à vida
+preserva as escolhas, mas exige outra cerimônia para recuperar o livro.
+A invocação Livro dos Segredos Antigos continua pendente.
 
 ## Rajada Repulsiva
 
@@ -59,7 +61,10 @@ e recuperação no descanso longo. Chromium com API simulada conferiu o
 aprendizado pela ficha e a confirmação pelo Mestre.
 
 O smoke do Livro das Sombras conferiu escolha de listas diferentes, autorização,
-consumo único, posse, perda e reposição com a mesma seleção. Chromium com API
+consumo único, posse, perda e reposição com a mesma seleção. Também conferiu
+a destruição no ciclo de morte, a retomada por recibo e a ausência de truques
+após voltar à vida sem o livro. A regressão de Concentração e morte do Bardo
+passou com 39 verificações. Chromium com API
 simulada conferiu os três seletores e a confirmação da reposição pelo Mestre.
 
 O smoke de Rajada Mística também cobre a troca de invocações, rejeição de

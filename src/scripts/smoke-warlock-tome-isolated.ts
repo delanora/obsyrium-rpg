@@ -4,6 +4,8 @@ import { prisma } from '../config/prisma.js';
 import { opcoesGrimorio, prepararGrimorio, warlockTomeSchema } from '../modules/characters/warlock-tome.service.js';
 import { castOptionsFor } from '../modules/spells/execution/spell-cast-options.service.js';
 import { setBroadcaster } from '../realtime/hub.js';
+import { overrideDeath } from '../modules/death/death.service.js';
+import { deathMutationSchema } from '../modules/death/death.schema.js';
 
 const url = new URL(process.env.DATABASE_URL!);
 assert.equal(url.hostname, '127.0.0.1');
@@ -64,8 +66,24 @@ try {
   assert.notEqual(novo.bookId, livro.bookId);
   assert.deepEqual(novo.cantrips, cantrips);
   assert.ok((await raios()).sources.some(fonte => fonte.id === 'warlock'));
-  console.log('Livro das Sombras: três listas, posse, perda, substituição, fonte e uso único aprovados.');
+  const morte = deathMutationSchema.parse({ entity: { kind: 'character', id: ficha.id },
+    action: 'confirm-death', operationId: randomUUID(), expectedVersion: novo.version });
+  const morreu = await overrideDeath(mestre, morte);
+  assert.equal(morreu.death.death.dead, true);
+  assert.equal((await overrideDeath(mestre, morte)).replayed, true);
+  const fichaMorta = await prisma.character.findUniqueOrThrow({ where: { id: ficha.id } });
+  assert.deepEqual(fichaMorta.inventory, []);
+  assert.equal((await opcoesGrimorio(jogador)).presente, false);
+  await assert.rejects(prepararGrimorio(mestre, {
+    ...substituir, expectedVersion: fichaMorta.version, operationId: randomUUID(),
+  }, ficha.id),
+    { code: 'FEATURE_INCAPACITATED' });
+  await overrideDeath(mestre, { ...morte, action: 'revive', operationId: randomUUID(), expectedVersion: fichaMorta.version });
+  assert.deepEqual((await raios()).sources, []);
+  assert.equal((await opcoesGrimorio(jogador)).escolhido, true);
+  console.log('Livro das Sombras: posse, perda, substituição, fonte, morte, retorno e replay aprovados.');
 } finally {
+  if (fichaId) await prisma.deathOperation.deleteMany({ where: { entityKind: 'character', entityId: fichaId } });
   if (fichaId) await prisma.character.delete({ where: { id: fichaId } });
   await prisma.user.deleteMany({ where: { id: { in: usuarios } } });
   assert.equal(await prisma.user.count(), 0);

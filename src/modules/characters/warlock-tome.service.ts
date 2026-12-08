@@ -6,7 +6,8 @@ import { HttpError } from '../../lib/http-error.js';
 import { publishCharacter } from '../combat/combat.service.js';
 import { normalizeClassState } from '../shared/classes.js';
 import { allSpells, getSpell } from '../shared/spells/index.js';
-import { TOME_CHOICES, TOME_INVENTORY_ID, warlockTome } from '../shared/warlock-tome.js';
+import { TOME_CHOICES, TOME_DESTROYED_ID, TOME_INVENTORY_ID, warlockTome } from '../shared/warlock-tome.js';
+import { deathStateOf } from '../shared/death.js';
 import { inventoryItemSchema, inventoryListSchema } from './characters.schema.js';
 
 type Ator = { userId: string; role: 'MASTER' | 'PLAYER' };
@@ -68,6 +69,9 @@ export async function prepararGrimorio(ator: Ator, input: Input, fichaId?: strin
     resultado = await prisma.$transaction(async db => {
       const atual = await db.character.findUniqueOrThrow({ where: { id: ficha.id } });
       if (atual.version !== input.expectedVersion) throw new HttpError('A ficha mudou. Atualize o grimório.', 409, 'CONFLICT');
+      if (deathStateOf(atual.deathState).dead) {
+        throw new HttpError('A cerimônia exige que o Bruxo esteja vivo.', 409, 'FEATURE_INCAPACITATED');
+      }
       const grimorio = warlockTome(atual);
       if (!grimorio) throw new HttpError('Pacto do Grimório indisponível.', 403, 'FEATURE_NOT_AVAILABLE');
       const estado = normalizeClassState(atual.classState);
@@ -87,6 +91,7 @@ export async function prepararGrimorio(ator: Ator, input: Input, fichaId?: strin
       if (inventario.length >= 300) throw new HttpError('Abra espaço na mochila para receber o livro.', 409, 'INVENTORY_FULL');
       const bookId = randomUUID();
       estado.choices[TOME_INVENTORY_ID] = [bookId];
+      delete estado.choices[TOME_DESTROYED_ID];
       const livro = inventoryItemSchema.parse({
         id: bookId, name: 'Livro das Sombras', category: 'Item Geral',
         description: 'Grimório recebido do patrono do Bruxo.',
