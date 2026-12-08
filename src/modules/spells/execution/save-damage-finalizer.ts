@@ -239,7 +239,7 @@ export async function finalizeSaveDamageCast(
     const eventId = targetDamageEventIdOf(castId, item.target,sourceKind);
     if(item.valid&&!item.success&&cast.kind==='creature-ability'&&'areaDefinition' in cast&&cast.areaDefinition.conditions?.length){
       const loaded=await loadEntity(item.target,db);
-      const conditions=cast.areaDefinition.conditions.filter(condition=>!conditionBlockedReason(loaded.state,condition));
+      const conditions=cast.areaDefinition.conditions.filter(condition=>!conditionBlockedReason(loaded.state,condition,loaded.imuneAEncanto));
       if(conditions.length){
       const effect=await db.effectInstance.create({data:{label:cast.label,sourceType:'feature',sourceId:cast.id,definitionId:`creature-ability.${cast.abilityId}`,sourceEntityKind:cast.casterEntityKind,sourceEntityId:cast.casterEntityId,sourceLabel:cast.casterLabel,targetEntityKind:item.target.kind,targetEntityId:item.target.id,visibility:cast.visibility,conditions,modifiers:[],metadata:{management:'assisted'}}});
       if(item.pending)await db.pendingEffectSave.update({where:{id:item.pending.id},data:{effectId:effect.id}});

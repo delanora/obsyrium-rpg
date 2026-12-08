@@ -15,6 +15,7 @@ import { emitCombat, loadCombatById, publishCharacter, type CombatActor } from '
 import { combatantMovementEconomy, orderCombatants, toCombatDto } from '../combat/combat.dto.js';
 import { economyOf, moveDistance } from '../shared/action-economy.js';
 import { registerFatalExhaustion } from '../death/death.service.js';
+import { nivelDoPatrono } from '../shared/warlock-patrons.js';
 import { HP_ZERO_SOURCE } from '../shared/death.js';
 import { CONDITION_LABELS, deriveConditionEffects, effectiveMaxHp, effectiveSpeed, mechanicalStateOf, type MechanicalEntity, type MechanicalState } from '../shared/conditions.js';
 import { endEffectsForConcentration, effectModifierSetFor, publishEffects } from '../effects/effects.service.js';
@@ -27,6 +28,7 @@ import type { MechanicalMutationInput } from './mechanical.schema.js';
 export interface LoadedEntity {
   entity: MechanicalEntity; name: string; version: number; ownerUserId: string | null;
   state: MechanicalState; baseSpeed: number; baseMaxHp: number; hpCurrent: number;
+  imuneAEncanto?: boolean;
   combat: {
     id: string;
     version: number;
@@ -43,6 +45,7 @@ export async function loadEntity(entity: MechanicalEntity, db: Prisma.Transactio
     if (!row) throw new HttpError('Personagem não encontrado.', 404);
     const participant = await db.combatant.findFirst({ where: { characterId: row.id, combat: { status: { in: ['ACTIVE', 'PENDING_INITIATIVE'] } } }, include: { combat: true } });
     return { entity, name: row.name, version: row.version, ownerUserId: row.userId, state: projectBarbarianState(row,mechanicalStateOf(row.mechanicalState)), baseSpeed: barbarianWalkingSpeed(row), baseMaxHp: characterBaseMaxHp(row), hpCurrent: row.hpCurrent,
+      imuneAEncanto: nivelDoPatrono(row.classes, 'archfey') >= 10,
       combat: participant ? { id: participant.combat.id, version: participant.combat.version, status: participant.combat.status, combatantId: participant.id, turnSequence: participant.combat.turnSequence } : null };
   }
   if (entity.kind === 'creature') {
@@ -150,7 +153,8 @@ export async function mutateMechanicalState(actor: CombatActor, input: Mechanica
           const character = await db.character.findUniqueOrThrow({ where: { id: loaded.entity.id } });
           if (getMulticlassFeatures(normalizeClassEntries(character.classes)).some(feature => feature.id === 'divine-health')) throw new HttpError('Saúde Divina: o personagem é imune a doenças.', 409, 'AFFLICTION_IMMUNE');
         }
-        const origin = registerAffliction(state, { kind: input.afflictionKind!, label: input.label!, symptoms: input.symptoms ?? [] }, actor.userId);
+        const origin = registerAffliction(state, { kind: input.afflictionKind!, label: input.label!, symptoms: input.symptoms ?? [] },
+          actor.userId, loaded.imuneAEncanto);
         origin.visibility = input.visibility ?? 'private';
         state.log = [...state.log, { id: `affliction:${randomUUID()}`, actorName: actor.username, message: `${origin.kind === 'poison' ? 'Veneno' : 'Doença'} registrado: ${origin.label}.`, at: new Date().toISOString() }].slice(-100);
       } else if (input.action === 'affliction-visibility') {
@@ -164,7 +168,7 @@ export async function mutateMechanicalState(actor: CombatActor, input: Mechanica
       } else if (input.action === 'apply') {
         // Regras de bloqueio SEMPRE vêm do helper de domínio, para o Effect
         // Engine não criar um atalho "porque veio de um efeito".
-        const blocked = conditionBlockedReason(state, input.condition!);
+        const blocked = conditionBlockedReason(state, input.condition!, loaded.imuneAEncanto);
         if (blocked) throw new HttpError(blocked, 409, 'CONDITION_IMMUNE');
         let sourceLabel = input.sourceLabel;
         if (input.sourceEntity) sourceLabel = (await loadEntity(input.sourceEntity, db)).name;

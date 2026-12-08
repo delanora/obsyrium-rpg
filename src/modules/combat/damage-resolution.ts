@@ -376,6 +376,11 @@ export async function resolveDamage(
     ? await applyHpMutation(db, input.target, -finalDamage, input.publications)
     : null;
 
+  if (hp && hp.hpBefore > 0 && hp.hpCurrent === 0 && input.source.entity?.kind === 'character') {
+    const { concederBencaoDoCorruptor } = await import('./warlock-fiend-blessing.js');
+    await concederBencaoDoCorruptor(db, input.source.entity.id, input.target, input.publications);
+  }
+
   if (finalDamage > 0 && input.target.character && input.source.entity) {
     const { openBarbarianRetaliation } = await import('./barbarian-retaliation.js');
     await openBarbarianRetaliation(db, input.target.character.id, input.source.entity, input.eventId);

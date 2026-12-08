@@ -311,7 +311,6 @@ const WARLOCK_SUBCLASSES: SubclassDefinition[] = [
         level: 1,
         description:
           'Quando você reduz uma criatura hostil a 0 pontos de vida, ganha pontos de vida temporários iguais ao seu modificador de Carisma + o seu nível de bruxo (mínimo 1).',
-        // TODO(Fase 8): PV temporários automáticos ao derrubar um inimigo no combate.
       },
       expandedSpellsFeature(
         'fiend-expanded-spells',

@@ -142,7 +142,7 @@ export async function applyEffectConditions(
   // Imunidades/regras de domínio são as MESMAS da aplicação manual: se a mesa
   // já bloqueia (Petrified impede novo Poisoned), o efeito também não passa.
   for (const condition of conditions) {
-    const blocked = conditionBlockedReason(state, condition);
+    const blocked = conditionBlockedReason(state, condition, loaded.imuneAEncanto);
     if (blocked) {
       throw new HttpError(`${blocked} (efeito: ${effect.label})`, 409, 'CONDITION_IMMUNE');
     }

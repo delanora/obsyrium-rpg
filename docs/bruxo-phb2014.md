@@ -9,7 +9,19 @@
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
 | Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido, com entrada no grid, turno próprio e ataque concedido. O Pacto da Lâmina manifesta uma arma corpo a corpo, com ataques derivados e dispensa |
 | Arcanum Místico | Escolha nos níveis 11/13/15/17, com seleção única para fichas legadas. O Mestre confirma a conjuração assistida. O servidor valida componentes, registra Concentração e consome o uso separado de cada círculo, sem gastar espaços |
-| Características dos patronos | Escudo Mental já oferece resistência psíquica. Os gatilhos e demais execuções continuam pendentes |
+| Características dos patronos | Bênção do Um Sombrio em combate, imunidade a Enfeitiçado das Defesas Sedutoras e resistência psíquica de Escudo Mental. A reação de Defesas Sedutoras e a reflexão de Escudo Mental estão pendentes |
+
+## Patronos em combate
+
+A **Bênção do Um Sombrio** concede PV temporários quando um dano atribuído ao
+Bruxo do Corruptor reduz um alvo comprovadamente hostil de mais de 0 PV a 0.
+O cálculo usa o nível de Bruxo e o modificador de Carisma, com mínimo de 1.
+O servidor conserva a reserva maior. Na exploração, a hostilidade continua
+sob adjudicação do Mestre.
+
+No nível 10, a **Arquifada** bloqueia novas aplicações de Enfeitiçado, por
+efeito, salvaguarda de área ou ação manual do Mestre. A reação que devolve
+o encanto aguarda integração.
 
 ## Pacto da Corrente
 
