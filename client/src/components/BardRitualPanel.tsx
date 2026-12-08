@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { api } from "../api";
 import { newId } from "../utils";
 import type { Character } from "../types";
+import type { CastResourceOption } from "../spellcastingApi";
 export interface BardRitualOptions {
+  espacos?: CastResourceOption[];
   known: {
     id: string;
     name: string;
@@ -19,6 +21,7 @@ export interface BardRitualOptions {
     requiredTurns: number;
     combatId: string | null;
     lastSequence: number;
+    espacoFamiliar?: Pick<CastResourceOption, "kind" | "level">;
   } | null;
 }
 export function BardRitualPanel({
@@ -47,9 +50,11 @@ export function BardRitualPanel({
   const [spellId, setSpellId] = useState(fonte === "warlock" ? "find-familiar" : ""),
     [formaFamiliar, setFormaFamiliar] = useState(""),
     [naturezaFamiliar, setNaturezaFamiliar] = useState(""),
+    [modoFamiliar, setModoFamiliar] = useState("ritual"),
     [elapsed, setElapsed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const espacoFamiliar = value.espacos?.find(espaco => `${espaco.kind}:${espaco.level}` === modoFamiliar);
   const flight = useRef(false),
     ids = useRef<Record<string, string>>({});
   async function act(action: string) {
@@ -64,6 +69,7 @@ export function BardRitualPanel({
       spellId,
       formaFamiliar,
       naturezaFamiliar,
+      modoFamiliar,
       value.current?.id,
     ].join(":");
     ids.current[key] ??= newId();
@@ -76,6 +82,8 @@ export function BardRitualPanel({
             action,
             spellId: action === "start" ? spellId : undefined,
             ...(action === "start" && formasFamiliar ? { formaFamiliar, naturezaFamiliar } : {}),
+            ...(action === "start" && espacoFamiliar
+              ? { espacoFamiliar: { kind: espacoFamiliar.kind, level: espacoFamiliar.level } } : {}),
             elapsedConfirmed: action === "complete" ? elapsed : undefined,
             ...(action === "complete" && formasFamiliar && elapsed ? { localFamiliarConfirmado: true } : {}),
             expectedVersion: version,
@@ -84,6 +92,7 @@ export function BardRitualPanel({
           },
         },
       );
+      if (action !== "continue") setElapsed(false);
       onUpdated?.(r.character);
       await refresh();
     } catch (e) {
@@ -99,15 +108,20 @@ export function BardRitualPanel({
   if (!value.known.length && !value.current) return null;
   const current = value.current,
     choice = value.known.find((s) => s.id === spellId);
+  const conjuracaoComEspaco = Boolean(current?.espacoFamiliar);
+  const nomeDaConjuracao = conjuracaoComEspaco ? "conjuração" : "ritual";
   return (
     <section className="bard-ritual">
       <h4>{formasFamiliar ? "Encontrar Familiar" : "Conjuração Ritual"}</h4>
-      <p>
+      {formasFamiliar ? <p>
+        Ritual de 1 hora e 10 minutos ou conjuração de 1 hora com espaço de magia.
+        As duas opções exigem Concentração. O Mestre confirma a conclusão.
+      </p> : <p>
         Tempo normal da magia mais dez minutos, sem
         gastar espaço. O ritual exige Concentração durante a conjuração e
         substitui a anterior. O Mestre conclui ou interrompe; os efeitos da
         magia são resolvidos com sua assistência.
-      </p>
+      </p>}
       {error ? <p role="alert">{error}</p> : null}
       {current ? (
         <>
@@ -118,6 +132,7 @@ export function BardRitualPanel({
               : current.status === "active"
                 ? "Concluído · resolução assistida"
                 : "Em conjuração"}
+            {conjuracaoComEspaco && ` · Espaço de nível ${current.espacoFamiliar?.level} na conclusão`}
           </p>
           {current.status === "casting" && !current.interrupted ? (
             <>
@@ -125,14 +140,14 @@ export function BardRitualPanel({
                 <>
                   <p>
                     Ações dedicadas: {current.steps}/{current.requiredTurns}.
-                    Sem dedicar a Ação, o ritual é interrompido no fim do turno.
+                    Sem dedicar a Ação, a conjuração é interrompida no fim do turno.
                   </p>
                   <button
                     className="btn btn-small"
                     disabled={busy}
                     onClick={() => void act("continue")}
                   >
-                    Continuar ritual com Ação
+                    Continuar {nomeDaConjuracao} com Ação
                   </button>
                 </>
               ) : null}
@@ -158,7 +173,7 @@ export function BardRitualPanel({
                     }
                     onClick={() => void act("complete")}
                   >
-                    Concluir ritual
+                    {conjuracaoComEspaco ? "Concluir conjuração" : "Concluir ritual"}
                   </button>
                 </>
               ) : (
@@ -172,8 +187,8 @@ export function BardRitualPanel({
             onClick={() => void act("end")}
           >
             {current.status === "active"
-              ? "Encerrar registro do ritual"
-              : "Interromper ritual"}
+              ? `Encerrar registro ${conjuracaoComEspaco ? "da" : "do"} ${nomeDaConjuracao}`
+              : `Interromper ${nomeDaConjuracao}`}
           </button>
         </>
       ) : (
@@ -206,17 +221,27 @@ export function BardRitualPanel({
               {naturezasFamiliar.map(natureza => <option key={natureza.key} value={natureza.key}>{natureza.nome}</option>)}
             </select>
           </label>}
+          {formasFamiliar && <label className="field">
+            <span>Modo de conjuração</span>
+            <select value={modoFamiliar} disabled={busy} onChange={evento => setModoFamiliar(evento.target.value)}>
+              <option value="ritual">Ritual · 1 h 10 min</option>
+              {value.espacos?.map(espaco => <option key={`${espaco.kind}:${espaco.level}`} value={`${espaco.kind}:${espaco.level}`}>
+                Conjuração · {espaco.label} · 1 h ({espaco.remaining}/{espaco.max})
+              </option>)}
+            </select>
+          </label>}
           {choice ? (
             <p>
-              {choice.castingTime} + 10 minutos. {choice.description}
+              {formasFamiliar ? choice.description : `${choice.castingTime} + 10 minutos. ${choice.description}`}
             </p>
           ) : null}
           <button
             className="btn btn-small"
-            disabled={busy || !choice || Boolean(formasFamiliar && (!formaFamiliar || !naturezaFamiliar))}
+            disabled={busy || !choice || Boolean(formasFamiliar &&
+              (!formaFamiliar || !naturezaFamiliar || (modoFamiliar !== "ritual" && !espacoFamiliar)))}
             onClick={() => void act("start")}
           >
-            Anunciar ritual
+            {espacoFamiliar ? "Anunciar conjuração" : "Anunciar ritual"}
           </button>
         </>
       )}

@@ -6,6 +6,7 @@ export const bardStateSchema = z.object({
   ritual:z.object({id:z.string(),spellId:z.string(),status:z.enum(['casting','active']),steps:z.number().int().nonnegative(),combatId:z.string().nullable(),lastSequence:z.number().int(),
     fonte: z.literal('warlock').optional(), formaFamiliar: z.enum(formasFamiliar).optional(),
     naturezaFamiliar: z.enum(naturezasFamiliar).optional(),
+    espacoFamiliar: z.object({ kind: z.enum(['spell-slot', 'pact-slot']), level: z.number().int().min(1).max(9) }).optional(),
   }).nullable().default(null),
   pendingRoll: z
     .object({

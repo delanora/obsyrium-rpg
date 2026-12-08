@@ -13,11 +13,14 @@
 
 ## Pacto da Corrente
 
-O jogador anuncia Encontrar Familiar na aba Magias e escolhe forma e natureza.
-O Mestre confirma 70 minutos e um espaço desocupado a até 3 m. O servidor
-verifica Concentração, tempo, componentes de 10 PO e, em combate, o gasto de
-uma Ação por turno durante o ritual. A conclusão consome os componentes sem
-gastar espaço de magia. Conjurar novamente conserva a identidade do familiar.
+O jogador anuncia Encontrar Familiar na aba Magias e escolhe forma, natureza
+e modo de conjuração. O ritual leva 70 minutos e dispensa espaço de magia.
+A conjuração comum leva 60 minutos e consome, na conclusão, o espaço de Pacto
+ou de conjuração multiclasse selecionado. O Mestre confirma o tempo e um espaço
+desocupado a até 3 m. O servidor verifica Concentração, componentes de 10 PO
+e, em combate, uma Ação por turno. Os componentes são consumidos na conclusão.
+Interromper antes da conclusão preserva os componentes e o espaço escolhido.
+Conjurar novamente conserva a identidade do familiar vinculado.
 
 Em combate, o Mestre coloca o familiar em **Reforços → Familiares**, após
 incluir o Bruxo. As 19 formas disponíveis têm CA, PV, Destreza, tamanho e
@@ -53,8 +56,7 @@ Em modo assistido, o Mestre confirma as distâncias e o caminho livre antes
 do gasto. A aprovação perde validade quando o turno muda.
 
 Voo, natação, escalada, sentidos e demais traços das formas ficam assistidos.
-O toque fora de combate e outras magias de toque aguardam integração. A
-conjuração comum de Encontrar Familiar também está pendente.
+O toque fora de combate e outras magias de toque aguardam integração.
 
 ## Limites do Arcanum Místico
 

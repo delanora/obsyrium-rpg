@@ -411,6 +411,58 @@ try {
   const repetida = await http(doMestre, confirmado, master.token);
   check("repetição preserva uma única identificação de familiar", repetida.data.replayed === true &&
     mechanicalStateOf((await char()).mechanicalState).familiarDoBruxo?.id === familiar?.id);
+  const fichaAtual = async () => ({
+    expectedVersion: (await char()).version, expectedCombatVersion: null, operationId: randomUUID(),
+  });
+  const espacoFamiliar = { kind: "pact-slot", level: 2 };
+  const comEspaco = { ...inicio, ...await fichaAtual(), formaFamiliar: "imp", espacoFamiliar };
+  check("o painel oferece espaço de Pacto válido", (await http(doBruxo)).data.ritual.espacos
+    .some((espaco: { kind: string; level: number }) => espaco.kind === "pact-slot" && espaco.level === 2));
+  assert.equal((await http(doBruxo, { ...comEspaco, espacoFamiliar: { ...espacoFamiliar, level: 9 } })).data.error, "SPELLCASTING_RESOURCE_INVALID");
+  assert.equal((await http(doBruxo, comEspaco)).status, 200);
+  const pendente = (await http(doBruxo)).data.ritual.current;
+  check("a recarga conserva a escolha do espaço e 600 turnos", pendente?.requiredTurns === 600 &&
+    pendente?.espacoFamiliar?.kind === "pact-slot" && pendente.espacoFamiliar.level === 2);
+  check("anunciar a conjuração não gasta o espaço", JSON.stringify((await char()).spells) === JSON.stringify(original.spells));
+  assert.equal((await http(doBruxo, { action: "end", ...await fichaAtual() })).status, 200);
+  check("interrupção preserva material e espaço", JSON.stringify((await char()).spells) === JSON.stringify(original.spells) &&
+    ((await char()).inventory as { quantity: number }[])[0]?.quantity === 1);
+  assert.equal((await http(doBruxo, { ...comEspaco, ...await fichaAtual() })).status, 200);
+  const concluirComEspaco = { action: "complete", elapsedConfirmed: true, localFamiliarConfirmado: true, ...await fichaAtual() };
+  const concluidas = await Promise.all([http(doMestre, concluirComEspaco, master.token), http(doMestre, concluirComEspaco, master.token)]);
+  check("conclusão e reenvio concorrente usam o mesmo recibo", concluidas.every(res => res.status === 200) &&
+    concluidas.filter(res => res.data.replayed === true).length === 1);
+  const comNovoFamiliar = await char();
+  check("conclusão gasta um espaço, consome material e mantém a identidade",
+    (comNovoFamiliar.spells as { pactMagic: { used: number } }).pactMagic.used === 1 &&
+    !(comNovoFamiliar.inventory as { id: string }[]).some(item => item.id === "componentes-familiar") &&
+    mechanicalStateOf(comNovoFamiliar.mechanicalState).familiarDoBruxo?.forma === "imp" &&
+    mechanicalStateOf(comNovoFamiliar.mechanicalState).familiarDoBruxo?.id === familiar?.id);
+  const prepararMulticlasse = (usos: number) => prisma.character.update({ where: { id: bard.c.id }, data: {
+    spells: { list: [], slotsUsed: { "1": usos }, pactMagic: { used: 1 } },
+    version: { increment: 1 },
+  } });
+  await prisma.character.update({ where: { id: bard.c.id }, data: {
+    classes: [{ classKey: "warlock", level: 3, subclass: "fiend" }, { classKey: "cleric", level: 1 }],
+    inventory: [{ ...gear, id: "componentes-multiclasse", quantity: 1, details: {
+      spellComponentKeys: ["find-familiar-materials"], componentValueGp: 10,
+    } }],
+    version: { increment: 1 },
+  } });
+  await prepararMulticlasse(0);
+  const comoMulticlasse = { ...comEspaco, ...await fichaAtual(), espacoFamiliar: { kind: "spell-slot", level: 1 } };
+  assert.equal((await http(doBruxo, comoMulticlasse)).status, 200);
+  await prepararMulticlasse(2);
+  const esgotado = await http(doMestre, { ...concluirComEspaco, ...await fichaAtual() }, master.token);
+  check("espaço esgotado na conclusão preserva material e manifestação", esgotado.data.error === "SPELLCASTING_RESOURCE_INVALID" &&
+    ((await char()).inventory as { id: string }[]).some(item => item.id === "componentes-multiclasse") &&
+    mechanicalStateOf((await char()).mechanicalState).familiarDoBruxo?.manifestacao ===
+      mechanicalStateOf(comNovoFamiliar.mechanicalState).familiarDoBruxo?.manifestacao);
+  await prepararMulticlasse(0);
+  assert.equal((await http(doMestre, { ...concluirComEspaco, ...await fichaAtual() }, master.token)).status, 200);
+  const posConjuracao = (await char()).spells as { pactMagic: { used: number }; slotsUsed: Record<string, number> };
+  check("o espaço normal escolhido é gasto sem alterar o uso de Pacto", posConjuracao.slotsUsed["1"] === 1 &&
+    posConjuracao.pactMagic.used === 1);
   console.log(
     checks + " verificações de Conjuração Ritual do Bardo e do Bruxo aprovadas.",
   );

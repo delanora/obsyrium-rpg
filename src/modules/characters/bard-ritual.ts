@@ -4,6 +4,7 @@ import type { Character, Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { HttpError } from "../../lib/http-error.js";
 import { bardStateOf } from "../shared/bard-state.js";
+import { barbarianProfile } from "../shared/barbarian.js";
 import {
   mechanicalStateOf,
   deriveConditionEffects,
@@ -16,6 +17,10 @@ import {
   consumeSpellComponents,
 } from "../spells/execution/spell-components.service.js";
 import { loadEntity } from "../mechanical/mechanical.service.js";
+import { castingResourceRefSchema, eligibleCastingResources } from "../spells/execution/casting-resource.js";
+import {
+  castingResourcesForEntity, resolveCastingResource, spendCastingResource,
+} from "../spells/execution/casting-resource.service.js";
 import { normalizeClassEntries, normalizeClassState } from "../shared/classes.js";
 import { FORMAS_FAMILIAR, NATUREZAS_FAMILIAR, formasFamiliar, naturezasFamiliar } from "../shared/warlock-familiar.js";
 import {
@@ -46,15 +51,17 @@ export const bardRitualSchema = z
     formaFamiliar: z.enum(formasFamiliar).optional(),
     naturezaFamiliar: z.enum(naturezasFamiliar).optional(),
     localFamiliarConfirmado: z.literal(true).optional(),
+    espacoFamiliar: castingResourceRefSchema.strict().optional(),
   })
   .strict();
 /** PHB: dez minutos adicionais, com Ação em cada turno durante a conjuração. */
 export function ritualRequiredTurns(
   spell: NonNullable<ReturnType<typeof getSpell>>,
+  comEspaco = false,
 ) {
   const amount = Number.parseInt(spell.castingTime, 10) || 1;
   return (
-    100 +
+    (comEspaco ? 0 : 100) +
     (spell.castingTimeKind === "minute"
       ? amount * 10
       : spell.castingTimeKind === "hour"
@@ -140,6 +147,7 @@ export async function pactoDaCorrenteOptions(actor: Actor, targetId?: string) {
   const ritual = bardStateOf(estado.bard).ritual;
   const magia = getSpell("find-familiar")!;
   const entidade = await loadEntity({ kind: "character", id: ficha.id });
+  const espacos = eligibleCastingResources(await castingResourcesForEntity(entidade.entity), magia.level);
   return {
     version: ficha.version,
     combatVersion: entidade.combat?.version ?? null,
@@ -150,9 +158,10 @@ export async function pactoDaCorrenteOptions(actor: Actor, targetId?: string) {
     formas: formasFamiliar.map(key => ({ key, nome: FORMAS_FAMILIAR[key] })),
     naturezas: naturezasFamiliar.map(key => ({ key, nome: NATUREZAS_FAMILIAR[key] })),
     ritual: {
+      espacos,
       known: [{ id: magia.id, name: magia.namePt, castingTime: magia.castingTime, description: magia.description }],
       current: ritual?.fonte === "warlock" ? {
-        ...ritual, name: magia.namePt, requiredTurns: ritualRequiredTurns(magia),
+        ...ritual, name: magia.namePt, requiredTurns: ritualRequiredTurns(magia, Boolean(ritual.espacoFamiliar)),
         interrupted: ritual.status === "casting" && estado.concentration?.sourceId !== `warlock:ritual:${ritual.id}`,
       } : null,
     },
@@ -171,8 +180,8 @@ export async function useBardRitual(
       403,
       "FORBIDDEN",
     );
-  if ((input.formaFamiliar || input.naturezaFamiliar) && (fonte !== "warlock" || input.action !== "start")) {
-    throw new HttpError("Escolha forma e natureza ao iniciar Encontrar Familiar.", 400, "VALIDATION_ERROR");
+  if ((input.formaFamiliar || input.naturezaFamiliar || input.espacoFamiliar) && (fonte !== "warlock" || input.action !== "start")) {
+    throw new HttpError("Informe forma, natureza e eventual espaço ao iniciar Encontrar Familiar.", 400, "VALIDATION_ERROR");
   }
   if (input.localFamiliarConfirmado && (fonte !== "warlock" || input.action !== "complete")) {
     throw new HttpError("Confirme o local ao concluir Encontrar Familiar.", 400, "VALIDATION_ERROR");
@@ -264,6 +273,8 @@ export async function useBardRitual(
           409,
           "FEATURE_INCAPACITATED",
         );
+      if (fonte === "warlock" && barbarianProfile(row).rage)
+        throw new HttpError("Não é possível conjurar durante a Fúria.", 409, "SPELL_RAGING");
     }
     if (input.action === "start") {
       if (!input.spellId)
@@ -281,6 +292,7 @@ export async function useBardRitual(
         throw new HttpError("Escolha a forma e a natureza do familiar.", 400, "VALIDATION_ERROR");
       }
       const { spell, source } = await knownRitual(db, row.id, input.spellId, fonte);
+      if (input.espacoFamiliar) await resolveCastingResource(loaded.entity, spell.level, input.espacoFamiliar, db);
       assertSpellComponents(
         await resolveSpellComponents({
           db,
@@ -308,10 +320,11 @@ export async function useBardRitual(
         combatId: loaded.combat?.id ?? null,
         lastSequence: turn?.turnSequence ?? -1,
         ...(fonte === "warlock" ? { fonte, formaFamiliar: input.formaFamiliar, naturezaFamiliar: input.naturezaFamiliar } : {}),
+        ...(input.espacoFamiliar ? { espacoFamiliar: input.espacoFamiliar } : {}),
       };
       state.concentration = {
         id: randomUUID(),
-        label: `Ritual: ${spell.namePt}`.slice(0, 80),
+        label: `${input.espacoFamiliar ? "Conjuração" : "Ritual"}: ${spell.namePt}`.slice(0, 80),
         sourceType: "feature",
         sourceId: `${prefixo}:${b.ritual.id}`,
         visibility: "public",
@@ -382,7 +395,7 @@ export async function useBardRitual(
         !input.elapsedConfirmed ||
         (loaded.combat &&
           (r.combatId !== loaded.combat.id ||
-            r.steps < ritualRequiredTurns(spell)))
+            r.steps < ritualRequiredTurns(spell, Boolean(r.espacoFamiliar))))
       )
         throw new HttpError(
           "Confirme o tempo total; em combate é necessária uma Ação em cada turno da conjuração.",
@@ -413,6 +426,10 @@ export async function useBardRitual(
         source,
       });
       assertSpellComponents(plan);
+      if (r.espacoFamiliar) {
+        const espaco = await resolveCastingResource(loaded.entity, spell.level, r.espacoFamiliar, db);
+        if (espaco) await spendCastingResource(loaded.entity, espaco, db);
+      }
       await consumeSpellComponents(plan, loaded.entity, db);
       r.status = "active";
       if (fonte === "warlock" && r.formaFamiliar && r.naturezaFamiliar) {
@@ -468,10 +485,12 @@ export async function useBardRitual(
           action: tipo,
           message:
             input.action === "complete"
-              ? "Ritual concluído pelo Mestre, sem espaço de magia; efeitos sob resolução assistida."
+              ? b.ritual?.espacoFamiliar
+                ? "Encontrar Familiar concluído pelo Mestre com espaço de magia."
+                : "Ritual concluído pelo Mestre, sem espaço de magia; efeitos sob resolução assistida."
               : input.action === "end"
                 ? "Ritual encerrado ou interrompido."
-                : "Conjuração ritual: concentração e Ação do turno registradas.",
+                : "Concentração e Ação do turno registradas para a conjuração.",
         },
         db,
       );
