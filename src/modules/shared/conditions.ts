@@ -35,6 +35,9 @@ export const afflictionSchema = z.object({
 });
 export type Affliction = z.infer<typeof afflictionSchema>;
 export const mechanicalStateSchema = z.object({
+  armaDoPacto: z.object({
+    id: z.string().uuid(), forma: z.string().min(1), mao: z.enum(['hand1', 'hand2']),
+  }).optional(),
   familiarDoBruxo: z.object({
     id: z.string().uuid(),
     forma: z.enum(formasFamiliar),

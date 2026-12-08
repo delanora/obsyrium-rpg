@@ -34,7 +34,7 @@ const PACT_BOON_OPTIONS: FeatureChoiceOption[] = [
     key: 'blade',
     name: 'Pacto da Lâmina',
     description:
-      'Com uma ação, você cria uma arma de pacto numa mão vazia (qualquer arma corpo a corpo) e é proficiente com ela; a arma conta como mágica para superar resistências. Você pode vincular uma arma mágica como pacto com um ritual e pode guardar/chamar a arma como ação.',
+      'Com uma ação, você manifesta uma arma de pacto corpo a corpo numa mão vazia. Você é proficiente com ela enquanto a empunha, e ela conta como mágica para superar defesas contra ataques e dano não mágicos. Dispensá-la não exige ação. Um ritual de uma hora pode transformar uma arma mágica em sua arma de pacto.',
   },
   {
     key: 'chain',

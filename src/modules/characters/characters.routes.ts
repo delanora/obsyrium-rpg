@@ -7,6 +7,7 @@ import { breathOptionsSchema, breathPreviewSchema, breathUseSchema, breathOption
 import { secondWindSchema, useSecondWind } from './second-wind.service.js';
 import { alvosDeObservacao, conhecerInimigo, conhecerInimigoSchema } from './know-your-enemy.service.js';
 import { executarVinculo, opcoesVinculo, weaponBondSchema } from './weapon-bond.service.js';
+import { executarLamina, opcoesLamina, pactoLaminaSchema } from './warlock-blade.service.js';
 import { executarArcanum, warlockArcanumSchema } from './warlock-arcanum.service.js';
 import { opcoesGrimorio, prepararGrimorio, warlockTomeSchema } from './warlock-tome.service.js';
 import { Router, type Request, type Response } from 'express';
@@ -807,6 +808,24 @@ async function alterarVinculo(req: Request, res: Response) {
 }
 charactersRouter.post('/me/features/weapon-bond', authenticate, alterarVinculo);
 charactersRouter.post('/:id/features/weapon-bond', authenticate, requireRole('MASTER'), alterarVinculo);
+
+charactersRouter.get('/me/features/warlock/blade', authenticate, async (req, res) => {
+  res.json(await opcoesLamina({ ...actorFrom(req), role: req.user!.role }));
+});
+charactersRouter.get('/:id/features/warlock/blade', authenticate, requireRole('MASTER'), async (req, res) => {
+  res.json(await opcoesLamina({ ...actorFrom(req), role: req.user!.role }, String(req.params.id)));
+});
+async function alterarLamina(req: Request, res: Response) {
+  const pedido = pactoLaminaSchema.safeParse(req.body);
+  if (!pedido.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: pedido.error.flatten() });
+    return;
+  }
+  res.json(await executarLamina({ ...actorFrom(req), role: req.user!.role }, pedido.data,
+    req.params.id ? String(req.params.id) : undefined));
+}
+charactersRouter.post('/me/features/warlock/blade', authenticate, alterarLamina);
+charactersRouter.post('/:id/features/warlock/blade', authenticate, requireRole('MASTER'), alterarLamina);
 
 async function alterarArcanum(req: Request, res: Response) {
   const parsed = warlockArcanumSchema.safeParse(req.body);

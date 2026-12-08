@@ -4,6 +4,7 @@ import { prisma } from '../../../config/prisma.js';
 import { HttpError } from '../../../lib/http-error.js';
 import { parseJson } from '../../shared/json.js';
 import { inventoryItemSchema, inventoryListSchema } from '../../characters/characters.schema.js';
+import { armaDoPacto } from '../../shared/warlock-blade.js';
 import { parseEffectModifiers } from '../../effects/effect-modifiers.js';
 import type { MechanicalEntity } from '../../shared/conditions.js';
 import {
@@ -117,19 +118,21 @@ interface GearSnapshot {
   items: GearItem[];
   characterId: string | null;
   creatureProfile: unknown;
+  maoPactuada?: 'hand1' | 'hand2';
 }
 
 async function loadGear(entity: MechanicalEntity, db: Db): Promise<GearSnapshot> {
   if (entity.kind === 'character') {
     const row = await db.character.findUnique({
       where: { id: entity.id },
-      select: { id: true, inventory: true },
+      select: { id: true, inventory: true, classes: true, classState: true, mechanicalState: true, deathState: true },
     });
     if (!row) throw new HttpError('Personagem não encontrado.', 404);
     return {
       items: parseJson<GearItem[]>(inventoryListSchema, row.inventory, []),
       characterId: row.id,
       creatureProfile: null,
+      maoPactuada: armaDoPacto(row)?.mao,
     };
   }
   if (entity.kind === 'creature') {
@@ -380,8 +383,11 @@ export async function resolveSpellComponents(input: {
   const blocked = await blockedComponents(entity, db);
 
   const handItems = gear.items.filter(isHeld);
-  const freeHands = Math.max(0, 2 - handItems.length);
-  const warCasterHands = freeHands === 0 && handItems.some(item => ['Arma', 'Cajado', 'Escudo'].includes(item.category)) && await entityHasWarCaster(entity, db);
+  const armaPactuadaEmpunhada = gear.maoPactuada && !handItems.some(item => item.slot === gear.maoPactuada);
+  const freeHands = Math.max(0, 2 - handItems.length - Number(Boolean(armaPactuadaEmpunhada)));
+  const warCasterHands = freeHands === 0 &&
+    (armaPactuadaEmpunhada || handItems.some(item => ['Arma', 'Cajado', 'Escudo'].includes(item.category))) &&
+    await entityHasWarCaster(entity, db);
 
   const verbal: ComponentStatus = {
     required: requirement.verbal,

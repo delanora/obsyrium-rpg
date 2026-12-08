@@ -1,4 +1,5 @@
 import { objetosEmpunhados } from './disarming-attack.js';
+import { equipamentoComArmaDoPacto } from '../shared/warlock-blade.js';
 import { aliadosParaAtaqueManobrado, oferecerMovimentoManobrado } from './maneuvering-attack.js';
 import { alvosDeAtaqueAmplo } from './sweeping-attack.js';
 import { COMANDO, REACOES_DE_RESPOSTA } from './reaction-kinds.js';
@@ -439,7 +440,7 @@ function actingCombatant(combat: CombatSourced, actor: CombatActor, id: string):
 
 function equippedLightWeapons(combatant: CombatantSourced) {
   if (!combatant.character) return [];
-  return inventoryListSchema.parse(combatant.character.inventory).filter((item) =>
+  return equipamentoComArmaDoPacto(combatant.character, inventoryListSchema.parse(combatant.character.inventory)).filter((item) =>
     isWeaponEquipped(item) && (item.slot === 'hand1' || item.slot === 'hand2') &&
     item.details.weaponType === 'melee' && item.details.properties?.includes('light'),
   );
@@ -1937,7 +1938,7 @@ export async function resolveAttack<TReaction = never>(
         attacker.character.inventory,
         [],
       );
-      const weapon = inventory.find((item) => item.id === attack.inventoryItemId);
+      const weapon = equipamentoComArmaDoPacto(attacker.character, inventory).find(item => item.id === attack.inventoryItemId);
       if (!isWeaponEquipped(weapon)) {
         throw new HttpError('Equipe a arma deste ataque para usá-lo.', 409);
       }

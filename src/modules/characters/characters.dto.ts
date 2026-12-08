@@ -18,6 +18,7 @@ import type { Character } from '@prisma/client';
 import { z } from 'zod';
 import { attackSchema, type Attack, type CombatAttack } from '../shared/attacks.js';
 import { deriveWeaponAttacks, foldWeaponName, isProficientWithWeapon } from '../shared/weapon-attacks.js';
+import { equipamentoComArmaDoPacto } from '../shared/warlock-blade.js';
 import { getWeapon } from '../shared/weapons/index.js';
 import {
   classSpellcastingLimits,
@@ -782,7 +783,7 @@ export function toCharacterDto(
     level,
     weaponProficiencies,
     weaponAttackModifiers: classAdjustments.weaponAttackModifiers,
-    inventory,
+    inventory: equipamentoComArmaDoPacto(character, inventory),
   });
 
   // CA: armadura/escudo/bônus vêm do equipamento (já sincronizado com o
@@ -1108,6 +1109,6 @@ export function characterDerivedAttacks(character: Character): CombatAttack[] {
     level: totalCharacterLevel(classEntries),
     weaponProficiencies: normalizeProficiencies(character.proficiencies).weapons,
     weaponAttackModifiers: classAdjustments.weaponAttackModifiers,
-    inventory,
+    inventory: equipamentoComArmaDoPacto(character, inventory),
   });
 }

@@ -86,6 +86,7 @@ import {
 import { parseJson } from '../shared/json.js';
 import { bardMagicalSecrets } from '../shared/spells/magical-secrets.js';
 import { warlockTome } from '../shared/warlock-tome.js';
+import { armaDoPacto } from '../shared/warlock-blade.js';
 import { trocarInvocacaoNoLevelUp } from '../shared/warlock-invocations.js';
 import {
   dedupeHotbarSlots,
@@ -1477,6 +1478,8 @@ export async function moveInventoryItem(
   const targetY = input.targetBackpackY ?? null;
   // Slot definido e não nulo equipa; caso contrário, vai para a grade da mochila.
   const equipToSlot = input.targetSlot !== undefined && input.targetSlot !== null;
+  if (equipToSlot && armaDoPacto(character)?.mao === input.targetSlot)
+    throw new HttpError('Dispense a arma do pacto antes de equipar outro item nesta mão.', 409, 'PACT_BLADE_HAND_OCCUPIED');
 
   // Item que já ocupa o destino (nunca o próprio item sendo movido).
   const occupant = equipToSlot
@@ -1512,13 +1515,15 @@ export async function moveInventoryItem(
     occupant.backpackY = previousY;
   }
 
-  const updated = await prisma.character.update({
-    where: { userId: actor.userId },
+  const movimento = await prisma.character.updateMany({
+    where: { userId: actor.userId, version: character.version },
     data: {
       inventory: inventory as unknown as Prisma.InputJsonValue,
       version: { increment: 1 },
     },
   });
+  if (!movimento.count) throw new HttpError('A ficha mudou. Atualize o inventário e tente novamente.', 409, 'CONFLICT');
+  const updated = await prisma.character.findUniqueOrThrow({ where: { id: character.id } });
 
   await publishChange(actor, updated, { inventory });
   return toSheetDto(updated, actor.username);
@@ -3998,6 +4003,9 @@ async function applyCharacterPatch(
     // PATCH do mestre deixe uma reserva apontando para quantidade inexistente.
     // Com a mecânica desligada (ou sem solicitação em andamento) não há reserva
     // efetiva e o mestre edita livremente.
+    const maoPactuada = armaDoPacto(existing)?.mao;
+    if (maoPactuada && patch.inventory.some(item => item.slot === maoPactuada))
+      throw new HttpError('Dispense a arma do pacto antes de equipar outro item nesta mão.', 409, 'PACT_BLADE_HAND_OCCUPIED');
     const reserved = await reservedQuantities(patch.inventory.map((entry) => entry.id));
     for (const [inventoryItemId, reservedQty] of reserved) {
       const entry = patch.inventory.find((item) => item.id === inventoryItemId);

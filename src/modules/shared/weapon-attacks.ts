@@ -50,6 +50,7 @@ export interface WeaponInventoryItem {
   slot: string | null;
   category: string;
   details: ItemDetails;
+  armaPactuada?: true;
 }
 
 /** Entrada do cálculo — tudo já resolvido por quem chama (DTO ou combate). */
@@ -227,7 +228,8 @@ function makeWeaponAttack(options: {
     // ter o que aplicar quando cada tipo passar a ser resolvido por si.
     extraDamages: options.weapon.details.extraDamages ?? [],
     attackBonus: options.attackBonus,
-    notes: options.notes,
+    notes: options.weapon.armaPactuada ? `${options.notes} · Arma pactuada mágica` : options.notes,
+    ...(options.weapon.armaPactuada ? { armaPactuada: true } : {}),
     finesse: properties.includes('finesse'),
     // Arremesso e distância contam como ataque à distância (sem Fúria e
     // habilitando o Ataque Furtivo).
@@ -301,7 +303,7 @@ export function deriveWeaponAttacks(input: WeaponAttackInput): CombatAttack[] {
     const twoHanded = properties.includes('two-handed');
     const thrown = properties.includes('thrown');
     const category = details.weaponCategory ?? 'simple';
-    const proficient = isProficientWithWeapon(
+    const proficient = Boolean(weapon.armaPactuada) || isProficientWithWeapon(
       input.weaponProficiencies,
       category,
       weapon.name,
@@ -400,7 +402,7 @@ export function deriveWeaponAttacks(input: WeaponAttackInput): CombatAttack[] {
       const details = secondary.details;
       const properties = details.properties ?? [];
       const choice = abilityFor('melee', properties.includes('finesse'), modifiers);
-      const proficient = isProficientWithWeapon(
+      const proficient = Boolean(secondary.armaPactuada) || isProficientWithWeapon(
         input.weaponProficiencies,
         details.weaponCategory ?? 'simple',
         secondary.name,

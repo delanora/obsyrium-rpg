@@ -7,7 +7,7 @@
 | Invocações com executor | Influência Sedutora, Rajada Agonizante, Lança Mística e Rajada Repulsiva. As três invocações de Rajada exigem o truque no aprendizado |
 | Catálogo e substituição de invocações | Opções do PHB 2014 e troca opcional ao subir um nível de Bruxo. O servidor valida os pré-requisitos do novo nível e grava a troca para reversão. Opções sem executor estão identificadas para adjudicação pelo Mestre |
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
-| Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido, com entrada no grid, turno próprio e ataque concedido. Pacto da Lâmina pendente |
+| Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido, com entrada no grid, turno próprio e ataque concedido. O Pacto da Lâmina manifesta uma arma corpo a corpo, com ataques derivados e dispensa |
 | Arcanum Místico | Escolha nos níveis 11/13/15/17, com seleção única para fichas legadas. O Mestre confirma a conjuração assistida. O servidor valida componentes, registra Concentração e consome o uso separado de cada círculo, sem gastar espaços |
 | Características dos patronos | Escudo Mental já oferece resistência psíquica. Os gatilhos e demais execuções continuam pendentes |
 
@@ -57,6 +57,20 @@ do gasto. A aprovação perde validade quando o turno muda.
 
 Voo, natação, escalada, sentidos e demais traços das formas ficam assistidos.
 O toque fora de combate e outras magias de toque aguardam integração.
+
+## Pacto da Lâmina
+
+Na ficha, em **Pacto da Lâmina**, escolha a forma corpo a corpo do catálogo e
+uma mão livre. **Manifestar arma** gasta uma Ação em combate e substitui uma
+manifestação anterior. O ataque usa a proficiência do Bruxo e as propriedades
+da forma escolhida. A arma ocupa a mão e aparece nos ataques enquanto está
+manifestada. **Dispensar arma** libera a mão sem gastar Ação. A arma desaparece
+na morte.
+
+A arma é projetada a partir do estado mecânico da ficha. O inventário
+armazena os itens físicos. Vínculo ritual de uma arma existente, separação
+física da arma e defesas condicionadas a ataques não mágicos ainda aguardam
+integração. Os ataques pactuados já carregam a identificação da origem.
 
 ## Limites do Arcanum Místico
 

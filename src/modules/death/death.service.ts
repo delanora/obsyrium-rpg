@@ -277,6 +277,11 @@ async function writeTarget(
   }
   if(patch.mechanical)await (await import('../characters/bard-performance.service.js')).interruptBardPerformance(db,target.entity,patch.mechanical);
   if (target.character && patch.death?.dead && !deathStateOf(target.character.deathState).dead) {
+    const estado = patch.mechanical ?? mechanicalStateOf(target.character.mechanicalState);
+    if (estado.armaDoPacto) {
+      delete estado.armaDoPacto;
+      patch.mechanical = estado;
+    }
     const livro = warlockTome(target.character);
     if (livro?.id) {
       const estado = normalizeClassState(data.classState ?? target.character.classState);

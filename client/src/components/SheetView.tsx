@@ -2,6 +2,7 @@ import {BardRollPrompt} from './BardRollPrompt';
 import {BardPerformancePanel} from './BardPerformancePanel';
 import { KnowYourEnemyPanel } from './KnowYourEnemyPanel';
 import { WeaponBondPanel } from './WeaponBondPanel';
+import { WarlockBladePanel } from './sections/WarlockBladePanel';
 import { BarbarianPanel } from './BarbarianPanel';
 import { MechanicalPanel } from './MechanicalPanel';
 import { useState } from 'react';
@@ -231,6 +232,9 @@ export function SheetView({
           <BardRollPrompt character={character} masterView={masterView}/>
           {character.activeFeatures.some(feature => feature.id === 'weapon-bond') &&
             <WeaponBondPanel key={character.id} id={character.id} version={character.version} master={masterView} />}
+          {(!readOnly || masterView) && character.classes.some(entry => entry.classKey === 'warlock' && entry.level >= 3) &&
+            character.classState.choices['pact-boon']?.includes('blade') &&
+            <WarlockBladePanel key={character.id} fichaId={character.id} version={character.version} mestre={masterView} />}
           {character.activeFeatures.some(feature => feature.id === 'know-your-enemy') &&
             <KnowYourEnemyPanel key={character.id} characterId={character.id} master={masterView} />}
           {character.classes.some(entry=>entry.classKey==='bard')?<BardPerformancePanel character={character} onUpdated={onBardicInspirationUpdated} master={masterView} refreshKey={deathRefreshKey}/>:null}
