@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { attackSchema, type Attack, type CombatAttack } from '../shared/attacks.js';
 import { deriveWeaponAttacks, foldWeaponName, isProficientWithWeapon } from '../shared/weapon-attacks.js';
 import { equipamentoComArmaDoPacto } from '../shared/warlock-blade.js';
+import { invocacoesConhecidas } from '../shared/warlock-invocations.js';
 import { getWeapon } from '../shared/weapons/index.js';
 import {
   classSpellcastingLimits,
@@ -784,6 +785,7 @@ export function toCharacterDto(
     weaponProficiencies,
     weaponAttackModifiers: classAdjustments.weaponAttackModifiers,
     inventory: equipamentoComArmaDoPacto(character, inventory),
+    sorvedouroDeVida: invocacoesConhecidas(character).has('lifedrinker'),
   });
 
   // CA: armadura/escudo/bônus vêm do equipamento (já sincronizado com o
@@ -1110,5 +1112,6 @@ export function characterDerivedAttacks(character: Character): CombatAttack[] {
     weaponProficiencies: normalizeProficiencies(character.proficiencies).weapons,
     weaponAttackModifiers: classAdjustments.weaponAttackModifiers,
     inventory: equipamentoComArmaDoPacto(character, inventory),
+    sorvedouroDeVida: invocacoesConhecidas(character).has('lifedrinker'),
   });
 }

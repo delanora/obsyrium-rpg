@@ -338,7 +338,9 @@ export function CombatActionPanel({
   const ammoMissing = Boolean(ammoType) && ammoTotal === 0;
 
   const economy = attacker?.turnEconomy;
-  const continuation = economy?.attackAction && economy.attackAction.attacksMade < economy.attackAction.attacksAllowed ? economy.attackAction.attackActionId : undefined;
+  const ataqueEmCurso = economy?.attackAction;
+  const continuation = ataqueEmCurso && ataqueEmCurso.attacksMade < ataqueEmCurso.attacksAllowed &&
+    (!ataqueEmCurso.laminaSedenta || selectedAttack?.armaPactuada) ? ataqueEmCurso.attackActionId : undefined;
   const offhand = attackId.startsWith('offhand:');
   const executingPrepared = prepared && hasReady;
   const manobra = fighterManeuver ?? manobraLocal;

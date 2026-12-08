@@ -352,6 +352,7 @@ export interface Damage {
 }
 
 export interface Attack {
+  armaPactuada?: true;
   /** Alcance corpo a corpo explícito, em pés; apresentação em metros. */
   reachFeet?: number;
   id: string;
@@ -2124,7 +2125,7 @@ export interface TurnEconomy {
   movementUsed: number;
   movementDashCount?: number;
   movementOverrideBudget: number | null;
-  attackAction: { attackActionId: string; attacksMade: number; attacksAllowed: number } | null;
+  attackAction: { attackActionId: string; attacksMade: number; attacksAllowed: number; laminaSedenta?: true } | null;
   lightWeaponsAttacked: string[];
   ready: { trigger: string; intent: string } | null;
   /** Esquiva (Dodge) ativa até o início do próprio próximo turno. */

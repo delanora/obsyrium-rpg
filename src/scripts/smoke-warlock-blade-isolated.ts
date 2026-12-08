@@ -85,6 +85,14 @@ try {
   assert.equal((await requisicao(bruxo.token, rota, { ...await versoes(), acao: 'dispensar' })).status, 200);
   assert.ok(!characterDerivedAttacks(await ficha()).some(item => item.armaPactuada));
 
+  await prisma.character.update({ where: { id: original.id }, data: {
+    charisma: 8,
+    classes: [{ classKey: 'warlock', level: 12, subclass: 'fiend' }],
+    classState: { choices: {
+      'pact-boon': ['blade'], 'eldritch-invocations-5': ['thirsting-blade'], 'eldritch-invocations-12': ['lifedrinker'],
+    } },
+    version: { increment: 1 },
+  } });
   const combate = await prisma.combat.create({ data: {
     status: 'ACTIVE', turnSequence: 1, currentIndex: 1,
     spatialConfig: { mode: 'grid-2d', widthFeet: 40, heightFeet: 30, cellSizeFeet: 5 },
@@ -111,10 +119,27 @@ try {
   assert.equal(mechanicalStateOf((await ficha()).mechanicalState).armaDoPacto?.id, primeira);
   assert.equal((await requisicao(bruxo.token, '/combat/next-turn', await operacao())).status, 200);
   assert.equal((await requisicao(outro.token, '/combat/next-turn', await operacao())).status, 200);
+  const ataques = characterDerivedAttacks(await ficha());
+  assert.deepEqual(ataques.find(item => item.armaPactuada)?.extraDamages, [
+    { count: 0, sides: 0, bonus: 1, type: 'Necrótico' },
+  ]);
+  assert.ok(!ataques.find(item => item.id === 'unarmed')?.extraDamages?.length);
   const resultado = await requisicao(bruxo.token, '/combat/attack', {
     ...await operacao(), attackerCombatantId: unidade.id, targetCombatantId: destino.id, attackId: `weapon:pacto:${primeira}`,
   });
   assert.equal(resultado.status, 200, JSON.stringify(resultado.dados));
+  const acao = (await economia()).attackAction;
+  assert.equal(acao?.attacksAllowed, 2);
+  assert.equal(acao?.laminaSedenta, true);
+  const continuacao = async (attackId: string) => requisicao(bruxo.token, '/combat/attack', {
+    ...await operacao(), attackerCombatantId: unidade.id, targetCombatantId: destino.id, attackId,
+    attackActionId: acao?.attackActionId,
+  });
+  assert.equal((await continuacao('unarmed')).dados.error, 'THIRSTING_BLADE_REQUIRED');
+  assert.equal((await continuacao(`weapon:pacto:${primeira}`)).status, 200);
+  assert.equal((await economia()).attackAction?.attacksMade, 2);
+  assert.equal((await economia()).actionsUsed, 1);
+  assert.equal((await continuacao(`weapon:pacto:${primeira}`)).status, 409);
   assert.equal((await requisicao(mestre.token, '/combat/hp', {
     combatantId: unidade.id, mode: 'damage', amount: 100,
   })).status, 200);

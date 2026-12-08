@@ -62,6 +62,7 @@ export interface WeaponAttackInput {
   /** Lista de proficiências de ARMA (texto), ex.: ['Armas simples', 'Adagas']. */
   weaponProficiencies: readonly string[];
   weaponAttackModifiers?: ClassAdjustments['weaponAttackModifiers'];
+  sorvedouroDeVida?: boolean;
   inventory: readonly WeaponInventoryItem[];
 }
 
@@ -434,5 +435,9 @@ export function deriveWeaponAttacks(input: WeaponAttackInput): CombatAttack[] {
 
   attacks.push(unarmedAttack(modifiers.strength, proficiency));
 
-  return attacks;
+  if (!input.sorvedouroDeVida) return attacks;
+  return attacks.map(ataque => ataque.armaPactuada ? {
+    ...ataque,
+    extraDamages: [...(ataque.extraDamages ?? []), { count: 0, sides: 0, bonus: Math.max(1, modifiers.charisma), type: 'Necrótico' }],
+  } : ataque);
 }

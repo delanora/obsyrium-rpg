@@ -1,5 +1,6 @@
 import { objetosEmpunhados } from './disarming-attack.js';
 import { equipamentoComArmaDoPacto } from '../shared/warlock-blade.js';
+import { invocacoesConhecidas } from '../shared/warlock-invocations.js';
 import { aliadosParaAtaqueManobrado, oferecerMovimentoManobrado } from './maneuvering-attack.js';
 import { alvosDeAtaqueAmplo } from './sweeping-attack.js';
 import { COMANDO, REACOES_DE_RESPOSTA } from './reaction-kinds.js';
@@ -1893,7 +1894,9 @@ export async function resolveAttack<TReaction = never>(
         spendEconomy(economy, 'bonus-action');
       } else {
         const limit = attacker.character ? deriveAttackActionLimit(normalizeClassEntries(attacker.character.classes)) : 1;
-        recordAttack(economy, limit, randomUUID(), input.attackActionId);
+        const laminaSedenta = Boolean(attack.armaPactuada && attacker.character &&
+          invocacoesConhecidas(attacker.character).has('thirsting-blade'));
+        recordAttack(economy, limit, randomUUID(), input.attackActionId, laminaSedenta);
         if (attack.inventoryItemId && isLightEquippedWeapon(attacker, attack.inventoryItemId)) {
           economy.lightWeaponsAttacked = [...new Set([...economy.lightWeaponsAttacked, attack.inventoryItemId])];
         }

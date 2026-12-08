@@ -1,11 +1,24 @@
 import { HttpError } from '../../lib/http-error.js';
-import { featureChoiceInfo, getClassDefinition } from './classes/index.js';
+import { featureChoiceInfo, getClassDefinition, getMulticlassFeatures, normalizeClassEntries, normalizeClassState } from './classes/index.js';
 
 type Escolhas = Record<string, string[]>;
 type Troca = { anterior: string; nova: string };
 
 const bruxo = () => getClassDefinition('warlock')!;
 const eInvocacao = (id: string) => id === 'eldritch-invocations' || /^eldritch-invocations-(5|7|9|12|15|18)$/.test(id);
+
+/** Considera somente concessões e pré-requisitos vigentes. */
+export function invocacoesConhecidas(ficha: { classes: unknown; classState: unknown }) {
+  const classes = normalizeClassEntries(ficha.classes);
+  const nivel = classes.find(classe => classe.classKey === 'warlock')?.level ?? 0;
+  const { choices } = normalizeClassState(ficha.classState);
+  return new Set(getMulticlassFeatures(classes)
+    .filter(feature => feature.classKey === 'warlock' && eInvocacao(feature.id))
+    .flatMap(feature => (feature.choice?.options ?? []).filter(opcao =>
+      choices[feature.id]?.includes(opcao.key) && (opcao.requiresLevel ?? 0) <= nivel &&
+      (!opcao.requiresPact || choices['pact-boon']?.includes(opcao.requiresPact)),
+    ).map(opcao => opcao.key)));
+}
 
 export function concessoesDeInvocacao(nivel: number, escolhas: Escolhas) {
   return bruxo().features.filter(caracteristica => caracteristica.level < nivel &&

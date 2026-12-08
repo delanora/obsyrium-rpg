@@ -4,7 +4,7 @@
 |---|---|
 | Classe base | Magia de Pacto e Mestre Místico. Recuperação de espaços e recibo de Mestre Místico gravados na mesma transação |
 | Rajada Mística | Ataques independentes por raio, com 1–4 raios pelo nível total. O plano de alvos admite repetição e fica gravado com a ordem da conjuração |
-| Invocações com executor | Influência Sedutora, Rajada Agonizante, Lança Mística e Rajada Repulsiva. As três invocações de Rajada exigem o truque no aprendizado |
+| Invocações com executor | Influência Sedutora, Rajada Agonizante, Lança Mística, Rajada Repulsiva, Lâmina Sedenta e Sorvedouro de Vida. As invocações de Rajada exigem o truque no aprendizado |
 | Catálogo e substituição de invocações | Opções do PHB 2014 e troca opcional ao subir um nível de Bruxo. O servidor valida os pré-requisitos do novo nível e grava a troca para reversão. Opções sem executor estão identificadas para adjudicação pelo Mestre |
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
 | Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido, com entrada no grid, turno próprio e ataque concedido. O Pacto da Lâmina manifesta uma arma corpo a corpo, com ataques derivados e dispensa |
@@ -66,6 +66,11 @@ manifestação anterior. O ataque usa a proficiência do Bruxo e as propriedades
 da forma escolhida. A arma ocupa a mão e aparece nos ataques enquanto está
 manifestada. **Dispensar arma** libera a mão sem gastar Ação. A arma desaparece
 na morte.
+
+**Lâmina Sedenta** permite dois ataques na mesma Ação, ambos com a arma do
+pacto. Se outra classe já concede Ataque Extra, vale o limite existente. Em
+cada acerto com a arma pactuada, **Sorvedouro de Vida** soma uma parcela fixa
+de dano necrótico igual ao modificador de Carisma, com mínimo de 1.
 
 A arma é projetada a partir do estado mecânico da ficha. O inventário
 armazena os itens físicos. Vínculo ritual de uma arma existente, separação

@@ -25,6 +25,7 @@ const attackActionSchema = z.object({
   attackActionId: z.string(),
   attacksMade: z.number().int().nonnegative(),
   attacksAllowed: z.number().int().positive(),
+  laminaSedenta: z.literal(true).optional(),
 });
 export const turnEconomySchema = z.object({
   attacksAttempted: z.number().int().nonnegative().default(0),
@@ -115,20 +116,26 @@ export function moveDistance(state: TurnEconomy, distance: number): void {
 }
 
 export function recordAttack(
-  state: TurnEconomy, limit: number, actionId: string, previousActionId?: string,
+  state: TurnEconomy, limit: number, actionId: string, previousActionId?: string, laminaSedenta = false,
 ): void {
+  const limiteEfetivo = laminaSedenta ? Math.max(limit, 2) : limit;
   if (previousActionId) {
     const action = state.attackAction;
     if (!action || action.attackActionId !== previousActionId) {
       throw new HttpError('Attack Action não corresponde ao turno atual.', 409, 'CONFLICT');
     }
+    if (action.laminaSedenta && !laminaSedenta) {
+      throw new HttpError('O ataque de Lâmina Sedenta exige a sua arma do pacto.', 409, 'THIRSTING_BLADE_REQUIRED');
+    }
     // Mudança estrutural da ficha não autoriza continuar usando um limite antigo.
-    action.attacksAllowed = limit;
-    if (action.attacksMade >= limit) throw new HttpError('Limite de ataques desta Ação atingido.', 409, 'CONFLICT');
+    // Um primeiro ataque com outra arma não pode receber o ataque extra da invocação.
+    action.attacksAllowed = action.laminaSedenta ? limiteEfetivo : limit;
+    if (action.attacksMade >= action.attacksAllowed) throw new HttpError('Limite de ataques desta Ação atingido.', 409, 'CONFLICT');
     action.attacksMade += 1;
   } else {
     spendEconomy(state, 'action');
-    state.attackAction = { attackActionId: actionId, attacksMade: 1, attacksAllowed: limit };
+    state.attackAction = { attackActionId: actionId, attacksMade: 1, attacksAllowed: limiteEfetivo,
+      ...(laminaSedenta && limit < 2 ? { laminaSedenta: true } : {}) };
   }
 }
 

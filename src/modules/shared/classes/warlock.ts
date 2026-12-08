@@ -107,7 +107,6 @@ const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
       'Ao usar a ação de Ataque, você ataca duas vezes com a sua arma de pacto em vez de uma.',
     requiresLevel: 5,
     requiresPact: 'blade',
-    // TODO(Fase 8): ataque extra no motor de combate.
   },
   {
     key: 'lifedrinker',
@@ -116,7 +115,6 @@ const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
       'Quando acertar uma criatura com a sua arma de pacto, ela sofre dano necrótico extra igual ao seu modificador de Carisma (mínimo 1).',
     requiresLevel: 12,
     requiresPact: 'blade',
-    // TODO(Fase 8): dano extra por ataque no motor de combate.
   },
   {
     key: 'voice-of-the-chain-master',
@@ -164,7 +162,9 @@ const ELDRITCH_INVOCATION_OPTIONS: FeatureChoiceOption[] = [
   conjuracaoPorInvocacao('whispers-of-the-grave', 'Sussurros da Sepultura', 'Conjure Falar com os Mortos à vontade, sem gastar espaço de magia.', 9),
 ];
 
-const invocacoesImplementadas = new Set(['agonizing-blast', 'beguiling-influence', 'eldritch-spear', 'repelling-blast']);
+const invocacoesImplementadas = new Set([
+  'agonizing-blast', 'beguiling-influence', 'eldritch-spear', 'repelling-blast', 'thirsting-blade', 'lifedrinker',
+]);
 
 /** Recurso de 1 uso por descanso (as características de patrono, em geral). */
 function restResource(id: string, name: string, recharge: 'short' | 'long' = 'short') {
