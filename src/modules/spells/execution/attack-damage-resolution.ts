@@ -521,6 +521,10 @@ export async function resolveAttackDamageSpell(
         })),
         publications,
       });
+      if (damage.reflexo) {
+        if (damage.reflexo.morteAlterada) deathTargets.push(damage.reflexo.alvo);
+        affectedEffects.push(...damage.reflexo.efeitosEncerrados);
+      }
       damageSnapshot = {
         eventId,
         components: rolled.map((component, componentIndex) => ({

@@ -9,7 +9,7 @@
 | Patronos | As listas expandidas de Arquifada, Corruptor e Grande Antigo oferecem aprendizado, dentro do limite normal do Bruxo. Uma escolha antiga fora da lista continua visível, mas requer correção no repertório para ser conjurável |
 | Dádivas | O Pacto do Grimório concede três truques pelo Livro das Sombras. O Pacto da Corrente registra um familiar por ritual assistido, com entrada no grid, turno próprio e ataque concedido. O Pacto da Lâmina manifesta uma arma corpo a corpo, com ataques derivados e dispensa |
 | Arcanum Místico | Escolha nos níveis 11/13/15/17, com seleção única para fichas legadas. O Mestre confirma a conjuração assistida. O servidor valida componentes, registra Concentração e consome o uso separado de cada círculo, sem gastar espaços |
-| Características dos patronos | Presença Feérica, Bênção do Um Sombrio em combate, imunidade a Enfeitiçado das Defesas Sedutoras e resistência psíquica de Escudo Mental. A reação de Defesas Sedutoras e a reflexão de Escudo Mental estão pendentes |
+| Características dos patronos | Presença Feérica, Bênção do Um Sombrio em combate, imunidade a Enfeitiçado das Defesas Sedutoras e resistência e reflexo psíquico de Escudo Mental. A reação de Defesas Sedutoras está pendente |
 
 ## Patronos em combate
 
@@ -22,6 +22,13 @@ sob adjudicação do Mestre.
 No nível 10, a **Arquifada** bloqueia novas aplicações de Enfeitiçado, por
 efeito, salvaguarda de área ou ação manual do Mestre. A reação que devolve
 o encanto aguarda integração.
+
+No nível 10, o **Grande Antigo** resiste a dano psíquico e reflete contra
+a criatura de origem o valor psíquico que recebeu após as próprias defesas.
+As defesas da origem também se aplicam. O mesmo dano pode refletir uma vez.
+Ajustes manuais sem criatura de origem ficam sob adjudicação do Mestre.
+O smoke confirmou os PV dos dois Bruxos com Escudo Mental, incluindo PV
+temporários, dano misto e dano sem origem.
 
 **Presença Feérica** fica na ficha e na Hotbar da Arquifada. Escolha
 Enfeitiçado ou Amedrontado e a direção do cubo de 3 m. O servidor calcula
@@ -99,6 +106,22 @@ armazena os itens físicos. Vínculo ritual de uma arma existente, separação
 física da arma e defesas condicionadas a ataques não mágicos ainda aguardam
 integração. Os ataques pactuados já carregam a identificação da origem.
 
+## Decisões de implementação registradas
+
+- O catálogo de armas e cajados permite marcar arma mágica e arma senciente.
+  A elegibilidade do vínculo da Lâmina deve consultar essas marcações e
+  excluir artefatos e armas sencientes. O vínculo ritual ainda está pendente.
+- Telepatia e sentidos emprestados serão narrados na mesa. O servidor deve
+  validar os requisitos verificáveis, com adjudicação do Mestre para fatos
+  que a cena não representa.
+- No Delírio Sombrio, o servidor deve aplicar Enfeitiçado ou Amedrontado,
+  controlar a Concentração e encerrar o efeito quando o alvo sofrer dano.
+  O Mestre descreve o que o alvo percebe.
+- Em Arremessar pelo Inferno, a criatura fica fora do tabuleiro e sem agir
+  enquanto estiver ausente. A iniciativa é preservada. No fim do turno seguinte
+  do Bruxo, o alvo retorna automaticamente ao espaço original ou ao livre
+  mais próximo.
+
 ## Limites do Arcanum Místico
 
 O Mestre adjudica os efeitos específicos da magia. Ações e Ações Bônus
@@ -131,7 +154,19 @@ confirmar uma hora de cerimônia e emitir uma nova cópia com as mesmas escolhas
 O vínculo anterior perde a validade. Quando o Mestre confirma a morte, o
 livro se desfaz em cinzas na mesma escrita do ciclo de morte. Voltar à vida
 preserva as escolhas, mas exige outra cerimônia para recuperar o livro.
-A invocação Livro dos Segredos Antigos continua pendente.
+**Livro dos Segredos Antigos** acrescenta dois rituais de primeiro círculo
+de quaisquer classes. O Mestre pode registrar uma cópia após confirmar a
+fonte escrita e duas horas por círculo. O servidor cobra 50 PO por círculo,
+em peças de ouro, e limita a cópia à metade do nível de Bruxo arredondada
+para cima. A nova cópia do livro recupera os dois rituais iniciais e todos
+os rituais copiados. Com o livro em mãos, os rituais inscritos usam o fluxo
+de Concentração e componentes compartilhado, sem gastar espaço de magia.
+A conclusão e os efeitos próprios da magia ficam sob decisão do Mestre.
+
+O smoke descartável cobriu escolha inválida, permissões, círculo máximo,
+consumo único em cópia concorrente, conjuração sem espaço e restauração de
+todos os rituais após reposição. Chromium com API simulada conferiu a escolha
+dos rituais e a confirmação de tempo e custo pelo Mestre.
 
 ## Rajada Repulsiva
 

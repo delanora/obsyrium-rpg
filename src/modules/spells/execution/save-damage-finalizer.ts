@@ -350,6 +350,12 @@ export async function finalizeSaveDamageCast(
       publications,
     });
 
+    if (damage.reflexo) {
+      if (damage.reflexo.morteAlterada) deathTargets.push(damage.reflexo.alvo);
+      concentrationChanged ||= damage.reflexo.concentracaoAlterada;
+      affectedEffects.push(...damage.reflexo.efeitosEncerrados);
+    }
+
     let concentration = false;
     if (damage.finalDamage > 0 && damage.hpAfter !== null) {
       // Ciclo de morte: só personagem (criatura solta não abre Death Saves).

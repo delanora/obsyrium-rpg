@@ -15,6 +15,7 @@ import {
   type ClassAdjustments,
 } from '../shared/classes.js';
 import type { AbilityKey } from '../shared/dnd5e.js';
+import type { ReflexoEscudoMental } from './warlock-thought-shield.js';
 import type { DamageComponentPayload } from '../../realtime/events.js';
 
 /**
@@ -75,6 +76,7 @@ export interface DamageResolutionResult {
   rawDamage: number;
   finalDamage: number;
   components: ResolvedDamageComponent[];
+  reflexo?: ReflexoEscudoMental;
   hpBefore: number | null;
   hpAfter: number | null;
   hpMax: number | null;
@@ -347,6 +349,7 @@ export interface DamageResolutionInput {
   target: DamageResolutionTarget;
   components: DamageResolutionComponent[];
   publications?: Set<string>;
+  reflexoEscudoMental?: true;
 }
 
 /**
@@ -386,9 +389,13 @@ export async function resolveDamage(
     await openBarbarianRetaliation(db, input.target.character.id, input.source.entity, input.eventId);
   }
 
+  const reflexo = hp && input.target.character && input.source.entity && !input.reflexoEscudoMental
+    ? await (await import('./warlock-thought-shield.js')).refletirEscudoMental(db, input, components)
+    : undefined;
   return {
     eventId: input.eventId,
     source: input.source,
+    ...(reflexo ? { reflexo } : {}),
     rawDamage,
     finalDamage,
     components,

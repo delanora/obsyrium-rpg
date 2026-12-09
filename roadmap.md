@@ -215,7 +215,7 @@
 |---|---|---|
 | Bárbaro | 🟣 Níveis 1–20 e subclasses publicados | Aceite manual |
 | **Bardo** | 🟣 Base e extensões publicadas no escopo funcional validado | **Aceite manual** |
-| Bruxo | 🟡 Magia de Pacto, Arcanum e 19 magias de invocação assistidas, incluindo Correntes de Cárcere com limite por alvo. Invocações de Rajada e da Lâmina, catálogo e troca no Level Up, Livro das Sombras com rituais de Segredos Antigos preservados na reposição, Pacto da Corrente com familiar no grid e toque com Curar Ferimentos, manifestação e dispensa do Pacto da Lâmina. Patronos com listas expandidas, Presença Feérica, Bênção do Corruptor, imunidade a encanto da Arquifada e resistência psíquica do Grande Antigo | Vínculo e separação da Lâmina, defesa contra dano não mágico, ampliação do toque, demais invocações e características dos patronos |
+| Bruxo | 🟡 Magia de Pacto, Arcanum e 19 magias de invocação assistidas, incluindo Correntes de Cárcere com limite por alvo. Invocações de Rajada e da Lâmina, catálogo e troca no Level Up, Livro das Sombras com rituais de Segredos Antigos preservados na reposição, Pacto da Corrente com familiar no grid e toque com Curar Ferimentos, manifestação e dispensa do Pacto da Lâmina. Patronos com listas expandidas, Presença Feérica, Bênção do Corruptor, imunidade a encanto da Arquifada e resistência e reflexo psíquico único do Grande Antigo. Catálogo com marcação de armas mágicas e sencientes | Vínculo e separação da Lâmina, defesa contra dano não mágico, ampliação do toque, demais invocações e características dos patronos |
 | Clérigo | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Druida | 🟡 Cobertura a auditar | Fechamento mecânico |
 | Feiticeiro | 🟡 Cobertura a auditar | Fechamento mecânico |

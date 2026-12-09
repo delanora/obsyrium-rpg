@@ -44,6 +44,25 @@ try {
   }
   const corruptor = await personagem('fiend', 3, 2);
   const arquifada = await personagem('archfey', 10);
+  const receptor = await personagem('great-old-one', 10, 2);
+  const emissor = await personagem('great-old-one', 10);
+  const leitura = (id: string) => prisma.character.findUniqueOrThrow({ where: { id } });
+  const reflexo = await prisma.$transaction(async db => resolveDamage(db, {
+    eventId: randomUUID(),
+    source: { kind: 'spell', entity: { kind: 'character', id: emissor.id } },
+    target: await damageTargetOf(db, { kind: 'character', id: receptor.id }),
+    components: [{ type: 'Psíquico', rawAmount: 12 }, { type: 'Fogo', rawAmount: 2 }],
+  }));
+  assert.equal(reflexo.finalDamage, 8);
+  assert.deepEqual(reflexo.reflexo?.alvo, { kind: 'character', id: emissor.id });
+  assert.equal((await leitura(receptor.id)).hpCurrent, 19, 'O primeiro alvo sofre apenas o dano original');
+  assert.equal((await leitura(emissor.id)).hpCurrent, 22, 'O reflexo usa o dano psíquico recebido e respeita a resistência da origem');
+  const semOrigem = await prisma.$transaction(async db => resolveDamage(db, {
+    eventId: randomUUID(), source: { kind: 'manual' },
+    target: await damageTargetOf(db, { kind: 'character', id: receptor.id }),
+    components: [{ type: 'Psíquico', rawAmount: 4 }],
+  }));
+  assert.equal(semOrigem.reflexo, undefined);
   const abaixoDoMinimo = await personagem('archfey', 9);
   const combate = await prisma.combat.create({ data: {
     status: 'ACTIVE', turnSequence: 1, currentIndex: 0,
@@ -146,7 +165,7 @@ try {
   assert.deepEqual((await expirar()).efeitos, [{ kind: 'character', id: abaixoDoMinimo.id }]);
   assert.equal((await prisma.effectInstance.findUniqueOrThrow({ where: { id: idEfeito } })).status, 'ended');
   console.log('Presença Feérica: cubo de 3 m, salvaguarda, CD, consumo único e fim no próximo turno aprovados.');
-  console.log('Patronos: Bênção num alvo hostil a 0 PV e imunidade a Enfeitiçado por rota manual e efeitos aprovadas.');
+  console.log('Patronos: Bênção num alvo hostil a 0 PV e imunidade a Enfeitiçado e reflexo único com resistência psíquica aprovados.');
 } finally {
   await prisma.pendingEffectSave.deleteMany({ where: { casterEntityId: { in: fichas } } });
   await prisma.effectInstance.deleteMany({ where: { sourceEntityId: { in: fichas } } });

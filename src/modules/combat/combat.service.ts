@@ -2181,6 +2181,11 @@ export async function resolveAttack<TReaction = never>(
     async function aplicarConsequenciasDoDano(
       dano: Awaited<ReturnType<typeof resolveDamage>>, destino: CombatantSourced, critico: boolean,
     ) {
+      if (dano.reflexo) {
+        if (dano.reflexo.morteAlterada) deathTargets.push(dano.reflexo.alvo);
+        if (dano.reflexo.concentracaoAlterada) concentrationTargets.push(dano.reflexo.alvo);
+        effectTargets.push(...dano.reflexo.efeitosEncerrados);
+      }
       if (dano.finalDamage <= 0 || dano.hpAfter === null) return;
       const entidade = deathEntityOf(destino);
       const morte = await applyDamageConsequences(entidade, {
