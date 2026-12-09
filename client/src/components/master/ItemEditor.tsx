@@ -406,6 +406,14 @@ function CategoryFields({
       {/* Perfil da arma — vínculo PHB, uso, categoria e alcance juntos. */}
       <div className="item-editor-subblock">
         <h4 className="item-editor-subtitle">Perfil da arma</h4>
+        <label className="field">
+          <span><input type="checkbox" checked={details.armaMagica === true}
+            onChange={evento => onPatchDetails({ armaMagica: evento.target.checked })} /> Arma mágica</span>
+        </label>
+        <label className="field">
+          <span><input type="checkbox" checked={details.armaSenciente === true}
+            onChange={evento => onPatchDetails({ armaSenciente: evento.target.checked })} /> Arma senciente</span>
+        </label>
         <div className="grid item-editor-profile">
           <label className="field item-editor-phb">
             <span>Arma do PHB</span>

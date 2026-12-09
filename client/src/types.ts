@@ -103,6 +103,8 @@ export interface ItemDetails {
   damageBonus?: number;
   /** Arma corpo a corpo ('melee') ou à distância ('ranged'). */
   weaponType?: WeaponType;
+  armaMagica?: boolean;
+  armaSenciente?: boolean;
   /** Arma simples ('simple') ou marcial ('martial'). */
   weaponCategory?: WeaponCategory;
   /** Tipo de munição consumido (exige a propriedade 'ammunition'). */

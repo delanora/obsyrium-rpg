@@ -177,6 +177,8 @@ export const itemDetailsSchema = z
     // Arma / Cajado — uso e propriedades (PHB)
     /** Corpo a corpo ou à distância (padrão 'melee' na categoria Arma). */
     weaponType: z.enum(WEAPON_TYPES).optional(),
+    armaMagica: z.boolean().optional(),
+    armaSenciente: z.boolean().optional(),
     /** Simples ou marcial (padrão 'simple'). */
     weaponCategory: z.enum(WEAPON_CATEGORIES).optional(),
     /** Propriedades do PHB marcadas pelo mestre. */
@@ -381,6 +383,8 @@ const DETAIL_KEYS: Record<ItemCategory, (keyof ItemDetails)[]> = {
     'attackBonus',
     'damageBonus',
     'weaponType',
+    'armaMagica',
+    'armaSenciente',
     'weaponCategory',
     'properties',
     'ammoType',
@@ -398,6 +402,8 @@ const DETAIL_KEYS: Record<ItemCategory, (keyof ItemDetails)[]> = {
     'attackBonus',
     'damageBonus',
     'weaponType',
+    'armaMagica',
+    'armaSenciente',
     'weaponCategory',
     'properties',
     'ammoType',
