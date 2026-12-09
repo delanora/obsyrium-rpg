@@ -9,6 +9,7 @@ import {
   mechanicalStateOf,
   deriveConditionEffects,
 } from "../shared/conditions.js";
+import { segredosAntigos } from "../shared/warlock-tome.js";
 import { getSpell } from "../shared/spells/index.js";
 import { loadRepertoire } from "../spells/execution/spell-repertoire.service.js";
 import {
@@ -39,7 +40,7 @@ import { appendCombatJournal } from "../combat/combat-journal.js";
 import { assertNoPendingWeapon } from "../combat/weapon-inspiration.js";
 import { toSheetDto } from "./characters.service.js";
 type Actor = { userId: string; username: string; role: "MASTER" | "PLAYER" };
-type FonteRitual = "bard" | "warlock";
+type FonteRitual = "bard" | "warlock" | "tome";
 export const bardRitualSchema = z
   .object({
     expectedVersion: z.number().int().nonnegative(),
@@ -81,6 +82,15 @@ async function knownRitual(
       throw new HttpError("Escolha Encontrar Familiar pelo Pacto da Corrente.", 409, "WARLOCK_RITUAL_UNAVAILABLE");
     }
     return { spell: getSpell(spellId)!, source: { kind: "class" as const, id: "warlock", label: "Bruxo", ability: "charisma" as const } };
+  }
+  if (fonte === "tome") {
+    const bruxo = await db.character.findUniqueOrThrow({where:{id},select:{classes:true,classState:true,inventory:true}});
+    const segredos = segredosAntigos(bruxo);
+    const spell = segredos?.conhecidos.find(magia => magia.id === spellId);
+    if (!segredos?.presente || !spell) {
+      throw new HttpError("Escolha um ritual inscrito no seu Livro das Sombras.", 409, "TOME_RITUAL_UNAVAILABLE");
+    }
+    return { spell, source: { kind: "class" as const, id: "warlock", label: "Bruxo", ability: "charisma" as const } };
   }
   const book = await loadRepertoire({ kind: "character", id }, db),
     view = book.views.find(
@@ -137,6 +147,29 @@ function temPactoDaCorrente(row: { classes: unknown; classState: unknown }): boo
   const bruxo = normalizeClassEntries(row.classes).find(classe => classe.classKey === "warlock");
   return !!bruxo && bruxo.level >= 3 &&
     normalizeClassState(row.classState).choices["pact-boon"]?.includes("chain") === true;
+}
+
+export async function rituaisDoGrimorioOptions(actor: Actor, targetId?: string) {
+  if (targetId && actor.role !== "MASTER") throw new HttpError("Somente o Mestre administra outra ficha.", 403, "FORBIDDEN");
+  const ficha = await prisma.character.findUnique({ where: targetId ? { id: targetId } : { userId: actor.userId } });
+  const segredos = ficha && segredosAntigos(ficha);
+  if (!ficha || !segredos) throw new HttpError("Livro dos Segredos Antigos indisponível.", 404, "FEATURE_NOT_AVAILABLE");
+  const estado = mechanicalStateOf(ficha.mechanicalState);
+  const ritual = bardStateOf(estado.bard).ritual;
+  const magia = ritual?.fonte === "tome" ? getSpell(ritual.spellId) : null;
+  const entidade = await loadEntity({ kind: "character", id: ficha.id });
+  return {
+    version: ficha.version,
+    combatVersion: entidade.combat?.version ?? null,
+    known: (segredos.presente ? segredos.conhecidos : []).map(magia => ({
+      id: magia.id, name: magia.namePt, castingTime: magia.castingTime, description: magia.description,
+    })),
+    current: ritual && magia ? {
+      ...ritual, name: magia.namePt, requiredTurns: ritualRequiredTurns(magia),
+      interrupted: ritual.status === "casting" &&
+        (!segredos.presente || estado.concentration?.sourceId !== `tome:ritual:${ritual.id}`),
+    } : null,
+  };
 }
 
 export async function pactoDaCorrenteOptions(actor: Actor, targetId?: string) {
@@ -273,7 +306,7 @@ export async function useBardRitual(
           409,
           "FEATURE_INCAPACITATED",
         );
-      if (fonte === "warlock" && barbarianProfile(row).rage)
+      if (fonte !== "bard" && barbarianProfile(row).rage)
         throw new HttpError("Não é possível conjurar durante a Fúria.", 409, "SPELL_RAGING");
     }
     if (input.action === "start") {
@@ -319,7 +352,8 @@ export async function useBardRitual(
         steps: turn ? 1 : 0,
         combatId: loaded.combat?.id ?? null,
         lastSequence: turn?.turnSequence ?? -1,
-        ...(fonte === "warlock" ? { fonte, formaFamiliar: input.formaFamiliar, naturezaFamiliar: input.naturezaFamiliar } : {}),
+        ...(fonte !== "bard" ? { fonte } : {}),
+        ...(fonte === "warlock" ? { formaFamiliar: input.formaFamiliar, naturezaFamiliar: input.naturezaFamiliar } : {}),
         ...(input.espacoFamiliar ? { espacoFamiliar: input.espacoFamiliar } : {}),
       };
       state.concentration = {

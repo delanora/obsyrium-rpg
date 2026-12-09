@@ -913,6 +913,27 @@ charactersRouter.get('/:id/features/warlock/ritual', authenticate, requireRole('
 charactersRouter.post('/me/features/warlock/ritual', authenticate, alterarPactoDaCorrente);
 charactersRouter.post('/:id/features/warlock/ritual', authenticate, requireRole('MASTER'), alterarPactoDaCorrente);
 
+async function verRituaisDoGrimorio(req: Request, res: Response) {
+  const { rituaisDoGrimorioOptions } = await import('./bard-ritual.js');
+  res.json(await rituaisDoGrimorioOptions({ ...actorFrom(req), role: req.user!.role },
+    req.params.id ? String(req.params.id) : undefined));
+}
+
+async function alterarRituaisDoGrimorio(req: Request, res: Response) {
+  const { bardRitualSchema, useBardRitual } = await import('./bard-ritual.js');
+  const parsed = bardRitualSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'VALIDATION_ERROR', issues: parsed.error.flatten() });
+    return;
+  }
+  res.json(await useBardRitual({ ...actorFrom(req), role: req.user!.role }, parsed.data,
+    req.params.id ? String(req.params.id) : undefined, 'tome'));
+}
+charactersRouter.get('/me/features/tome/ritual', authenticate, verRituaisDoGrimorio);
+charactersRouter.get('/:id/features/tome/ritual', authenticate, requireRole('MASTER'), verRituaisDoGrimorio);
+charactersRouter.post('/me/features/tome/ritual', authenticate, alterarRituaisDoGrimorio);
+charactersRouter.post('/:id/features/tome/ritual', authenticate, requireRole('MASTER'), alterarRituaisDoGrimorio);
+
 async function alterarPresencaDoFamiliar(req: Request, res: Response) {
   const { presencaFamiliarEmExploracao, presencaFamiliarExploracaoSchema } = await import('../combat/warlock-familiar-presence.js');
   const parsed = presencaFamiliarExploracaoSchema.safeParse(req.body);

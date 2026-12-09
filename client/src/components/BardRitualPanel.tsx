@@ -43,7 +43,7 @@ export function BardRitualPanel({
   targetId?: string;
   onUpdated?: (c: Character) => void;
   refresh: () => Promise<unknown>;
-  fonte?: "bard" | "warlock";
+  fonte?: "bard" | "warlock" | "tome";
   formasFamiliar?: { key: string; nome: string }[];
   naturezasFamiliar?: { key: string; nome: string }[];
 }) {
